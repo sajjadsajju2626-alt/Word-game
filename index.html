@@ -181,6 +181,40 @@
       .bingo-call-cue {
         animation: bingoCallCue 1.3s ease-in-out infinite;
       }
+      @keyframes bingoWinLineGlow {
+        0%, 100% {
+          box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.92), 0 0 12px rgba(245, 158, 11, 0.45);
+        }
+        50% {
+          box-shadow: 0 0 0 2.5px rgba(253, 224, 71, 0.98), 0 0 18px rgba(245, 158, 11, 0.72);
+        }
+      }
+      .bingo-cell-winline {
+        border-color: #f59e0b !important;
+        box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.92), 0 0 12px rgba(245, 158, 11, 0.45);
+        animation: bingoWinLineGlow 2.1s ease-in-out infinite;
+      }
+      .bingo-cell-winline-compact {
+        border-color: #f59e0b !important;
+        box-shadow: 0 0 0 1.5px rgba(251, 191, 36, 0.95), 0 0 8px rgba(245, 158, 11, 0.5);
+      }
+      @keyframes bingoTurnPulse {
+        0%, 100% {
+          box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 10px 24px -8px rgba(217, 119, 6, 0.35);
+        }
+        50% {
+          box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.65), 0 14px 30px -6px rgba(217, 119, 6, 0.52);
+        }
+      }
+      .bingo-your-turn-banner {
+        background: linear-gradient(135deg, #fef08a 0%, #fcd34d 48%, #f59e0b 100%);
+        border-color: #d97706 !important;
+        animation: bingoTurnPulse 1.8s ease-in-out infinite;
+      }
+      .bingo-board-your-turn {
+        border-color: #f59e0b !important;
+        box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.32), 0 12px 28px -10px rgba(217, 119, 6, 0.28);
+      }
       .bingo-grid-wrap-5 { max-width: 28rem; }
       .bingo-grid-wrap-7 { max-width: 31rem; }
       .bingo-grid-wrap-10 { max-width: 34rem; }
@@ -242,7 +276,9 @@
         .review-toast-in,
         .bingo-tile-pop,
         .bingo-letter-lit,
-        .bingo-call-cue {
+        .bingo-call-cue,
+        .bingo-cell-winline,
+        .bingo-your-turn-banner {
           animation: none;
         }
       }
@@ -464,6 +500,7 @@
             osc.stop(now + dur + 0.02);
           }
           return {
+            get muted() { return muted; },
             isMuted: () => muted,
             toggleMute: () => { muted = !muted; return muted; },
             playStart: () => { tone(523.25, 0.12, "triangle", 0.08, 0); tone(659.25, 0.12, "triangle", 0.08, 0.09); tone(783.99, 0.18, "triangle", 0.09, 0.18); },
@@ -479,6 +516,13 @@
             playBingoPlace: () => { tone(540, 0.055, "sine", 0.045, 0); },
             playBingoStrike: () => { tone(659.25, 0.075, "triangle", 0.065, 0); tone(987.77, 0.11, "sine", 0.055, 0.045); },
             playBingoCall: () => { tone(587.33, 0.09, "triangle", 0.055, 0); tone(880, 0.13, "sine", 0.05, 0.055); },
+            playBingoYourTurn: () => {
+              // Pleasant, unmistakable two-tone ascending chime (E5 -> B5 with warm harmonic)
+              tone(659.25, 0.14, "sine", 0.095, 0);
+              tone(987.77, 0.12, "triangle", 0.045, 0.01);
+              tone(880.0, 0.24, "sine", 0.105, 0.13);
+              tone(1318.51, 0.18, "triangle", 0.045, 0.14);
+            },
             playBingoLine: (lineCount) => {
               const base = 523.25 + Math.min(5, Math.max(1, lineCount || 1)) * 55;
               tone(base, 0.12, "triangle", 0.08, 0);
@@ -914,6 +958,7 @@
           }
         }
         const myClientId = getOrCreateClientId();
+        const localPlayerId = myClientId;
 
         const urlParams = new URLSearchParams(window.location.search);
         const initialJoinCode = (urlParams.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
@@ -948,13 +993,16 @@
             completedLinesCount: 0,
             lastNewLineAt: 0,
             lastStruckNum: null,
+            lastTurnAlertKey: "",
             winnerIds: [],
+            winners: [],
             finalStandings: [],
             podiumBoardViewId: "",
           };
         }
 
         const state = {
+          localPlayerId,
           gameType: "npat", // npat | bingo
           phase: "title", // title | lobby | handoff | playing | appeal | results | gameover | bingo_setup | bingo_playing
           mode: initialJoinCode ? "online" : "solo", // solo | pass_and_play | online
@@ -1865,13 +1913,30 @@
             if (isDelete) {
               delete cur[leaf];
             } else if (isArrayUnion) {
-              const existing = Array.isArray(cur[leaf]) ? cur[leaf] : [];
-              cur[leaf] = [...existing, ...val.__tabArrayUnion];
+              const existing = Array.isArray(cur[leaf]) ? [...cur[leaf]] : [];
+              for (const item of val.__tabArrayUnion) {
+                const isPrimitive = item === null || (typeof item !== "object" && typeof item !== "function");
+                if (isPrimitive) {
+                  if (!existing.includes(item)) existing.push(item);
+                } else {
+                  const sig = JSON.stringify(item);
+                  if (!existing.some((x) => JSON.stringify(x) === sig)) existing.push(item);
+                }
+              }
+              cur[leaf] = existing;
             } else {
               cur[leaf] = val;
             }
           }
           return clone;
+        }
+
+        function createOnlineArrayUnion(values) {
+          const items = Array.isArray(values) ? values : [values];
+          if (state.usingTabSync || !db || !window.firebase || !window.firebase.firestore || !window.firebase.firestore.FieldValue) {
+            return { __tabArrayUnion: items };
+          }
+          return window.firebase.firestore.FieldValue.arrayUnion(...items);
         }
 
         async function updateOnlineRoomDoc(roomCode, patchObj) {
@@ -2094,6 +2159,7 @@
               if (prevPhase !== "bingo_playing") {
                 state.bingo.myMarked = state.bingoAutoStrike ? [...called] : [];
                 state.bingo.completedLinesCount = 0;
+                state.bingo.lastTurnAlertKey = "";
                 soundFx.playStart();
               } else if (called.length > prevCalledLen) {
                 soundFx.playBingoCall();
@@ -2119,27 +2185,56 @@
                 state.bingo.completedLinesCount = evalRes.linesCount;
               }
 
-              // Publish board & progress if needed
-              const serverBoard = incoming.bingoBoards && incoming.bingoBoards[myClientId];
-              const serverProg = incoming.bingoProgress && incoming.bingoProgress[myClientId];
+              // Publish board & progress (including autoStrike preference) strictly keyed by localPlayerId
+              const serverBoard = incoming.bingoBoards && incoming.bingoBoards[localPlayerId];
+              const serverProg = incoming.bingoProgress && incoming.bingoProgress[localPlayerId];
               const needsSync =
                 !Array.isArray(serverBoard) ||
                 serverBoard.length !== totalCells ||
                 !serverProg ||
                 Number(serverProg.lines || 0) !== evalRes.linesCount ||
-                Number(serverProg.markedCount || 0) !== (state.bingo.myMarked || []).length;
+                Number(serverProg.markedCount || 0) !== (state.bingo.myMarked || []).length ||
+                Boolean(serverProg.autoStrike) !== Boolean(state.bingoAutoStrike);
               if (needsSync) {
                 syncMyOnlineBingoProgress(roomCode, evalRes);
               }
               if (evalRes.linesCount >= targetLines && incoming.phase === "bingo_playing") {
-                triggerOnlineBingoWin(roomCode, incoming, myClientId, evalRes);
+                triggerOnlineBingoWin(roomCode, incoming, localPlayerId, evalRes, called.length);
+              } else if (incoming.bingoSubMode !== "party") {
+                const orderedPlayers = getOrderedRoomPlayers(incoming);
+                const tIdx = Number(incoming.bingoTurnIndex || 0) % Math.max(1, orderedPlayers.length);
+                const activeTurnP = orderedPlayers[tIdx];
+                const isMyTurnNow = Boolean(activeTurnP && activeTurnP.id === localPlayerId);
+                notifyBingoYourTurnIfNeeded(isMyTurnNow, `${roomCode}:${called.length}:${tIdx}:${activeTurnP ? activeTurnP.id : ""}`);
               }
               startBingoTimerLoop();
             } else {
               stopBingoTimers();
-              if (incoming.phase === "gameover" && prevPhase !== "gameover") {
-                soundFx.playVictory();
-                triggerHaptic([40, 40, 80]);
+              if (incoming.phase === "gameover") {
+                const called = Array.isArray(incoming.bingoCalledNumbers) ? incoming.bingoCalledNumbers : [];
+                state.bingo.calledNumbers = called;
+                if (state.bingoAutoStrike) {
+                  const set = new Set(state.bingo.myMarked || []);
+                  called.forEach((n) => set.add(n));
+                  state.bingo.myMarked = Array.from(set);
+                }
+                // Check for simultaneous co-win on the exact same winning call
+                if (Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells && !state.bingo.myGrid.some((v) => !v)) {
+                  const finalEval = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked, roomGridSize);
+                  state.bingo.completedLinesCount = finalEval.linesCount;
+                  const declaredIds = getDeclaredOnlineBingoWinnerIds(incoming);
+                  const winCallCount = Number(incoming.bingoWinningCallCount || 0);
+                  const sameTurnWindow = !winCallCount || called.length <= winCallCount;
+                  if (finalEval.linesCount >= targetLines && !declaredIds.includes(localPlayerId) && sameTurnWindow) {
+                    triggerOnlineBingoWin(roomCode, incoming, localPlayerId, finalEval, called.length);
+                  }
+                }
+                if (prevPhase !== "gameover") {
+                  state.bingo.podiumBoardViewId = "";
+                  state.bingo.lastTurnAlertKey = "";
+                  soundFx.playVictory();
+                  triggerHaptic([40, 40, 80]);
+                }
               }
             }
 
@@ -2413,9 +2508,12 @@
             bingoBoards: {},
             bingoProgress: {},
             bingoWinnerIds: [],
+            bingoWinners: {},
+            bingoWinningCallCount: 0,
             playersMap: {
-              [myClientId]: {
-                id: myClientId,
+              [localPlayerId]: {
+                id: localPlayerId,
+                playerId: localPlayerId,
                 name,
                 avatar: LOBBY_AVATARS[0],
                 ready: false,
@@ -2506,8 +2604,9 @@
                     ? existingPlayer.avatar
                     : LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length];
                 await roomRef.update({
-                  [`playersMap.${myClientId}`]: {
-                    id: myClientId,
+                  [`playersMap.${localPlayerId}`]: {
+                    id: localPlayerId,
+                    playerId: localPlayerId,
                     name,
                     avatar: assignedAvatar,
                     ready: existingPlayer ? Boolean(existingPlayer.ready) : false,
@@ -2532,15 +2631,16 @@
           }
 
           if (localTabRoom) {
-            const existingPlayer = localTabRoom.playersMap && localTabRoom.playersMap[myClientId];
+            const existingPlayer = localTabRoom.playersMap && localTabRoom.playersMap[localPlayerId];
             const existingCount = Object.keys(localTabRoom.playersMap || {}).length;
             const assignedAvatar =
               existingPlayer && existingPlayer.avatar
                 ? existingPlayer.avatar
                 : LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length];
             const nextRoom = applyDottedPatch(localTabRoom, {
-              [`playersMap.${myClientId}`]: {
-                id: myClientId,
+              [`playersMap.${localPlayerId}`]: {
+                id: localPlayerId,
+                playerId: localPlayerId,
                 name,
                 avatar: assignedAvatar,
                 ready: existingPlayer ? Boolean(existingPlayer.ready) : false,
@@ -3348,13 +3448,87 @@
           return uncalled[Math.floor(Math.random() * uncalled.length)];
         }
 
+        function getLocalBingoPlayerId() {
+          return state.mode === "online" ? localPlayerId : "human_1";
+        }
+
+        function notifyBingoYourTurnIfNeeded(isMyTurnNow, turnKey) {
+          if (state.phase !== "bingo_playing") return;
+          if (!isMyTurnNow) {
+            state.bingo.lastTurnAlertKey = "";
+            return;
+          }
+          const key = String(turnKey || "turn");
+          if (state.bingo.lastTurnAlertKey === key) return;
+          state.bingo.lastTurnAlertKey = key;
+          soundFx.playBingoYourTurn();
+          triggerHaptic([120, 60, 120]);
+        }
+
+        function getDeclaredOnlineBingoWinnerIds(roomObj) {
+          if (!roomObj || typeof roomObj !== "object") return [];
+          const winnersMap = (roomObj.bingoWinners && typeof roomObj.bingoWinners === "object") ? roomObj.bingoWinners : {};
+          const rawIds = Array.isArray(roomObj.bingoWinnerIds) ? roomObj.bingoWinnerIds : [];
+          const seen = new Set();
+          const merged = [];
+          rawIds.forEach((id) => {
+            const key = String(id || "").trim();
+            if (key && !seen.has(key)) {
+              seen.add(key);
+              merged.push(key);
+            }
+          });
+          Object.keys(winnersMap).forEach((id) => {
+            const key = String(id || "").trim();
+            if (key && !seen.has(key)) {
+              seen.add(key);
+              merged.push(key);
+            }
+          });
+          // Sort deterministically by earliest wonAt timestamp if recorded
+          merged.sort((a, b) => {
+            const ta = Number(winnersMap[a] && winnersMap[a].wonAt) || 0;
+            const tb = Number(winnersMap[b] && winnersMap[b].wonAt) || 0;
+            if (ta && tb && ta !== tb) return ta - tb;
+            return 0;
+          });
+          return merged;
+        }
+
+        function buildOnlineBingoWinnerRecord(roomObj, pid, evalRes, gridList, markedList, winningCallCount) {
+          const ordered = getOrderedRoomPlayers(roomObj);
+          const idx = Math.max(0, ordered.findIndex((x) => x.id === pid));
+          const playerObj = (roomObj && roomObj.playersMap && roomObj.playersMap[pid]) || ordered[idx] || null;
+          const safeName = (playerObj && playerObj.name) || (pid === localPlayerId ? (state.onlineName.trim() || "Player") : "Player");
+          const safeAvatar = playerObj ? getPlayerAvatar(playerObj, idx) : LOBBY_AVATARS[idx % LOBBY_AVATARS.length];
+          const safeMarked = Array.isArray(markedList) ? [...markedList] : [];
+          const safeGrid = Array.isArray(gridList) ? [...gridList] : [];
+          return {
+            playerId: pid,
+            playerName: safeName,
+            avatar: safeAvatar,
+            lines: evalRes ? Number(evalRes.linesCount || 0) : 0,
+            markedCount: safeMarked.length,
+            grid: safeGrid,
+            marked: safeMarked,
+            wonAt: Date.now(),
+            winningCallCount: Number(winningCallCount || 0),
+          };
+        }
+
         function buildBingoStandingsList(playersWithBoards, winnerIdsOverride, gridSize = 5) {
           const targetLines = normalizeBingoGridSize(gridSize);
-          const winSet = new Set(Array.isArray(winnerIdsOverride) ? winnerIdsOverride : []);
+          const winSet = new Set(Array.isArray(winnerIdsOverride) ? winnerIdsOverride.filter(Boolean) : []);
+          const hasAuthoritativeWinners = winSet.size > 0;
           const sorted = [...playersWithBoards].sort((a, b) => {
-            const aWon = winSet.has(a.id) || (a.lines || 0) >= targetLines ? 1 : 0;
-            const bWon = winSet.has(b.id) || (b.lines || 0) >= targetLines ? 1 : 0;
+            const aWon = hasAuthoritativeWinners ? (winSet.has(a.id) ? 1 : 0) : ((a.lines || 0) >= targetLines ? 1 : 0);
+            const bWon = hasAuthoritativeWinners ? (winSet.has(b.id) ? 1 : 0) : ((b.lines || 0) >= targetLines ? 1 : 0);
             if (bWon !== aWon) return bWon - aWon;
+            if (hasAuthoritativeWinners && aWon === 1 && bWon === 1) {
+              const aWonAt = Number(a.wonAt || 0);
+              const bWonAt = Number(b.wonAt || 0);
+              if (aWonAt && bWonAt && aWonAt !== bWonAt) return aWonAt - bWonAt;
+            }
             if ((b.lines || 0) !== (a.lines || 0)) return (b.lines || 0) - (a.lines || 0);
             if ((b.markedCount || 0) !== (a.markedCount || 0)) return (b.markedCount || 0) - (a.markedCount || 0);
             return String(a.name || "").localeCompare(String(b.name || ""));
@@ -3362,11 +3536,15 @@
 
           const ranked = [];
           sorted.forEach((entry, idx) => {
+            const entryIsWinner = hasAuthoritativeWinners ? winSet.has(entry.id) : ((entry.lines || 0) >= targetLines);
             let rank = idx + 1;
-            if (idx > 0) {
+            if (hasAuthoritativeWinners && entryIsWinner) {
+              // All declared simultaneous/tie winners share Rank 1
+              rank = 1;
+            } else if (idx > 0) {
               const prev = ranked[idx - 1];
-              const sameWin = ((entry.lines || 0) >= targetLines) === ((prev.lines || 0) >= targetLines);
-              if (sameWin && (entry.lines || 0) === prev.lines && (entry.markedCount || 0) === prev.markedCount) {
+              const prevIsWinner = hasAuthoritativeWinners ? winSet.has(prev.id) : ((prev.lines || 0) >= targetLines);
+              if (entryIsWinner === prevIsWinner && (entry.lines || 0) === prev.lines && (entry.markedCount || 0) === prev.markedCount) {
                 rank = prev.rank;
               }
             }
@@ -3374,6 +3552,7 @@
               ...entry,
               playerId: entry.id,
               playerName: entry.name,
+              isDeclaredWinner: entryIsWinner,
               rank,
               totalScore: Math.min(targetLines, entry.lines || 0),
               lines: entry.lines || 0,
@@ -3450,9 +3629,19 @@
             marked: [],
             lines: 0,
           }));
+          state.bingo.lastTurnAlertKey = "";
           state.phase = "bingo_playing";
           soundFx.playStart();
-          triggerHaptic(20);
+          if (state.bingoSubMode === "classic") {
+            const firstPlayer = state.bingo.players[0];
+            if (firstPlayer && !firstPlayer.isBot) {
+              notifyBingoYourTurnIfNeeded(true, `solo:0:0:${firstPlayer.id}`);
+            } else {
+              triggerHaptic(20);
+            }
+          } else {
+            triggerHaptic(20);
+          }
           render();
           startBingoTimerLoop();
           maybeScheduleSoloBingoBotTurn();
@@ -3544,6 +3733,17 @@
 
           stopBingoTimers();
           state.bingo.winnerIds = winners;
+          state.bingo.winners = state.bingo.players
+            .filter((p) => winners.includes(p.id))
+            .map((p) => ({
+              playerId: p.id,
+              playerName: p.name,
+              avatar: p.avatar,
+              lines: p.lines,
+              markedCount: (p.marked || []).length,
+              grid: Array.isArray(p.grid) ? [...p.grid] : [],
+              marked: Array.isArray(p.marked) ? [...p.marked] : [],
+            }));
           state.bingo.finalStandings = buildBingoStandingsList(
             state.bingo.players.map((p) => ({
               id: p.id,
@@ -3559,6 +3759,7 @@
             gridSize
           );
           state.bingo.podiumBoardViewId = winners[0] || "human_1";
+          state.bingo.lastTurnAlertKey = "";
           state.phase = "gameover";
           soundFx.playVictory();
           triggerHaptic([40, 40, 90]);
@@ -3633,6 +3834,9 @@
             state.bingo.currentTurnIndex = (state.bingo.currentTurnIndex + 1) % count;
             state.bingo.turnEndsAt = Date.now() + state.bingoTurnSeconds * 1000;
             state.bingo.turnTimeLeft = state.bingoTurnSeconds;
+            const nextActive = state.bingo.players[state.bingo.currentTurnIndex];
+            const isHumanNext = Boolean(nextActive && !nextActive.isBot);
+            notifyBingoYourTurnIfNeeded(isHumanNext, `solo:${state.bingo.calledNumbers.length}:${state.bingo.currentTurnIndex}:${nextActive ? nextActive.id : ""}`);
           } else {
             state.bingo.nextAutoCallAt = Date.now() + BINGO_PARTY_CALL_MS;
             state.bingo.partyCountdownSec = 5;
@@ -3702,6 +3906,8 @@
               bingoBoards: {},
               bingoProgress: {},
               bingoWinnerIds: [],
+              bingoWinners: {},
+              bingoWinningCallCount: 0,
             });
           } catch (err) {
             state.onlineError = formatFirebaseError(err, "Failed to start Bingo setup.");
@@ -3710,7 +3916,7 @@
         }
 
         async function startOnlineBingoMatch() {
-          if (!state.room || state.room.hostId !== myClientId || bingoActionBusy) return;
+          if (!state.room || state.room.hostId !== localPlayerId || bingoActionBusy) return;
           bingoActionBusy = true;
           const r = state.room;
           const roomGridSize = normalizeBingoGridSize(r.gridSize || state.bingoGridSize);
@@ -3730,8 +3936,11 @@
               bingoTurnEndsAt: now + turnSec * 1000,
               bingoPartyPaused: false,
               bingoNextCallAt: now + BINGO_PARTY_CALL_MS,
-              [`bingoBoards.${myClientId}`]: completed,
-              [`bingoProgress.${myClientId}`]: { lines: 0, markedCount: 0, updatedAt: now },
+              bingoWinnerIds: [],
+              bingoWinners: {},
+              bingoWinningCallCount: 0,
+              [`bingoBoards.${localPlayerId}`]: completed,
+              [`bingoProgress.${localPlayerId}`]: { lines: 0, markedCount: 0, autoStrike: Boolean(state.bingoAutoStrike), updatedAt: now },
             });
           } catch (err) {
             state.onlineError = formatFirebaseError(err, "Failed to start Bingo match.");
@@ -3745,31 +3954,56 @@
           if (!roomCode) return;
           try {
             await updateOnlineRoomDoc(roomCode, {
-              [`bingoBoards.${myClientId}`]: state.bingo.myGrid,
-              [`bingoProgress.${myClientId}`]: {
+              [`bingoBoards.${localPlayerId}`]: state.bingo.myGrid,
+              [`bingoProgress.${localPlayerId}`]: {
                 lines: evalRes.linesCount,
                 markedCount: (state.bingo.myMarked || []).length,
+                autoStrike: Boolean(state.bingoAutoStrike),
                 updatedAt: Date.now(),
               },
             });
           } catch {}
         }
 
-        async function triggerOnlineBingoWin(roomCode, roomObj, winnerId, evalRes) {
-          if (!roomCode || !roomObj || roomObj.phase !== "bingo_playing") return;
-          const existingWinners = Array.isArray(roomObj.bingoWinnerIds) ? roomObj.bingoWinnerIds : [];
-          const nextWinners = existingWinners.includes(winnerId) ? existingWinners : [...existingWinners, winnerId];
+        async function triggerOnlineBingoWin(roomCode, roomObj, winnerId, evalRes, winningCallCount = 0) {
+          if (!roomCode || !roomObj) return;
+          const pid = String(winnerId || localPlayerId);
+          const calledLen = Number(winningCallCount || (Array.isArray(roomObj.bingoCalledNumbers) ? roomObj.bingoCalledNumbers.length : 0));
+          const existingWinCall = Number(roomObj.bingoWinningCallCount || 0);
+          if (roomObj.phase !== "bingo_playing") {
+            // Allow simultaneous co-winner registration only for the exact same winning call
+            if (roomObj.phase !== "gameover") return;
+            if (existingWinCall > 0 && calledLen > existingWinCall) return;
+          }
+          const declaredIds = getDeclaredOnlineBingoWinnerIds(roomObj);
+          if (declaredIds.includes(pid) && roomObj.bingoWinners && roomObj.bingoWinners[pid]) return;
+
+          const winnerRecord = buildOnlineBingoWinnerRecord(
+            roomObj,
+            pid,
+            evalRes,
+            pid === localPlayerId ? state.bingo.myGrid : (roomObj.bingoBoards && roomObj.bingoBoards[pid]),
+            pid === localPlayerId ? state.bingo.myMarked : (roomObj.bingoCalledNumbers || []),
+            existingWinCall || calledLen
+          );
+
+          const patch = {
+            phase: "gameover",
+            bingoWinnerIds: createOnlineArrayUnion([pid]),
+            [`bingoWinners.${pid}`]: winnerRecord,
+            [`bingoBoards.${pid}`]: winnerRecord.grid,
+            [`bingoProgress.${pid}`]: {
+              lines: winnerRecord.lines,
+              markedCount: winnerRecord.markedCount,
+              autoStrike: pid === localPlayerId ? Boolean(state.bingoAutoStrike) : true,
+              wonAt: winnerRecord.wonAt,
+            },
+          };
+          if (!existingWinCall && calledLen > 0) {
+            patch.bingoWinningCallCount = calledLen;
+          }
           try {
-            await updateOnlineRoomDoc(roomCode, {
-              phase: "gameover",
-              bingoWinnerIds: nextWinners,
-              [`bingoBoards.${winnerId}`]: state.bingo.myGrid,
-              [`bingoProgress.${winnerId}`]: {
-                lines: evalRes.linesCount,
-                markedCount: (state.bingo.myMarked || []).length,
-                wonAt: Date.now(),
-              },
-            });
+            await updateOnlineRoomDoc(roomCode, patch);
           } catch {}
         }
 
@@ -3791,10 +4025,15 @@
           const now = Date.now();
           const nextTurnIdx = players.length > 0 ? ((Number(r.bingoTurnIndex || 0) + 1) % players.length) : 0;
 
-          // Also strike immediately for local caller so feedback is instant
+          // Strike immediately for local caller so feedback is instant
           if (!state.bingo.myMarked.includes(n)) {
             state.bingo.myMarked = [...state.bingo.myMarked, n];
             state.bingo.lastStruckNum = n;
+          }
+          if (state.bingoAutoStrike) {
+            const set = new Set(state.bingo.myMarked || []);
+            nextCalled.forEach((x) => set.add(x));
+            state.bingo.myMarked = Array.from(set);
           }
           const myEval = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked, roomGridSize);
 
@@ -3805,17 +4044,59 @@
             bingoTurnIndex: subMode === "classic" ? nextTurnIdx : 0,
             bingoTurnEndsAt: subMode === "classic" ? now + turnSec * 1000 : 0,
             bingoNextCallAt: subMode === "party" ? now + BINGO_PARTY_CALL_MS : 0,
-            [`bingoBoards.${myClientId}`]: state.bingo.myGrid,
-            [`bingoProgress.${myClientId}`]: {
+            [`bingoBoards.${localPlayerId}`]: state.bingo.myGrid,
+            [`bingoProgress.${localPlayerId}`]: {
               lines: myEval.linesCount,
               markedCount: state.bingo.myMarked.length,
+              autoStrike: Boolean(state.bingoAutoStrike),
               updatedAt: now,
             },
           };
 
+          // Detect ALL players who hit targetLines simultaneously on this called number (strictly by playerId)
+          const detectedWinners = [];
           if (myEval.linesCount >= targetLines) {
+            detectedWinners.push({
+              pid: localPlayerId,
+              evalRes: myEval,
+              grid: state.bingo.myGrid,
+              marked: state.bingo.myMarked,
+            });
+          }
+
+          const boardsMap = r.bingoBoards || {};
+          const progMap = r.bingoProgress || {};
+          players.forEach((p) => {
+            if (!p || !p.id || p.id === localPlayerId) return;
+            const pGrid = boardsMap[p.id];
+            if (!Array.isArray(pGrid) || pGrid.length !== totalCells) return;
+            const pProg = progMap[p.id] || {};
+            if (pProg.autoStrike === false) return; // Manual-strike players trigger win when they tap
+            const pEval = evaluateBingoGrid(pGrid, nextCalled, roomGridSize);
+            if (pEval.linesCount >= targetLines) {
+              detectedWinners.push({
+                pid: p.id,
+                evalRes: pEval,
+                grid: pGrid,
+                marked: nextCalled,
+              });
+            }
+          });
+
+          if (detectedWinners.length > 0) {
             patch.phase = "gameover";
-            patch.bingoWinnerIds = [myClientId];
+            patch.bingoWinningCallCount = nextCalled.length;
+            patch.bingoWinnerIds = createOnlineArrayUnion(detectedWinners.map((w) => w.pid));
+            detectedWinners.forEach((w) => {
+              const rec = buildOnlineBingoWinnerRecord(r, w.pid, w.evalRes, w.grid, w.marked, nextCalled.length);
+              patch[`bingoWinners.${w.pid}`] = rec;
+              patch[`bingoProgress.${w.pid}`] = {
+                lines: rec.lines,
+                markedCount: rec.markedCount,
+                autoStrike: w.pid === localPlayerId ? Boolean(state.bingoAutoStrike) : true,
+                wonAt: rec.wonAt,
+              };
+            });
           }
 
           try {
@@ -3865,7 +4146,7 @@
               if (isOnline) {
                 syncMyOnlineBingoProgress(state.room.roomCode, evalRes);
                 if (evalRes.linesCount >= targetLines) {
-                  triggerOnlineBingoWin(state.room.roomCode, state.room, myClientId, evalRes);
+                  triggerOnlineBingoWin(state.room.roomCode, state.room, localPlayerId, evalRes, called.length);
                   return;
                 }
                 render();
@@ -3886,7 +4167,7 @@
             if (isOnline) {
               const players = getOrderedRoomPlayers(state.room);
               const activeP = players[Number(state.room.bingoTurnIndex || 0) % Math.max(1, players.length)];
-              if (activeP && activeP.id === myClientId) {
+              if (activeP && activeP.id === localPlayerId) {
                 soundFx.playBingoStrike();
                 triggerHaptic(18);
                 callBingoNumberOnline(n, activeP.name);
@@ -3925,7 +4206,7 @@
             if (isOnline) {
               syncMyOnlineBingoProgress(state.room.roomCode, evalRes);
               if (evalRes.linesCount >= targetLines) {
-                triggerOnlineBingoWin(state.room.roomCode, state.room, myClientId, evalRes);
+                triggerOnlineBingoWin(state.room.roomCode, state.room, localPlayerId, evalRes, called.length);
                 return;
               }
             } else {
@@ -5023,19 +5304,21 @@
                   <!-- Primary Play Column: Live Caller HUD + Dynamic Progress Tracker + NxN Board -->
                   <section class="lg:col-span-7 min-w-0 space-y-3">
                     <!-- Live Caller / Turn Status Card -->
-                    <div class="rounded-2xl border ${
+                    <div id="bingo-turn-status-banner" data-my-turn="${isMyTurn}" class="rounded-2xl border-2 transition-all ${
                       isMyTurn
-                        ? "border-emerald-400 bg-emerald-50/70"
+                        ? "bingo-your-turn-banner text-amber-950"
                         : partyPaused
                           ? "border-amber-300 bg-amber-50/70"
-                          : "border-slate-200 bg-white"
+                          : "border-slate-200 bg-slate-50/95"
                     } p-3 sm:p-4 shadow-sm">
                       <div class="flex items-center gap-3">
                         <!-- Last Called Number Medallion -->
                         <div class="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-1.5 py-1 ${
-                          lastCalledNum !== null
-                            ? "border-amber-400 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 shadow-sm bingo-call-cue"
-                            : "border-slate-200 bg-slate-100 text-slate-400"
+                          isMyTurn
+                            ? "border-amber-700/40 bg-white/95 text-amber-950 shadow-sm bingo-call-cue"
+                            : lastCalledNum !== null
+                              ? "border-amber-400 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 shadow-sm bingo-call-cue"
+                              : "border-slate-200 bg-white text-slate-400"
                         }">
                           <span class="text-[9px] font-extrabold uppercase tracking-wider leading-none opacity-80">Called</span>
                           <span id="bingo-last-called" class="font-mono-tabular ${lastCalledNum >= 100 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"} font-extrabold leading-tight">
@@ -5047,18 +5330,26 @@
                           <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             ${subMode === "classic" ? `
                               <div class="min-w-0 flex-1">
-                                <p class="text-xs sm:text-sm font-extrabold ${isMyTurn ? "text-emerald-900" : "text-slate-900"} truncate">
+                                <p class="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold ${isMyTurn ? "text-amber-950" : "text-slate-800"} truncate">
                                   ${isMyTurn
-                                    ? "Your Turn! Tap a number · നിങ്ങളുടെ ഊഴം"
-                                    : `${escapeHtml(activeTurnPlayer ? activeTurnPlayer.name : "Player")}'s Turn...`}
+                                    ? `<span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-amber-700 animate-ping" aria-hidden="true"></span><span class="truncate">Your Turn! Tap a number · നിങ്ങളുടെ ഊഴം</span>`
+                                    : `<span class="truncate">Waiting for ${escapeHtml(activeTurnPlayer ? activeTurnPlayer.name : "Player")}...</span>`}
                                 </p>
-                                <p class="text-[11px] text-slate-600 truncate">
-                                  ${lastCalledNum !== null
-                                    ? `Last: #${lastCalledNum} by ${escapeHtml(lastCalledBy || "Player")}`
-                                    : "Tap any uncalled box on your board to call it"}
+                                <p class="text-[11px] font-medium ${isMyTurn ? "text-amber-900/90" : "text-slate-500"} truncate">
+                                  ${isMyTurn
+                                    ? (lastCalledNum !== null
+                                        ? `Last: #${lastCalledNum} by ${escapeHtml(lastCalledBy || "Player")} · Tap any box below!`
+                                        : "Tap any uncalled box on your board to call it")
+                                    : (lastCalledNum !== null
+                                        ? `Last: #${lastCalledNum} by ${escapeHtml(lastCalledBy || "Player")} · കാത്തിരിക്കൂ`
+                                        : `Waiting for ${escapeHtml(activeTurnPlayer ? activeTurnPlayer.name : "Player")} to call a number...`)}
                                 </p>
                               </div>
-                              <span id="bingo-turn-timer" class="shrink-0 rounded-lg bg-white/90 border border-slate-200 px-2.5 py-1 font-mono-tabular text-xs sm:text-sm font-extrabold text-slate-900">
+                              <span id="bingo-turn-timer" class="shrink-0 rounded-lg px-2.5 py-1 font-mono-tabular text-xs sm:text-sm font-extrabold ${
+                                isMyTurn
+                                  ? "bg-amber-950 text-amber-200 border border-amber-800 shadow-sm"
+                                  : "bg-white border border-slate-200 text-slate-800"
+                              }">
                                 ${hudSecs}s
                               </span>` : `
                               <div class="min-w-0 flex-1">
@@ -5087,22 +5378,26 @@
                               </div>`}
                           </div>
 
-                          <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                          <div class="h-1.5 w-full overflow-hidden rounded-full ${isMyTurn ? "bg-amber-950/20" : "bg-slate-200/80"}">
                             <div id="${subMode === "classic" ? "bingo-turn-bar" : "bingo-party-bar"}"
-                              class="h-full rounded-full ${partyPaused ? "bg-amber-400" : isMyTurn ? "bg-emerald-600" : "bg-amber-500"} transition-all duration-200"
+                              class="h-full rounded-full ${partyPaused ? "bg-amber-400" : isMyTurn ? "bg-amber-900" : "bg-slate-400"} transition-all duration-200"
                               style="width:${hudPct}%"></div>
                           </div>
                         </div>
                       </div>
 
                       ${!state.bingoAutoStrike && unmarkedCalledCount > 0 ? `
-                        <p class="mt-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-900">
+                        <p class="mt-2.5 rounded-lg border border-amber-400 bg-white/90 px-3 py-1.5 text-[11px] font-bold text-amber-950">
                           ${unmarkedCalledCount} called ${unmarkedCalledCount === 1 ? "number" : "numbers"} highlighted in amber — tap to strike!
                         </p>` : ""}
                     </div>
 
                     <!-- Dynamic Line Progress Tracker + Interactive NxN Grid -->
-                    <div class="rounded-2xl border border-slate-200 bg-white ${isMega ? "p-2 sm:p-4" : "p-3.5 sm:p-5"} shadow-sm">
+                    <div id="bingo-board-card" class="rounded-2xl border-2 transition-all bg-white ${
+                      isMyTurn
+                        ? "bingo-board-your-turn"
+                        : "border-slate-200 shadow-sm"
+                    } ${isMega ? "p-2 sm:p-4" : "p-3.5 sm:p-5"}">
                       <div class="mx-auto w-full bingo-grid-wrap-${gridSize} space-y-2.5 sm:space-y-3">
                         ${gridSize === 5 ? `
                           <div class="flex items-center justify-between text-xs">
@@ -5156,6 +5451,18 @@
                             </div>
                           </div>`}
 
+                        ${subMode === "classic" ? `
+                          <div class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                            isMyTurn
+                              ? "bg-amber-100/90 border border-amber-300 text-amber-950"
+                              : "bg-slate-100 border border-slate-200 text-slate-600"
+                          }">
+                            <span>${isMyTurn
+                              ? "⚡ Your turn — tap any white tile to call"
+                              : `⏳ Waiting for ${escapeHtml(activeTurnPlayer ? activeTurnPlayer.name : "Player")}...`}</span>
+                            ${myEval.linesCount > 0 ? `<span class="text-amber-700 font-mono-tabular whitespace-nowrap">★ ${myEval.linesCount} ${myEval.linesCount === 1 ? "line" : "lines"}</span>` : ""}
+                          </div>` : ""}
+
                         <!-- Interactive NxN Grid -->
                         <div id="bingo-play-grid" class="bingo-board-grid bingo-board-grid-${gridSize}" role="grid" aria-label="${gridSize} by ${gridSize} Bingo playing board">
                           ${myGrid.map((num, idx) => {
@@ -5165,12 +5472,13 @@
                             const isPendingStrike = isCalled && !isMarked;
                             const isFreshStrike = isMarked && state.bingo.lastStruckNum === num;
                             const canCallNow = subMode === "classic" && isMyTurn && !isCalled;
+                            const isLockedUncalled = subMode === "classic" && !isMyTurn && !isCalled;
 
                             let tileClass = "border-slate-200 bg-white text-slate-800";
                             if (isWinCell) {
                               tileClass = isMega
-                                ? "border-amber-400 bg-emerald-600 text-white shadow-sm ring-1 ring-amber-400/90"
-                                : "border-emerald-700 bg-emerald-600 text-white shadow-sm ring-2 ring-amber-400/90";
+                                ? "border-amber-400 bg-gradient-to-br from-emerald-600 to-emerald-700 text-white bingo-cell-winline-compact"
+                                : "border-amber-400 bg-gradient-to-br from-emerald-600 via-emerald-600 to-teal-700 text-white bingo-cell-winline";
                             } else if (isMarked) {
                               tileClass = "border-emerald-500 bg-emerald-100 text-emerald-950";
                             } else if (isPendingStrike) {
@@ -5178,18 +5486,35 @@
                                 ? "border-amber-400 bg-amber-50 text-amber-950 ring-1 ring-amber-400/80 animate-pulse cursor-pointer"
                                 : "border-amber-400 bg-amber-50 text-amber-950 ring-2 ring-amber-400/70 animate-pulse cursor-pointer";
                             } else if (canCallNow) {
-                              tileClass = "border-slate-300 bg-white text-slate-900 hover:border-emerald-500 hover:bg-emerald-50/60 cursor-pointer shadow-sm";
+                              tileClass = "border-amber-300/90 bg-white text-slate-900 hover:border-amber-500 hover:bg-amber-50/70 cursor-pointer shadow-sm";
+                            } else if (isLockedUncalled) {
+                              tileClass = "border-slate-200/80 bg-slate-50/90 text-slate-400 opacity-60 cursor-not-allowed";
                             }
+
+                            const isDisabledAttr = (isLockedUncalled || (subMode === "party" && !isCalled) || isMarked) ? "disabled" : "";
 
                             return `
                               <button type="button" data-action="bingo-play-cell" data-num="${num}"
-                                aria-label="Number ${num}${isMarked ? ", struck" : isPendingStrike ? ", called, tap to strike" : canCallNow ? ", tap to call" : ""}"
-                                class="relative aspect-square flex items-center justify-center bingo-cell-${gridSize} transition-all active:scale-95 select-none ${tileClass} ${isFreshStrike ? "bingo-tile-pop" : ""}">
-                                <span class="font-mono-tabular font-extrabold leading-none ${isMarked && !isWinCell ? "line-through decoration-emerald-700/80" : ""}">
+                                data-winline="${isWinCell ? "true" : "false"}"
+                                data-marked="${isMarked ? "true" : "false"}"
+                                ${isDisabledAttr}
+                                aria-label="Number ${num}${isWinCell ? ", completed line, struck" : isMarked ? ", struck" : isPendingStrike ? ", called, tap to strike" : canCallNow ? ", tap to call" : isLockedUncalled ? ", waiting for opponent turn" : ""}"
+                                class="relative aspect-square flex items-center justify-center bingo-cell-${gridSize} transition-all ${isDisabledAttr ? "" : "active:scale-95"} select-none ${tileClass} ${isFreshStrike ? "bingo-tile-pop" : ""}">
+                                <span class="font-mono-tabular font-extrabold leading-none ${
+                                  isWinCell
+                                    ? "line-through decoration-amber-300 decoration-2"
+                                    : isMarked
+                                      ? "line-through decoration-emerald-800/85 decoration-2"
+                                      : ""
+                                }">
                                   ${num}
                                 </span>
-                                ${gridSize === 5
-                                  ? (isWinCell ? `<span class="absolute top-1 right-1 text-[10px] font-extrabold text-amber-200 leading-none" aria-hidden="true">★</span>` : isMarked ? `<span class="absolute top-1 right-1 text-[10px] font-extrabold text-emerald-700 leading-none" aria-hidden="true">✓</span>` : "")
+                                ${gridSize <= 7
+                                  ? (isWinCell
+                                      ? `<span class="absolute top-0.5 right-1 ${gridSize === 5 ? "text-[10px]" : "text-[8px]"} font-extrabold text-amber-300 leading-none drop-shadow-sm" aria-hidden="true">★</span>`
+                                      : isMarked && gridSize === 5
+                                        ? `<span class="absolute top-1 right-1 text-[10px] font-extrabold text-emerald-700 leading-none" aria-hidden="true">✓</span>`
+                                        : "")
                                   : ""}
                               </button>`;
                           }).join("")}
@@ -6128,36 +6453,76 @@
               ? (state.room.bingoSubMode === "party" ? "party" : "classic")
               : state.bingoSubMode;
             const winnerIds = isOnline
-              ? (Array.isArray(state.room.bingoWinnerIds) ? state.room.bingoWinnerIds : [])
+              ? getDeclaredOnlineBingoWinnerIds(state.room)
               : (Array.isArray(state.bingo.winnerIds) ? state.bingo.winnerIds : []);
+            const roomWinnersMap = (isOnline && state.room.bingoWinners && typeof state.room.bingoWinners === "object")
+              ? state.room.bingoWinners
+              : {};
+            const activeLocalId = getLocalBingoPlayerId();
 
             let rawPlayers = [];
             if (isOnline) {
               const ordered = getOrderedRoomPlayers(state.room);
               const boardsMap = state.room.bingoBoards || {};
               const progMap = state.room.bingoProgress || {};
+              const seenIds = new Set();
+
               rawPlayers = ordered.map((p, idx) => {
-                const grid = Array.isArray(boardsMap[p.id]) && boardsMap[p.id].length === totalCells
-                  ? boardsMap[p.id]
-                  : (p.id === myClientId && Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells ? state.bingo.myGrid : null);
-                const marked = p.id === myClientId
-                  ? (Array.isArray(state.bingo.myMarked) ? state.bingo.myMarked : calledNumbers)
-                  : calledNumbers;
+                const pid = String(p.id || p.playerId || "");
+                seenIds.add(pid);
+                const sharedWinRec = roomWinnersMap[pid] || null;
+                const prog = progMap[pid] || {};
+                const grid = (sharedWinRec && Array.isArray(sharedWinRec.grid) && sharedWinRec.grid.length === totalCells)
+                  ? sharedWinRec.grid
+                  : (Array.isArray(boardsMap[pid]) && boardsMap[pid].length === totalCells
+                      ? boardsMap[pid]
+                      : (pid === localPlayerId && Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells ? state.bingo.myGrid : null));
+                const marked = (sharedWinRec && Array.isArray(sharedWinRec.marked))
+                  ? sharedWinRec.marked
+                  : (pid === localPlayerId
+                      ? (state.bingoAutoStrike ? calledNumbers : (Array.isArray(state.bingo.myMarked) ? state.bingo.myMarked : calledNumbers))
+                      : calledNumbers);
                 const ev = grid ? evaluateBingoGrid(grid, marked, gridSize) : null;
-                const prog = progMap[p.id] || {};
-                const lines = ev ? Math.max(ev.linesCount, Number(prog.lines || 0)) : Number(prog.lines || 0);
-                const markedCount = ev ? marked.length : Number(prog.markedCount || calledNumbers.length);
+                const lines = sharedWinRec
+                  ? Math.max(Number(sharedWinRec.lines || 0), ev ? ev.linesCount : 0)
+                  : (prog.lines !== undefined ? Number(prog.lines || 0) : (ev ? ev.linesCount : 0));
+                const markedCount = sharedWinRec
+                  ? Number(sharedWinRec.markedCount || marked.length)
+                  : (prog.markedCount !== undefined ? Number(prog.markedCount || 0) : (ev ? marked.length : calledNumbers.length));
                 return {
-                  id: p.id,
-                  name: p.name,
-                  avatar: getPlayerAvatar(p, idx),
+                  id: pid,
+                  name: (sharedWinRec && sharedWinRec.playerName) || p.name || "Player",
+                  avatar: (sharedWinRec && sharedWinRec.avatar) || getPlayerAvatar(p, idx),
                   avatarPalette: AVATAR_PALETTES[idx % AVATAR_PALETTES.length],
                   isBot: false,
                   grid,
                   marked,
                   lines,
                   markedCount,
+                  wonAt: sharedWinRec ? Number(sharedWinRec.wonAt || 0) : Number(prog.wonAt || 0),
                 };
+              });
+
+              // Also preserve any declared winner from shared roomWinnersMap even if they disconnected right after winning
+              winnerIds.forEach((pid, extraIdx) => {
+                if (seenIds.has(pid)) return;
+                const sharedWinRec = roomWinnersMap[pid];
+                if (!sharedWinRec) return;
+                seenIds.add(pid);
+                const grid = Array.isArray(sharedWinRec.grid) && sharedWinRec.grid.length === totalCells ? sharedWinRec.grid : null;
+                const marked = Array.isArray(sharedWinRec.marked) ? sharedWinRec.marked : calledNumbers;
+                rawPlayers.push({
+                  id: pid,
+                  name: sharedWinRec.playerName || "Player",
+                  avatar: sharedWinRec.avatar || LOBBY_AVATARS[(rawPlayers.length + extraIdx) % LOBBY_AVATARS.length],
+                  avatarPalette: AVATAR_PALETTES[(rawPlayers.length + extraIdx) % AVATAR_PALETTES.length],
+                  isBot: false,
+                  grid,
+                  marked,
+                  lines: Number(sharedWinRec.lines || targetLines),
+                  markedCount: Number(sharedWinRec.markedCount || marked.length),
+                  wonAt: Number(sharedWinRec.wonAt || 0),
+                });
               });
             } else {
               const src = (Array.isArray(state.bingo.players) && state.bingo.players.length > 0)
@@ -6179,6 +6544,7 @@
                   marked,
                   lines: ev ? ev.linesCount : Number(p.lines || 0),
                   markedCount: Array.isArray(marked) ? marked.length : 0,
+                  wonAt: 0,
                 };
               });
             }
@@ -6190,27 +6556,58 @@
             }));
 
             const winners = standings.filter((s) => s.rank === 1);
-            const winner = winners[0] || standings[0] || null;
-            const headline = winners.length > 1
-              ? `BINGO Tie: ${winners.map((w) => w.playerName).join(" & ")}`
-              : winner ? `${winner.playerName} Wins BINGO!` : "Bingo Results";
+            const localWinnerEntry = winners.find((w) => w.playerId === activeLocalId) || null;
+            const winner = localWinnerEntry || winners[0] || standings[0] || null;
+            const isLocalWinner = Boolean(localWinnerEntry);
+
+            let headline = "Bingo Results";
+            let winnerIdentityLine = "";
+            let exportHeadline = "Bingo Results";
+            if (winners.length > 1) {
+              const coNames = winners.map((w) => w.playerName).join(" & ");
+              exportHeadline = `Co-Winners: ${coNames}`;
+              if (isLocalWinner) {
+                headline = "🎉 Co-Winners! You Won! · നിങ്ങളും വിജയിച്ചു!";
+                winnerIdentityLine = winners
+                  .map((w) => `${w.avatar || ""} ${w.playerName}${w.playerId === activeLocalId ? " (You)" : ""}`.trim())
+                  .join("  ·  ");
+              } else {
+                headline = `🏆 Co-Winners: ${coNames}!`;
+                winnerIdentityLine = `${coNames} വിജയിച്ചു! · Simultaneous BINGO`;
+              }
+            } else if (winner) {
+              exportHeadline = `${winner.playerName} Won! · ${winner.playerName} വിജയിച്ചു!`;
+              if (isLocalWinner) {
+                headline = "🎉 You Won! · നിങ്ങൾ വിജയിച്ചു!";
+                winnerIdentityLine = `${winner.avatar || ""} ${winner.playerName} (You)`.trim();
+              } else {
+                headline = `${winner.playerName} Won! · ${winner.playerName} വിജയിച്ചു!`;
+                winnerIdentityLine = `${winner.avatar || ""} ${winner.playerName}`.trim();
+              }
+            }
 
             const top3 = standings.slice(0, 3);
-            const slots = top3.length === 3
-              ? [
-                  { ...top3[1], tier: 2 },
-                  { ...top3[0], tier: 1 },
-                  { ...top3[2], tier: 3 },
-                ]
-              : top3.length === 2
+            const hasMultiWinners = winners.length > 1;
+            const slots = hasMultiWinners
+              ? top3.map((entry, idx) => ({ ...entry, tier: entry.rank === 1 ? 1 : Math.min(3, idx + 1) }))
+              : top3.length === 3
                 ? [
                     { ...top3[1], tier: 2 },
                     { ...top3[0], tier: 1 },
+                    { ...top3[2], tier: 3 },
                   ]
-                : top3.map((entry, idx) => ({ ...entry, tier: idx + 1 }));
+                : top3.length === 2
+                  ? [
+                      { ...top3[1], tier: 2 },
+                      { ...top3[0], tier: 1 },
+                    ]
+                  : top3.map((entry, idx) => ({ ...entry, tier: idx + 1 }));
 
-            const desiredId = state.bingo.podiumBoardViewId || (winner ? winner.playerId : "");
+            // Strictly default to the actual declared winner matched by playerId
+            const primaryBoardWinnerId = (winners[0] && winners[0].playerId) || (winner ? winner.playerId : "");
+            const desiredId = state.bingo.podiumBoardViewId || (localWinnerEntry ? localWinnerEntry.playerId : primaryBoardWinnerId);
             const selectedEntry = standings.find((s) => s.playerId === desiredId && Array.isArray(s.grid) && s.grid.length === totalCells)
+              || standings.find((s) => s.playerId === primaryBoardWinnerId && Array.isArray(s.grid) && s.grid.length === totalCells)
               || standings.find((s) => Array.isArray(s.grid) && s.grid.length === totalCells)
               || null;
             const selectedBoardPlayer = selectedEntry
@@ -6223,12 +6620,16 @@
             return {
               isBingo: true,
               isOnline,
+              localPlayerId: activeLocalId,
+              isLocalWinner,
               players: rawPlayers,
               resultsList: [],
               standings,
               winners,
               winner,
               headline,
+              winnerIdentityLine,
+              exportHeadline,
               top3,
               slots,
               roundHistoryEntries: [],
@@ -6578,13 +6979,16 @@
           ctx.fillText(`Bingo Victory Scorecard · ${gridCfg.title}`, CONTENT_X + 28, y + 58);
 
           ctx.fillStyle = "#FFFFFF";
-          ctx.font = `800 38px ${FONT_DISPLAY}`;
-          ctx.fillText(truncateCanvasText(ctx, headline, CONTENT_W - 56), CONTENT_X + 28, y + 110);
+          ctx.font = `800 36px ${FONT_DISPLAY}`;
+          ctx.fillText(truncateCanvasText(ctx, data.exportHeadline || headline, CONTENT_W - 56), CONTENT_X + 28, y + 108);
 
           if (winner) {
+            const multiNames = Array.isArray(data.winners) && data.winners.length > 1
+              ? `Co-Winners: ${data.winners.map((w) => `${w.avatar || ""} ${w.playerName}`.trim()).join(" & ")}`
+              : `${winner.avatar || ""} ${winner.playerName}  ·  ${Math.min(targetLines, winner.lines)}/${targetLines} Lines (${gridSize}×${gridSize})  ·  ${winner.markedCount}/${totalCells} struck`.trim();
             ctx.fillStyle = "#FDE68A";
             ctx.font = `700 16px ${FONT_MONO}`;
-            ctx.fillText(`${Math.min(targetLines, winner.lines)}/${targetLines} Lines (B-I-N-G-O)  ·  ${winner.markedCount}/${totalCells} struck`, CONTENT_X + 28, y + 152);
+            ctx.fillText(truncateCanvasText(ctx, multiNames, CONTENT_W - 56), CONTENT_X + 28, y + 152);
           }
 
           y += HEADER_H + 26;
@@ -6756,14 +7160,34 @@
               drawRoundedRectPath(ctx, tx, ty, tileSize, tileSize, tileRadius);
               ctx.fillStyle = isWin ? "#059669" : isMarked ? "#D1FAE5" : "#FFFFFF";
               ctx.fill();
-              ctx.strokeStyle = isWin ? "#F59E0B" : isMarked ? "#10B981" : "#CBD5E1";
-              ctx.lineWidth = isWin ? 2 : 1.2;
-              ctx.stroke();
+              if (isWin) {
+                ctx.save();
+                ctx.shadowColor = "rgba(245, 158, 11, 0.55)";
+                ctx.shadowBlur = 8;
+                ctx.strokeStyle = "#F59E0B";
+                ctx.lineWidth = gridSize === 10 ? 2 : 2.6;
+                ctx.stroke();
+                ctx.restore();
+              } else {
+                ctx.strokeStyle = isMarked ? "#10B981" : "#CBD5E1";
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+              }
 
               ctx.textAlign = "center";
               ctx.fillStyle = isWin ? "#FFFFFF" : isMarked ? "#065F46" : "#334155";
               ctx.font = `800 ${tileFontPx}px ${FONT_MONO}`;
               ctx.fillText(String(num), tx + tileSize / 2, ty + tileSize / 2 + 1);
+              if (isMarked) {
+                ctx.save();
+                ctx.strokeStyle = isWin ? "rgba(253, 224, 71, 0.85)" : "rgba(6, 95, 70, 0.72)";
+                ctx.lineWidth = gridSize === 10 ? 1.5 : 2;
+                ctx.beginPath();
+                ctx.moveTo(tx + tileSize * 0.22, ty + tileSize * 0.52);
+                ctx.lineTo(tx + tileSize * 0.78, ty + tileSize * 0.52);
+                ctx.stroke();
+                ctx.restore();
+              }
             });
 
             y += BOARD_SECTION_H + 28;
@@ -7329,7 +7753,7 @@
               <rect x="36" y="36" width="${W - 72}" height="${H - 72}" rx="22" fill="#FFFFFF" stroke="#E2E8F0"></rect>
               <rect x="72" y="72" width="936" height="176" rx="16" fill="#065F46"></rect>
               <text x="100" y="114" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#A7F3D0">Bingo · ബിംഗോ · ${gridSize}×${gridSize} · ${(bingoCalledNumbers || []).length}/${totalCells} Numbers Called</text>
-              <text x="100" y="172" font-family="system-ui, sans-serif" font-size="36" font-weight="800" fill="#FFFFFF">${safe(headline)}</text>
+              <text x="100" y="172" font-family="system-ui, sans-serif" font-size="34" font-weight="800" fill="#FFFFFF">${safe(data.exportHeadline || headline)}</text>
               ${boardSvg}
               <rect x="72" y="${tableTop}" width="936" height="44" fill="#F1F5F9"></rect>
               <text x="92" y="${tableTop + 27}" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">Rank</text>
@@ -7933,11 +8357,13 @@
                           return `
                             <div class="aspect-square flex items-center justify-center bingo-podium-cell-${bGridSize} font-mono-tabular font-extrabold ${
                               isW
-                                ? "border-amber-400 bg-emerald-600 text-white shadow-sm"
+                                ? `border-amber-400 bg-gradient-to-br from-emerald-600 to-teal-700 text-white ${bGridSize === 10 ? "bingo-cell-winline-compact" : "bingo-cell-winline"}`
                                 : isM
                                   ? "border-emerald-400 bg-emerald-100 text-emerald-950"
                                   : "border-slate-200 bg-slate-50 text-slate-500"
-                            }">${num}</div>`;
+                            }">
+                              <span class="${isW ? "line-through decoration-amber-300 decoration-2" : isM ? "line-through decoration-emerald-800/80 decoration-2" : ""}">${num}</span>
+                            </div>`;
                         }).join("")}
                       </div>
                     </div>
@@ -7962,13 +8388,14 @@
                       const pal = s.avatarPalette || { bg: "bg-slate-100", ring: "ring-slate-200" };
                       const lCount = Math.min(bTargetLines, s.lines || 0);
                       const mCount = getBingoMilestoneCount(s.lines || 0, bTargetLines);
+                      const isMeRow = isBingo && s.playerId === podiumData.localPlayerId;
                       return `
                       <tr class="${s.rank === 1 ? "bg-amber-50/45" : s.rank === 2 ? "bg-slate-100/55" : ""}">
                         <td class="px-4 py-3 font-mono-tabular text-xs font-bold whitespace-nowrap ${s.rank === 1 ? "text-amber-700" : s.rank === 2 ? "text-slate-700" : s.rank === 3 ? "text-orange-700" : "text-slate-500"}">${formatRankOrdinal(s.rank)}</td>
                         <td class="px-4 py-3 font-semibold text-slate-900">
                           <div class="flex items-center gap-2.5">
                             <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${pal.bg} ring-1 ${pal.ring} text-base leading-none" aria-hidden="true">${escapeHtml(s.avatar)}</span>
-                            <span class="truncate">${escapeHtml(s.playerName)}</span>
+                            <span class="truncate">${escapeHtml(s.playerName)}${isMeRow ? ` <span class="text-[11px] font-bold text-emerald-700">(You)</span>` : ""}</span>
                           </div>
                         </td>
                         <td class="px-3 py-3 text-center">
@@ -8052,8 +8479,9 @@
                       </div>
 
                       <div class="mt-4 flex flex-col items-center">
-                        <h1 class="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">${escapeHtml(headline)}</h1>
-                        ${winner ? `<p class="mt-1.5 text-sm font-semibold text-amber-200 font-mono-tabular">${
+                        <h1 id="podium-winner-headline" class="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white">${escapeHtml(headline)}</h1>
+                        ${isBingo && podiumData.winnerIdentityLine ? `<p id="podium-winner-identity" class="mt-1.5 text-sm sm:text-base font-bold text-amber-300">${escapeHtml(podiumData.winnerIdentityLine)}</p>` : ""}
+                        ${winner ? `<p class="mt-1 text-xs sm:text-sm font-semibold text-emerald-100 font-mono-tabular">${
                           isBingo
                             ? `${Math.min(bTargetLines, winner.lines || 0)}/${bTargetLines} Lines (${bGridSize}×${bGridSize}) · ${winner.markedCount || 0}/${bTotalCells} numbers struck`
                             : `${winner.totalScore} total points · ${winner.uniqueCount} unique · ${winner.sharedCount} shared`
@@ -9053,6 +9481,8 @@
                   bingoBoards: {},
                   bingoProgress: {},
                   bingoWinnerIds: [],
+                  bingoWinners: {},
+                  bingoWinningCallCount: 0,
                 };
                 Object.keys(state.room.playersMap || {}).forEach((pid) => {
                   resetPayload[`playersMap.${pid}.ready`] = false;
