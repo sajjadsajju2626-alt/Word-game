@@ -181,6 +181,57 @@
       .bingo-call-cue {
         animation: bingoCallCue 1.3s ease-in-out infinite;
       }
+      .bingo-grid-wrap-5 { max-width: 28rem; }
+      .bingo-grid-wrap-7 { max-width: 31rem; }
+      .bingo-grid-wrap-10 { max-width: 34rem; }
+      .bingo-board-grid {
+        display: grid;
+        width: 100%;
+      }
+      .bingo-board-grid-5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: clamp(0.375rem, 1.8vw, 0.625rem);
+      }
+      .bingo-board-grid-7 {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: clamp(0.22rem, 1.1vw, 0.42rem);
+      }
+      .bingo-board-grid-10 {
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+        gap: clamp(0.14rem, 0.65vw, 0.3rem);
+      }
+      .bingo-cell-5 {
+        border-radius: 0.75rem;
+        border-width: 2px;
+        font-size: clamp(1.05rem, 4.4vw, 1.5rem);
+      }
+      .bingo-cell-7 {
+        border-radius: 0.55rem;
+        border-width: 1.5px;
+        font-size: clamp(0.76rem, 3.1vw, 1.15rem);
+      }
+      .bingo-cell-10 {
+        border-radius: 0.38rem;
+        border-width: 1.5px;
+        font-size: clamp(0.62rem, 2.45vw, 0.92rem);
+        letter-spacing: -0.03em;
+      }
+      .bingo-podium-cell-5 {
+        border-radius: 0.5rem;
+        border-width: 2px;
+        font-size: clamp(0.85rem, 3vw, 1rem);
+      }
+      .bingo-podium-cell-7 {
+        border-radius: 0.38rem;
+        border-width: 1.5px;
+        font-size: clamp(0.66rem, 2.3vw, 0.85rem);
+      }
+      .bingo-podium-cell-10 {
+        border-radius: 0.28rem;
+        border-width: 1px;
+        font-size: clamp(0.54rem, 1.85vw, 0.74rem);
+        letter-spacing: -0.03em;
+      }
       @media (prefers-reduced-motion: reduce) {
         .lobby-float-emoji {
           animation-duration: 0.9s;
@@ -867,11 +918,20 @@
         const urlParams = new URLSearchParams(window.location.search);
         const initialJoinCode = (urlParams.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
-        function createInitialBingoState() {
+        function normalizeBingoGridSize(val) {
+          const n = Number(val);
+          if (n === 7) return 7;
+          if (n === 10) return 10;
+          return 5;
+        }
+
+        function createInitialBingoState(gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
           return {
+            gridSize: size,
             setupEndsAt: 0,
             setupTimeLeft: 15,
-            myGrid: Array(25).fill(null),
+            myGrid: Array(size * size).fill(null),
             placeHistory: [],
             myMarked: [],
             calledNumbers: [],
@@ -916,10 +976,11 @@
           onlineBusy: false,
           usingTabSync: false,
           // Bingo settings & active match state
+          bingoGridSize: 5, // 5 | 7 | 10
           bingoSubMode: "classic", // classic | party
           bingoTurnSeconds: 15, // 15 | 30
           bingoAutoStrike: true,
-          bingo: createInitialBingoState(),
+          bingo: createInitialBingoState(5),
           // Active local session
           activePlayers: [],
           currentRound: 1,
@@ -1473,6 +1534,7 @@
               onlineName: state.onlineName,
               joinCode: state.joinCode,
               usingTabSync: Boolean(state.usingTabSync),
+              bingoGridSize: normalizeBingoGridSize(state.bingoGridSize),
               bingoSubMode: state.bingoSubMode,
               bingoTurnSeconds: state.bingoTurnSeconds,
               bingoAutoStrike: Boolean(state.bingoAutoStrike),
@@ -1558,6 +1620,7 @@
           if (Array.isArray(saved.localPlayers) && saved.localPlayers.length >= 2) state.localPlayers = saved.localPlayers;
           if (typeof saved.onlineName === "string") state.onlineName = saved.onlineName;
           if (typeof saved.joinCode === "string") state.joinCode = saved.joinCode;
+          if ([5, 7, 10].includes(Number(saved.bingoGridSize))) state.bingoGridSize = normalizeBingoGridSize(saved.bingoGridSize);
           if (["classic", "party"].includes(saved.bingoSubMode)) state.bingoSubMode = saved.bingoSubMode;
           if ([15, 30].includes(Number(saved.bingoTurnSeconds))) state.bingoTurnSeconds = Number(saved.bingoTurnSeconds);
           if (typeof saved.bingoAutoStrike === "boolean") state.bingoAutoStrike = saved.bingoAutoStrike;
@@ -1577,7 +1640,9 @@
               return;
             }
             if (saved.gameType === "bingo" && saved.bingo && typeof saved.bingo === "object") {
-              state.bingo = { ...createInitialBingoState(), ...saved.bingo };
+              const restoredSize = normalizeBingoGridSize(saved.bingo.gridSize || state.bingoGridSize);
+              state.bingoGridSize = restoredSize;
+              state.bingo = { ...createInitialBingoState(restoredSize), ...saved.bingo, gridSize: restoredSize };
             }
             state.usingTabSync = useTab;
             pendingOnlineRestore = {
@@ -1602,7 +1667,9 @@
               clearSavedGameState();
               return;
             }
-            state.bingo = { ...createInitialBingoState(), ...saved.bingo };
+            const restoredSize = normalizeBingoGridSize(saved.bingo.gridSize || state.bingoGridSize);
+            state.bingoGridSize = restoredSize;
+            state.bingo = { ...createInitialBingoState(restoredSize), ...saved.bingo, gridSize: restoredSize };
             state.activePlayers = Array.isArray(saved.activePlayers) ? saved.activePlayers : [];
             state.phase = saved.phase;
             if (state.phase === "bingo_setup") {
@@ -1981,14 +2048,21 @@
           if (incoming.gameType === "bingo") {
             stopReadyCountdown();
             stopTimer();
+            const roomGridSize = normalizeBingoGridSize(incoming.gridSize);
+            const totalCells = roomGridSize * roomGridSize;
+            const targetLines = roomGridSize;
+            state.bingoGridSize = roomGridSize;
             state.bingoSubMode = incoming.bingoSubMode === "party" ? "party" : "classic";
             state.bingoTurnSeconds = Number(incoming.bingoTurnSeconds) === 30 ? 30 : 15;
 
             if (incoming.phase === "bingo_setup") {
               const incomingSetupEndsAt = Number(incoming.bingoSetupEndsAt || 0);
-              if (prevPhase !== "bingo_setup") {
-                state.bingo = createInitialBingoState();
-                state.bingo.setupEndsAt = incomingSetupEndsAt || (Date.now() + 15000);
+              if (prevPhase !== "bingo_setup" || state.bingo.gridSize !== roomGridSize) {
+                state.bingo = createInitialBingoState(roomGridSize);
+                if (roomGridSize > 5) {
+                  state.bingo.myGrid = createShuffledBingoGrid(roomGridSize);
+                }
+                state.bingo.setupEndsAt = incomingSetupEndsAt || (Date.now() + BINGO_SETUP_SECONDS * 1000);
                 state.bingo.setupTimeLeft = Math.max(0, Math.ceil((state.bingo.setupEndsAt - Date.now()) / 1000));
                 soundFx.playStart();
               } else {
@@ -1998,13 +2072,14 @@
             } else if (incoming.phase === "bingo_playing") {
               const called = Array.isArray(incoming.bingoCalledNumbers) ? incoming.bingoCalledNumbers : [];
               const prevLines = state.bingo.completedLinesCount || 0;
-              // Ensure local player has a complete 25-number board
-              if (!Array.isArray(state.bingo.myGrid) || state.bingo.myGrid.length !== 25 || state.bingo.myGrid.some((v) => !v)) {
+              state.bingo.gridSize = roomGridSize;
+              // Ensure local player has a complete N*N board
+              if (!Array.isArray(state.bingo.myGrid) || state.bingo.myGrid.length !== totalCells || state.bingo.myGrid.some((v) => !v)) {
                 const serverBoard = incoming.bingoBoards && incoming.bingoBoards[myClientId];
-                if (Array.isArray(serverBoard) && serverBoard.length === 25 && serverBoard.every((v) => Number(v) >= 1 && Number(v) <= 25)) {
+                if (Array.isArray(serverBoard) && serverBoard.length === totalCells && serverBoard.every((v) => Number(v) >= 1 && Number(v) <= totalCells)) {
                   state.bingo.myGrid = serverBoard.map(Number);
                 } else {
-                  state.bingo.myGrid = autoFillRemainingBingoCells(state.bingo.myGrid);
+                  state.bingo.myGrid = autoFillRemainingBingoCells(state.bingo.myGrid, roomGridSize);
                 }
               }
               state.bingo.calledNumbers = called;
@@ -2034,7 +2109,7 @@
                 state.bingo.myMarked = Array.from(set);
               }
 
-              const evalRes = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked);
+              const evalRes = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked, roomGridSize);
               if (evalRes.linesCount > prevLines) {
                 state.bingo.completedLinesCount = evalRes.linesCount;
                 state.bingo.lastNewLineAt = Date.now();
@@ -2049,14 +2124,14 @@
               const serverProg = incoming.bingoProgress && incoming.bingoProgress[myClientId];
               const needsSync =
                 !Array.isArray(serverBoard) ||
-                serverBoard.length !== 25 ||
+                serverBoard.length !== totalCells ||
                 !serverProg ||
                 Number(serverProg.lines || 0) !== evalRes.linesCount ||
                 Number(serverProg.markedCount || 0) !== (state.bingo.myMarked || []).length;
               if (needsSync) {
                 syncMyOnlineBingoProgress(roomCode, evalRes);
               }
-              if (evalRes.linesCount >= 5 && incoming.phase === "bingo_playing") {
+              if (evalRes.linesCount >= targetLines && incoming.phase === "bingo_playing") {
                 triggerOnlineBingoWin(roomCode, incoming, myClientId, evalRes);
               }
               startBingoTimerLoop();
@@ -2324,6 +2399,7 @@
             targetLetter: initialManualLetter,
             roundEndsAt: 0,
             // Bingo room fields (ignored by npat)
+            gridSize: normalizeBingoGridSize(state.bingoGridSize),
             bingoSubMode: state.bingoSubMode,
             bingoTurnSeconds: state.bingoTurnSeconds,
             bingoSetupEndsAt: 0,
@@ -3019,25 +3095,93 @@
         }
 
         // =====================================================================
-        // 6B. BINGO (ബിംഗോ) 5x5 GAME ENGINE — SOLO, CLASSIC & PARTY ONLINE
+        // 6B. BINGO (ബിംഗോ) MULTI-GRID ENGINE (5x5 / 7x7 / 10x10)
         // =====================================================================
         const BINGO_LETTERS = ["B", "I", "N", "G", "O"];
         const BINGO_SETUP_SECONDS = 15;
         const BINGO_PARTY_CALL_MS = 5000;
-        const BINGO_WIN_LINES = [
-          [0, 1, 2, 3, 4],
-          [5, 6, 7, 8, 9],
-          [10, 11, 12, 13, 14],
-          [15, 16, 17, 18, 19],
-          [20, 21, 22, 23, 24],
-          [0, 5, 10, 15, 20],
-          [1, 6, 11, 16, 21],
-          [2, 7, 12, 17, 22],
-          [3, 8, 13, 18, 23],
-          [4, 9, 14, 19, 24],
-          [0, 6, 12, 18, 24],
-          [4, 8, 12, 16, 20],
-        ];
+        const BINGO_GRID_CONFIGS = {
+          5: {
+            size: 5,
+            totalCells: 25,
+            targetLines: 5,
+            title: "5×5 Classic",
+            mlTitle: "5×5 ക്ലാസിക്",
+            range: "1–25",
+            playersHint: "2–8 players",
+          },
+          7: {
+            size: 7,
+            totalCells: 49,
+            targetLines: 7,
+            title: "7×7 Medium",
+            mlTitle: "7×7 മീഡിയം",
+            range: "1–49",
+            playersHint: "6–15 players",
+          },
+          10: {
+            size: 10,
+            totalCells: 100,
+            targetLines: 10,
+            title: "10×10 Mega",
+            mlTitle: "10×10 മെഗാ",
+            range: "1–100",
+            playersHint: "15–50+ players",
+          },
+        };
+
+        const BINGO_WIN_LINES_CACHE = {};
+
+        function getBingoGridConfig(gridSize) {
+          const size = normalizeBingoGridSize(gridSize);
+          return BINGO_GRID_CONFIGS[size] || BINGO_GRID_CONFIGS[5];
+        }
+
+        function getActiveBingoGridSize() {
+          if (state.mode === "online" && state.room && state.room.gameType === "bingo") {
+            return normalizeBingoGridSize(state.room.gridSize);
+          }
+          if (state.bingo && [5, 7, 10].includes(Number(state.bingo.gridSize)) && state.phase !== "title") {
+            return normalizeBingoGridSize(state.bingo.gridSize);
+          }
+          return normalizeBingoGridSize(state.bingoGridSize);
+        }
+
+        function getBingoWinLines(gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
+          if (BINGO_WIN_LINES_CACHE[size]) return BINGO_WIN_LINES_CACHE[size];
+          const lines = [];
+          // Rows
+          for (let r = 0; r < size; r++) {
+            const row = [];
+            for (let c = 0; c < size; c++) row.push(r * size + c);
+            lines.push(row);
+          }
+          // Columns
+          for (let c = 0; c < size; c++) {
+            const col = [];
+            for (let r = 0; r < size; r++) col.push(r * size + c);
+            lines.push(col);
+          }
+          // Main diagonals
+          const d1 = [];
+          const d2 = [];
+          for (let i = 0; i < size; i++) {
+            d1.push(i * size + i);
+            d2.push(i * size + (size - 1 - i));
+          }
+          lines.push(d1, d2);
+          BINGO_WIN_LINES_CACHE[size] = lines;
+          return lines;
+        }
+
+        function getBingoMilestoneCount(linesCount, targetLines = 5) {
+          const target = Math.max(1, Number(targetLines) || 5);
+          const count = Math.max(0, Number(linesCount) || 0);
+          if (target === 5) return Math.min(5, count);
+          if (count >= target) return 5;
+          return Math.min(4, Math.floor((count * 5) / target));
+        }
 
         let bingoTimerInterval = null;
         let bingoBotTimeout = null;
@@ -3055,8 +3199,10 @@
           bingoActionBusy = false;
         }
 
-        function createShuffledBingoGrid() {
-          const nums = Array.from({ length: 25 }, (_, i) => i + 1);
+        function createShuffledBingoGrid(gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
+          const total = size * size;
+          const nums = Array.from({ length: total }, (_, i) => i + 1);
           for (let i = nums.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [nums[i], nums[j]] = [nums[j], nums[i]];
@@ -3064,12 +3210,14 @@
           return nums;
         }
 
-        function autoFillRemainingBingoCells(grid) {
-          const next = Array.isArray(grid) && grid.length === 25 ? [...grid] : Array(25).fill(null);
+        function autoFillRemainingBingoCells(grid, gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
+          const total = size * size;
+          const next = Array.isArray(grid) && grid.length === total ? [...grid] : Array(total).fill(null);
           const used = new Set();
-          for (let i = 0; i < 25; i++) {
+          for (let i = 0; i < total; i++) {
             const val = Number(next[i]);
-            if (Number.isInteger(val) && val >= 1 && val <= 25 && !used.has(val)) {
+            if (Number.isInteger(val) && val >= 1 && val <= total && !used.has(val)) {
               next[i] = val;
               used.add(val);
             } else {
@@ -3077,7 +3225,7 @@
             }
           }
           const remaining = [];
-          for (let n = 1; n <= 25; n++) {
+          for (let n = 1; n <= total; n++) {
             if (!used.has(n)) remaining.push(n);
           }
           for (let i = remaining.length - 1; i > 0; i--) {
@@ -3085,32 +3233,37 @@
             [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
           }
           let rIdx = 0;
-          for (let i = 0; i < 25; i++) {
+          for (let i = 0; i < total; i++) {
             if (next[i] === null) next[i] = remaining[rIdx++];
           }
           return next;
         }
 
-        function getNextMissingBingoNumber(grid) {
-          const used = new Set((Array.isArray(grid) ? grid : []).filter((v) => Number.isInteger(v) && v >= 1 && v <= 25));
-          for (let n = 1; n <= 25; n++) {
+        function getNextMissingBingoNumber(grid, gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
+          const total = size * size;
+          const used = new Set((Array.isArray(grid) ? grid : []).filter((v) => Number.isInteger(v) && v >= 1 && v <= total));
+          for (let n = 1; n <= total; n++) {
             if (!used.has(n)) return n;
           }
           return null;
         }
 
-        function evaluateBingoGrid(grid, markedList) {
-          if (!Array.isArray(grid) || grid.length !== 25) {
+        function evaluateBingoGrid(grid, markedList, gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
+          const total = size * size;
+          if (!Array.isArray(grid) || grid.length !== total) {
             return { linesCount: 0, completedLineIndexes: [], winningCellIndices: new Set() };
           }
           const markedSet = markedList instanceof Set ? markedList : new Set(Array.isArray(markedList) ? markedList : []);
           const completedLineIndexes = [];
           const winningCellIndices = new Set();
+          const winLines = getBingoWinLines(size);
 
-          BINGO_WIN_LINES.forEach((line, idx) => {
+          winLines.forEach((line, idx) => {
             const isComplete = line.every((cellIdx) => {
               const val = Number(grid[cellIdx]);
-              return val >= 1 && val <= 25 && markedSet.has(val);
+              return val >= 1 && val <= total && markedSet.has(val);
             });
             if (isComplete) {
               completedLineIndexes.push(idx);
@@ -3125,10 +3278,12 @@
           };
         }
 
-        function pickSmartBingoNumberForBot(bot, calledNumbers, difficulty) {
+        function pickSmartBingoNumberForBot(bot, calledNumbers, difficulty, gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
+          const total = size * size;
           const calledSet = new Set(calledNumbers || []);
           const uncalled = [];
-          for (let n = 1; n <= 25; n++) {
+          for (let n = 1; n <= total; n++) {
             if (!calledSet.has(n)) uncalled.push(n);
           }
           if (uncalled.length === 0) return null;
@@ -3138,21 +3293,31 @@
             return uncalled[Math.floor(Math.random() * uncalled.length)];
           }
 
-          const grid = Array.isArray(bot && bot.grid) && bot.grid.length === 25 ? bot.grid : createShuffledBingoGrid();
+          const grid = Array.isArray(bot && bot.grid) && bot.grid.length === total
+            ? bot.grid
+            : createShuffledBingoGrid(size);
           const scoreByNum = new Map();
           uncalled.forEach((n) => scoreByNum.set(n, 0));
+          const winLines = getBingoWinLines(size);
 
-          BINGO_WIN_LINES.forEach((line) => {
-            let markedInLine = 0;
+          winLines.forEach((line) => {
             const missingInLine = [];
             line.forEach((idx) => {
               const num = grid[idx];
-              if (calledSet.has(num)) markedInLine += 1;
-              else missingInLine.push(num);
+              if (!calledSet.has(num)) missingInLine.push(num);
             });
-            if (missingInLine.length === 0) return;
-            // Weight lines closer to completion exponentially higher
-            const weight = markedInLine === 4 ? 100 : markedInLine === 3 ? 18 : markedInLine === 2 ? 6 : markedInLine === 1 ? 2 : 1;
+            const missingCount = missingInLine.length;
+            if (missingCount === 0) return;
+            // Weight lines closest to completion exponentially higher for any grid size
+            const weight = missingCount === 1
+              ? 120
+              : missingCount === 2
+                ? 24
+                : missingCount === 3
+                  ? 8
+                  : missingCount <= Math.ceil(size / 2)
+                    ? 3
+                    : 1;
             missingInLine.forEach((num) => {
               scoreByNum.set(num, (scoreByNum.get(num) || 0) + weight);
             });
@@ -3171,21 +3336,24 @@
           return bestNums[Math.floor(Math.random() * bestNums.length)] || uncalled[0];
         }
 
-        function pickRandomUncalledBingoNumber(calledNumbers) {
+        function pickRandomUncalledBingoNumber(calledNumbers, gridSize = 5) {
+          const size = normalizeBingoGridSize(gridSize);
+          const total = size * size;
           const calledSet = new Set(calledNumbers || []);
           const uncalled = [];
-          for (let n = 1; n <= 25; n++) {
+          for (let n = 1; n <= total; n++) {
             if (!calledSet.has(n)) uncalled.push(n);
           }
           if (uncalled.length === 0) return null;
           return uncalled[Math.floor(Math.random() * uncalled.length)];
         }
 
-        function buildBingoStandingsList(playersWithBoards, winnerIdsOverride) {
+        function buildBingoStandingsList(playersWithBoards, winnerIdsOverride, gridSize = 5) {
+          const targetLines = normalizeBingoGridSize(gridSize);
           const winSet = new Set(Array.isArray(winnerIdsOverride) ? winnerIdsOverride : []);
           const sorted = [...playersWithBoards].sort((a, b) => {
-            const aWon = winSet.has(a.id) || (a.lines || 0) >= 5 ? 1 : 0;
-            const bWon = winSet.has(b.id) || (b.lines || 0) >= 5 ? 1 : 0;
+            const aWon = winSet.has(a.id) || (a.lines || 0) >= targetLines ? 1 : 0;
+            const bWon = winSet.has(b.id) || (b.lines || 0) >= targetLines ? 1 : 0;
             if (bWon !== aWon) return bWon - aWon;
             if ((b.lines || 0) !== (a.lines || 0)) return (b.lines || 0) - (a.lines || 0);
             if ((b.markedCount || 0) !== (a.markedCount || 0)) return (b.markedCount || 0) - (a.markedCount || 0);
@@ -3197,7 +3365,7 @@
             let rank = idx + 1;
             if (idx > 0) {
               const prev = ranked[idx - 1];
-              const sameWin = ((entry.lines || 0) >= 5) === ((prev.lines || 0) >= 5);
+              const sameWin = ((entry.lines || 0) >= targetLines) === ((prev.lines || 0) >= targetLines);
               if (sameWin && (entry.lines || 0) === prev.lines && (entry.markedCount || 0) === prev.markedCount) {
                 rank = prev.rank;
               }
@@ -3207,10 +3375,10 @@
               playerId: entry.id,
               playerName: entry.name,
               rank,
-              totalScore: Math.min(5, entry.lines || 0),
+              totalScore: Math.min(targetLines, entry.lines || 0),
               lines: entry.lines || 0,
               markedCount: entry.markedCount || 0,
-              uniqueCount: Math.min(5, entry.lines || 0),
+              uniqueCount: Math.min(targetLines, entry.lines || 0),
               sharedCount: entry.markedCount || 0,
             });
           });
@@ -3221,6 +3389,9 @@
           stopTimer();
           stopReadyCountdown();
           stopBingoTimers();
+
+          const gridSize = normalizeBingoGridSize(state.bingoGridSize);
+          const totalCells = gridSize * gridSize;
 
           const roster = [
             { id: "human_1", name: state.soloName.trim() || "Player 1", avatar: LOBBY_AVATARS[0], isBot: false },
@@ -3234,10 +3405,13 @@
 
           state.gameType = "bingo";
           state.activePlayers = roster;
-          state.bingo = createInitialBingoState();
+          state.bingo = createInitialBingoState(gridSize);
+          // Pre-fill larger grids (7x7 / 10x10) for instant play while keeping Clear + Tap-to-Place one tap away
+          const initialHumanGrid = gridSize > 5 ? createShuffledBingoGrid(gridSize) : Array(totalCells).fill(null);
+          state.bingo.myGrid = initialHumanGrid;
           state.bingo.players = roster.map((p) => ({
             ...p,
-            grid: p.isBot ? createShuffledBingoGrid() : Array(25).fill(null),
+            grid: p.isBot ? createShuffledBingoGrid(gridSize) : [...initialHumanGrid],
             marked: [],
             lines: 0,
           }));
@@ -3251,7 +3425,10 @@
 
         function finishLocalBingoSetupAndPlay() {
           stopBingoTimers();
-          const completeGrid = autoFillRemainingBingoCells(state.bingo.myGrid);
+          const gridSize = getActiveBingoGridSize();
+          const totalCells = gridSize * gridSize;
+          const completeGrid = autoFillRemainingBingoCells(state.bingo.myGrid, gridSize);
+          state.bingo.gridSize = gridSize;
           state.bingo.myGrid = completeGrid;
           state.bingo.placeHistory = [];
           state.bingo.myMarked = [];
@@ -3267,7 +3444,9 @@
           state.bingo.partyCountdownSec = 5;
           state.bingo.players = (state.bingo.players || []).map((p) => ({
             ...p,
-            grid: p.isBot ? (Array.isArray(p.grid) && p.grid.length === 25 ? p.grid : createShuffledBingoGrid()) : completeGrid,
+            grid: p.isBot
+              ? (Array.isArray(p.grid) && p.grid.length === totalCells ? p.grid : createShuffledBingoGrid(gridSize))
+              : completeGrid,
             marked: [],
             lines: 0,
           }));
@@ -3281,7 +3460,8 @@
 
         function bingoShuffleMyGrid() {
           if (state.phase !== "bingo_setup") return;
-          state.bingo.myGrid = createShuffledBingoGrid();
+          const gridSize = getActiveBingoGridSize();
+          state.bingo.myGrid = createShuffledBingoGrid(gridSize);
           state.bingo.placeHistory = [];
           soundFx.playPop();
           triggerHaptic(12);
@@ -3290,7 +3470,8 @@
 
         function bingoClearMyGrid() {
           if (state.phase !== "bingo_setup") return;
-          state.bingo.myGrid = Array(25).fill(null);
+          const gridSize = getActiveBingoGridSize();
+          state.bingo.myGrid = Array(gridSize * gridSize).fill(null);
           state.bingo.placeHistory = [];
           soundFx.playBingoPlace();
           render();
@@ -3298,10 +3479,14 @@
 
         function bingoUndoLastPlace() {
           if (state.phase !== "bingo_setup") return;
-          const grid = Array.isArray(state.bingo.myGrid) ? [...state.bingo.myGrid] : Array(25).fill(null);
+          const gridSize = getActiveBingoGridSize();
+          const totalCells = gridSize * gridSize;
+          const grid = Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells
+            ? [...state.bingo.myGrid]
+            : Array(totalCells).fill(null);
           if (state.bingo.placeHistory.length > 0) {
             const lastIdx = state.bingo.placeHistory.pop();
-            if (lastIdx >= 0 && lastIdx < 25) grid[lastIdx] = null;
+            if (lastIdx >= 0 && lastIdx < totalCells) grid[lastIdx] = null;
           } else {
             // Remove highest placed number if grid was shuffled
             let maxVal = 0;
@@ -3318,11 +3503,13 @@
 
         function bingoTapSetupCell(cellIdx) {
           if (state.phase !== "bingo_setup") return;
+          const gridSize = getActiveBingoGridSize();
+          const totalCells = gridSize * gridSize;
           const idx = Number(cellIdx);
-          if (!Number.isInteger(idx) || idx < 0 || idx >= 25) return;
-          const grid = Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === 25
+          if (!Number.isInteger(idx) || idx < 0 || idx >= totalCells) return;
+          const grid = Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells
             ? [...state.bingo.myGrid]
-            : Array(25).fill(null);
+            : Array(totalCells).fill(null);
 
           if (grid[idx] !== null) {
             // Tapping an already filled cell removes it cleanly
@@ -3334,7 +3521,7 @@
             return;
           }
 
-          const nextNum = getNextMissingBingoNumber(grid);
+          const nextNum = getNextMissingBingoNumber(grid, gridSize);
           if (!nextNum) return;
           grid[idx] = nextNum;
           state.bingo.myGrid = grid;
@@ -3345,11 +3532,13 @@
         }
 
         function checkSoloBingoWinAndFinish() {
+          const gridSize = getActiveBingoGridSize();
+          const targetLines = gridSize;
           const winners = [];
           state.bingo.players.forEach((p) => {
-            const ev = evaluateBingoGrid(p.grid, p.marked);
+            const ev = evaluateBingoGrid(p.grid, p.marked, gridSize);
             p.lines = ev.linesCount;
-            if (ev.linesCount >= 5) winners.push(p.id);
+            if (ev.linesCount >= targetLines) winners.push(p.id);
           });
           if (winners.length === 0) return false;
 
@@ -3366,7 +3555,8 @@
               lines: p.lines,
               markedCount: (p.marked || []).length,
             })),
-            winners
+            winners,
+            gridSize
           );
           state.bingo.podiumBoardViewId = winners[0] || "human_1";
           state.phase = "gameover";
@@ -3378,8 +3568,10 @@
 
         function callBingoNumberLocal(num, callerName) {
           if (state.phase !== "bingo_playing") return;
+          const gridSize = getActiveBingoGridSize();
+          const totalCells = gridSize * gridSize;
           const n = Number(num);
-          if (!Number.isInteger(n) || n < 1 || n > 25) return;
+          if (!Number.isInteger(n) || n < 1 || n > totalCells) return;
           if (state.bingo.calledNumbers.includes(n)) return;
 
           state.bingo.calledNumbers = [...state.bingo.calledNumbers, n];
@@ -3410,10 +3602,10 @@
             } else {
               p.marked = [...state.bingo.myMarked];
             }
-            p.lines = evaluateBingoGrid(p.grid, p.marked).linesCount;
+            p.lines = evaluateBingoGrid(p.grid, p.marked, gridSize).linesCount;
           });
 
-          const humanEval = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked);
+          const humanEval = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked, gridSize);
           if (humanEval.linesCount > prevHumanLines) {
             state.bingo.completedLinesCount = humanEval.linesCount;
             state.bingo.lastNewLineAt = Date.now();
@@ -3425,12 +3617,12 @@
 
           if (checkSoloBingoWinAndFinish()) return;
 
-          // If all 25 numbers are called without a win (impossible with auto-strike, possible if human disabled auto-strike), finish cleanly
-          if (state.bingo.calledNumbers.length >= 25) {
+          // If all N*N numbers are called without a win, finish cleanly
+          if (state.bingo.calledNumbers.length >= totalCells) {
             state.bingo.myMarked = [...state.bingo.calledNumbers];
             state.bingo.players.forEach((p) => {
               p.marked = [...state.bingo.calledNumbers];
-              p.lines = evaluateBingoGrid(p.grid, p.marked).linesCount;
+              p.lines = evaluateBingoGrid(p.grid, p.marked, gridSize).linesCount;
             });
             checkSoloBingoWinAndFinish();
             return;
@@ -3459,13 +3651,14 @@
           const activePlayer = state.bingo.players[state.bingo.currentTurnIndex];
           if (!activePlayer || !activePlayer.isBot) return;
 
+          const gridSize = getActiveBingoGridSize();
           const delayMs = 750 + Math.floor(Math.random() * 350);
           bingoBotTimeout = setTimeout(() => {
             bingoBotTimeout = null;
             if (state.phase !== "bingo_playing" || state.mode === "online" || state.bingoSubMode !== "classic") return;
             const current = state.bingo.players[state.bingo.currentTurnIndex];
             if (!current || !current.isBot) return;
-            const pick = pickSmartBingoNumberForBot(current, state.bingo.calledNumbers, state.botDifficulty);
+            const pick = pickSmartBingoNumberForBot(current, state.bingo.calledNumbers, state.botDifficulty, gridSize);
             if (pick !== null) {
               callBingoNumberLocal(pick, current.name);
             }
@@ -3474,6 +3667,10 @@
 
         async function updateOnlineBingoSettings(patch) {
           if (!state.room || state.room.hostId !== myClientId) return;
+          if (patch.gridSize !== undefined) {
+            patch.gridSize = normalizeBingoGridSize(patch.gridSize);
+            state.bingoGridSize = patch.gridSize;
+          }
           if (patch.bingoSubMode) state.bingoSubMode = patch.bingoSubMode;
           if (patch.bingoTurnSeconds) state.bingoTurnSeconds = patch.bingoTurnSeconds;
           try {
@@ -3487,9 +3684,11 @@
         async function startOnlineBingoSetup() {
           if (!state.room || state.room.hostId !== myClientId) return;
           const setupEndsAt = Date.now() + BINGO_SETUP_SECONDS * 1000;
+          const roomGridSize = normalizeBingoGridSize(state.room.gridSize || state.bingoGridSize);
           try {
             await updateOnlineRoomDoc(state.room.roomCode, {
               phase: "bingo_setup",
+              gridSize: roomGridSize,
               bingoSubMode: state.room.bingoSubMode || state.bingoSubMode,
               bingoTurnSeconds: state.room.bingoTurnSeconds || state.bingoTurnSeconds,
               bingoSetupEndsAt: setupEndsAt,
@@ -3514,13 +3713,16 @@
           if (!state.room || state.room.hostId !== myClientId || bingoActionBusy) return;
           bingoActionBusy = true;
           const r = state.room;
-          const completed = autoFillRemainingBingoCells(state.bingo.myGrid);
+          const roomGridSize = normalizeBingoGridSize(r.gridSize || state.bingoGridSize);
+          const completed = autoFillRemainingBingoCells(state.bingo.myGrid, roomGridSize);
+          state.bingo.gridSize = roomGridSize;
           state.bingo.myGrid = completed;
           const turnSec = Number(r.bingoTurnSeconds) === 30 ? 30 : 15;
           const now = Date.now();
           try {
             await updateOnlineRoomDoc(r.roomCode, {
               phase: "bingo_playing",
+              gridSize: roomGridSize,
               bingoCalledNumbers: [],
               bingoLastCalledBy: "",
               bingoLastCalledAt: 0,
@@ -3574,9 +3776,12 @@
         async function callBingoNumberOnline(num, callerName) {
           if (!state.room || state.room.phase !== "bingo_playing" || bingoActionBusy) return;
           const r = state.room;
+          const roomGridSize = normalizeBingoGridSize(r.gridSize || state.bingoGridSize);
+          const totalCells = roomGridSize * roomGridSize;
+          const targetLines = roomGridSize;
           const called = Array.isArray(r.bingoCalledNumbers) ? r.bingoCalledNumbers : [];
           const n = Number(num);
-          if (!Number.isInteger(n) || n < 1 || n > 25 || called.includes(n)) return;
+          if (!Number.isInteger(n) || n < 1 || n > totalCells || called.includes(n)) return;
 
           bingoActionBusy = true;
           const players = getOrderedRoomPlayers(r);
@@ -3591,7 +3796,7 @@
             state.bingo.myMarked = [...state.bingo.myMarked, n];
             state.bingo.lastStruckNum = n;
           }
-          const myEval = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked);
+          const myEval = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked, roomGridSize);
 
           const patch = {
             bingoCalledNumbers: nextCalled,
@@ -3608,7 +3813,7 @@
             },
           };
 
-          if (myEval.linesCount >= 5) {
+          if (myEval.linesCount >= targetLines) {
             patch.phase = "gameover";
             patch.bingoWinnerIds = [myClientId];
           }
@@ -3625,8 +3830,11 @@
 
         function bingoHandlePlayCellClick(num) {
           if (state.phase !== "bingo_playing") return;
+          const gridSize = getActiveBingoGridSize();
+          const totalCells = gridSize * gridSize;
+          const targetLines = gridSize;
           const n = Number(num);
-          if (!Number.isInteger(n) || n < 1 || n > 25) return;
+          if (!Number.isInteger(n) || n < 1 || n > totalCells) return;
 
           const isOnline = state.mode === "online" && state.room;
           const called = isOnline
@@ -3646,7 +3854,7 @@
               soundFx.playBingoStrike();
               triggerHaptic(15);
 
-              const evalRes = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked);
+              const evalRes = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked, gridSize);
               if (evalRes.linesCount > prevLines) {
                 state.bingo.completedLinesCount = evalRes.linesCount;
                 state.bingo.lastNewLineAt = Date.now();
@@ -3656,7 +3864,7 @@
 
               if (isOnline) {
                 syncMyOnlineBingoProgress(state.room.roomCode, evalRes);
-                if (evalRes.linesCount >= 5) {
+                if (evalRes.linesCount >= targetLines) {
                   triggerOnlineBingoWin(state.room.roomCode, state.room, myClientId, evalRes);
                   return;
                 }
@@ -3697,6 +3905,8 @@
         function bingoToggleAutoStrike() {
           state.bingoAutoStrike = !state.bingoAutoStrike;
           if (state.bingoAutoStrike && state.phase === "bingo_playing") {
+            const gridSize = getActiveBingoGridSize();
+            const targetLines = gridSize;
             const isOnline = state.mode === "online" && state.room;
             const called = isOnline
               ? (Array.isArray(state.room.bingoCalledNumbers) ? state.room.bingoCalledNumbers : [])
@@ -3705,7 +3915,7 @@
             const set = new Set(state.bingo.myMarked || []);
             called.forEach((n) => set.add(n));
             state.bingo.myMarked = Array.from(set);
-            const evalRes = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked);
+            const evalRes = evaluateBingoGrid(state.bingo.myGrid, state.bingo.myMarked, gridSize);
             if (evalRes.linesCount > prevLines) {
               state.bingo.completedLinesCount = evalRes.linesCount;
               state.bingo.lastNewLineAt = Date.now();
@@ -3714,7 +3924,7 @@
             }
             if (isOnline) {
               syncMyOnlineBingoProgress(state.room.roomCode, evalRes);
-              if (evalRes.linesCount >= 5) {
+              if (evalRes.linesCount >= targetLines) {
                 triggerOnlineBingoWin(state.room.roomCode, state.room, myClientId, evalRes);
                 return;
               }
@@ -3796,6 +4006,7 @@
           bingoTimerInterval = setInterval(() => {
             if (state.backConfirmOpen) return;
             const isOnline = state.mode === "online" && state.room;
+            const gridSize = getActiveBingoGridSize();
 
             if (state.phase === "bingo_setup") {
               updateBingoHudTimersOnly();
@@ -3822,7 +4033,7 @@
                   if (isOnline) {
                     if (state.room.hostId === myClientId) {
                       const called = Array.isArray(state.room.bingoCalledNumbers) ? state.room.bingoCalledNumbers : [];
-                      const autoPick = pickRandomUncalledBingoNumber(called);
+                      const autoPick = pickRandomUncalledBingoNumber(called, gridSize);
                       const players = getOrderedRoomPlayers(state.room);
                       const activeP = players[Number(state.room.bingoTurnIndex || 0) % Math.max(1, players.length)];
                       if (autoPick !== null) {
@@ -3831,7 +4042,7 @@
                     }
                   } else {
                     const activeP = state.bingo.players[state.bingo.currentTurnIndex];
-                    const autoPick = pickRandomUncalledBingoNumber(state.bingo.calledNumbers);
+                    const autoPick = pickRandomUncalledBingoNumber(state.bingo.calledNumbers, gridSize);
                     if (autoPick !== null) {
                       callBingoNumberLocal(autoPick, activeP ? `${activeP.name} (Auto)` : "Auto-Pick");
                     }
@@ -3846,13 +4057,13 @@
                   if (isOnline) {
                     if (state.room.hostId === myClientId) {
                       const called = Array.isArray(state.room.bingoCalledNumbers) ? state.room.bingoCalledNumbers : [];
-                      const autoPick = pickRandomUncalledBingoNumber(called);
+                      const autoPick = pickRandomUncalledBingoNumber(called, gridSize);
                       if (autoPick !== null) {
                         callBingoNumberOnline(autoPick, "Auto-Caller");
                       }
                     }
                   } else {
-                    const autoPick = pickRandomUncalledBingoNumber(state.bingo.calledNumbers);
+                    const autoPick = pickRandomUncalledBingoNumber(state.bingo.calledNumbers, gridSize);
                     if (autoPick !== null) {
                       callBingoNumberLocal(autoPick, "Auto-Caller");
                     }
@@ -3959,15 +4170,43 @@
               </div>`;
           }
 
+          const activeBingoSize = normalizeBingoGridSize(state.bingoGridSize);
+          const activeBingoCfg = getBingoGridConfig(activeBingoSize);
           const rulesCardHtml = isBingo
             ? `
               <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
                 <div>
                   <h2 class="text-sm font-bold text-slate-900">2. Bingo Match Rules · ബിംഗോ</h2>
-                  <p class="mt-0.5 text-xs text-slate-500">5×5 grid (1–25) · Complete 5 lines to spell B-I-N-G-O</p>
+                  <p class="mt-0.5 text-xs text-slate-500">${activeBingoCfg.title} (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win</p>
                 </div>
 
                 <div class="space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="block text-xs font-semibold text-slate-600">Grid Size · ഗ്രിഡ് വലിപ്പം</span>
+                    <span class="font-mono-tabular text-[11px] font-semibold text-emerald-700">${activeBingoCfg.targetLines} lines to win</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2" role="group" aria-label="Select Bingo grid size">
+                    ${[5, 7, 10].map((sz) => {
+                      const cfg = getBingoGridConfig(sz);
+                      const isSel = activeBingoSize === sz;
+                      return `
+                        <button type="button" data-action="set-bingo-grid-size" data-size="${sz}"
+                          aria-pressed="${isSel}"
+                          class="rounded-xl border p-2.5 text-left transition-colors ${
+                            isSel
+                              ? "border-emerald-600 bg-emerald-50/80 ring-1 ring-emerald-600/30"
+                              : "border-slate-200 bg-slate-50/50 hover:bg-slate-50"
+                          }">
+                          <p class="font-display text-xs font-extrabold ${isSel ? "text-emerald-900" : "text-slate-900"}">${sz}×${sz}</p>
+                          <p class="text-[10px] font-semibold ${isSel ? "text-emerald-700" : "text-slate-600"}">${sz === 5 ? "Classic" : sz === 7 ? "Medium" : "Mega"}</p>
+                          <p class="mt-0.5 font-mono-tabular text-[10px] text-slate-500">${cfg.range}</p>
+                          <p class="text-[10px] text-slate-500 leading-tight">${cfg.playersHint}</p>
+                        </button>`;
+                    }).join("")}
+                  </div>
+                </div>
+
+                <div class="space-y-2.5 border-t border-slate-100 pt-4">
                   <span class="block text-xs font-semibold text-slate-600">Gameplay Mode</span>
                   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button type="button" data-action="set-bingo-submode" data-submode="classic"
@@ -3978,7 +4217,7 @@
                           : "border-slate-200 bg-slate-50/50 hover:bg-slate-50"
                       }">
                       <p class="text-xs font-extrabold ${state.bingoSubMode === "classic" ? "text-emerald-900" : "text-slate-900"}">Classic Turn-Based</p>
-                      <p class="mt-0.5 text-[11px] text-slate-600 leading-snug">2–8 players · Take turns calling numbers</p>
+                      <p class="mt-0.5 text-[11px] text-slate-600 leading-snug">Take turns calling numbers</p>
                     </button>
                     <button type="button" data-action="set-bingo-submode" data-submode="party"
                       aria-pressed="${state.bingoSubMode === "party"}"
@@ -3988,7 +4227,7 @@
                           : "border-slate-200 bg-slate-50/50 hover:bg-slate-50"
                       }">
                       <p class="text-xs font-extrabold ${state.bingoSubMode === "party" ? "text-emerald-900" : "text-slate-900"}">Auto-Caller / Party</p>
-                      <p class="mt-0.5 text-[11px] text-slate-600 leading-snug">2–50+ players · Auto-calls every 5s</p>
+                      <p class="mt-0.5 text-[11px] text-slate-600 leading-snug">Auto-calls every 5s · 2–50+ players</p>
                     </button>
                   </div>
                 </div>
@@ -4022,7 +4261,7 @@
                 ${state.mode !== "online" ? `
                   <button type="button" data-action="start-local"
                     class="w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
-                    Start Bingo Game · ബിംഗോ തുടങ്ങുക
+                    Start ${activeBingoSize}×${activeBingoSize} Bingo · ബിംഗോ തുടങ്ങുക
                   </button>` : ""}
               </section>`
             : `
@@ -4101,14 +4340,14 @@
                       </svg>`}
                     <div>
                       <p class="text-xs font-semibold tracking-wide text-emerald-700">
-                        ${isBingo ? "ബിംഗോ · 5×5 നമ്പർ ഗെയിം · Classic & Party" : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
+                        ${isBingo ? `ബിംഗോ · ${activeBingoCfg.mlTitle} (${activeBingoCfg.range}) · Classic & Party` : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
                       </p>
                       <h1 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
                         ${isBingo ? "Bingo · ബിംഗോ" : "Name, Place, Animal, Thing"}
                       </h1>
                       <p class="mt-1 text-sm text-slate-600">
                         ${isBingo
-                          ? "5×5 grid (1–25) · Complete 5 lines to spell B-I-N-G-O and win"
+                          ? `${activeBingoCfg.title} grid (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win`
                           : "10 pts unique word · 5 pts shared word · 0 pts blank or wrong letter"}
                       </p>
                     </div>
@@ -4167,7 +4406,7 @@
                       }">
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
-                          <p class="text-[11px] font-semibold text-amber-700">5×5 Grid · Numbers 1–25</p>
+                          <p class="text-[11px] font-semibold text-amber-700">5×5 · 7×7 · 10×10 Grids</p>
                           <h2 class="mt-0.5 font-display text-sm sm:text-lg font-extrabold text-slate-900 leading-snug">
                             ബിംഗോ (Bingo)
                           </h2>
@@ -4201,7 +4440,7 @@
               </div>
               <p class="mt-8 pt-2 text-center text-xs text-slate-500">
                 ${isBingo
-                  ? "Tap to fill 1–25 or Auto-Fill · Complete 5 lines (B-I-N-G-O) to win · Works across Solo & Online rooms"
+                  ? `Tap to fill ${activeBingoCfg.range} or Auto-Fill · Complete ${activeBingoCfg.targetLines} lines to win · Works across Solo & Online rooms`
                   : "Enter to jump between categories · Esc to pause · Works with English or Malayalam input"}
               </p>
             </main>`;
@@ -4210,6 +4449,8 @@
         function renderLobby() {
           const r = state.room;
           const isBingoRoom = r.gameType === "bingo";
+          const bingoGridSize = normalizeBingoGridSize(r.gridSize || state.bingoGridSize);
+          const bingoGridCfg = getBingoGridConfig(bingoGridSize);
           const bingoSub = r.bingoSubMode === "party" ? "party" : "classic";
           const bingoTurnSec = Number(r.bingoTurnSeconds) === 30 ? 30 : 15;
           const players = getOrderedRoomPlayers(r);
@@ -4237,7 +4478,7 @@
                     <h1 class="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-slate-900">Room ${escapeHtml(r.roomCode)}</h1>
                     <p class="mt-0.5 text-xs text-slate-500 font-mono-tabular">
                       ${isBingoRoom
-                        ? `5×5 Bingo (1–25) · ${bingoSub === "party" ? "Auto-Caller Party Mode (5s)" : `Classic Turn-Based (${bingoTurnSec}s turn)`}`
+                        ? `${bingoGridCfg.title} (${bingoGridCfg.range}) · ${bingoGridCfg.targetLines} lines to win · ${bingoSub === "party" ? "Auto-Caller Party (5s)" : `Classic Turn-Based (${bingoTurnSec}s turn)`}`
                         : `${r.totalRounds} rounds · ${r.timerSeconds}s per round · ${r.letterMode === "manual" ? `Starting: ${escapeHtml(r.manualLetter || r.targetLetter || getDefaultLetter(r.language))}` : (r.language === "malayalam" ? "Random Malayalam letter" : "Random letter")}`}
                     </p>
                   </div>
@@ -4293,7 +4534,7 @@
                                 <button type="button" data-action="cycle-avatar"
                                   title="Tap to change your avatar emoji"
                                   aria-label="Change avatar emoji (currently ${escapeHtml(avatar)})"
-                                  class="group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-white text-2xl shadow-xs hover:border-emerald-400 hover:scale-105 active:scale-95 transition-transform">
+                                  class="group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-white text-2xl shadow-sm hover:border-emerald-400 hover:scale-105 active:scale-95 transition-transform">
                                   <span>${escapeHtml(avatar)}</span>
                                   <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded bg-slate-800 px-1 text-[9px] font-bold text-white leading-tight">Edit</span>
                                 </button>` : `
@@ -4337,18 +4578,38 @@
                     ${isBingoRoom ? `
                       <div class="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                          <span class="text-xs font-bold text-slate-800">Bingo Mode · ബിംഗോ മോഡ്</span>
+                          <span class="text-xs font-bold text-slate-800">Bingo Settings · ബിംഗോ ക്രമീകരണങ്ങൾ</span>
                           <span class="text-[11px] font-medium text-slate-500">${isHost ? "Room Admin controls" : "Selected by Room Admin"}</span>
                         </div>
                         ${isHost ? `
+                          <div class="space-y-1.5">
+                            <span class="block text-[11px] font-semibold text-slate-600">Grid Size · ഗ്രിഡ് വലിപ്പം</span>
+                            <div class="grid grid-cols-3 gap-1.5">
+                              ${[5, 7, 10].map((sz) => {
+                                const cfg = getBingoGridConfig(sz);
+                                const isSel = bingoGridSize === sz;
+                                return `
+                                  <button type="button" data-action="lobby-bingo-grid-size" data-size="${sz}"
+                                    aria-pressed="${isSel}"
+                                    class="rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                                      isSel
+                                        ? "border-emerald-600 bg-white text-emerald-900 shadow-sm ring-1 ring-emerald-600/25"
+                                        : "border-slate-200 bg-slate-100/80 text-slate-600 hover:bg-white hover:text-slate-900"
+                                    }">
+                                    <p class="font-display text-xs font-extrabold">${sz}×${sz} ${sz === 5 ? "Classic" : sz === 7 ? "Medium" : "Mega"}</p>
+                                    <p class="font-mono-tabular text-[10px] text-slate-500">${cfg.range} · ${cfg.targetLines} lines</p>
+                                  </button>`;
+                              }).join("")}
+                            </div>
+                          </div>
                           <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 p-1">
                             <button type="button" data-action="lobby-bingo-submode" data-submode="classic"
                               class="rounded-md px-2.5 py-2 text-xs font-bold transition-colors ${bingoSub === "classic" ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}">
-                              Classic Turn-Based (2–8)
+                              Classic Turn-Based
                             </button>
                             <button type="button" data-action="lobby-bingo-submode" data-submode="party"
                               class="rounded-md px-2.5 py-2 text-xs font-bold transition-colors ${bingoSub === "party" ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}">
-                              Auto-Caller Party (2–50+)
+                              Auto-Caller Party
                             </button>
                           </div>
                           ${bingoSub === "classic" ? `
@@ -4365,9 +4626,9 @@
                             <p class="text-[11px] text-slate-600">Auto-calls a random number every 5 seconds. You can Pause/Resume anytime during play.</p>`}
                         ` : `
                           <p class="text-xs font-semibold text-slate-700">
-                            ${bingoSub === "party"
-                              ? "Auto-Caller Party Mode · Calls a random number every 5s"
-                              : `Classic Turn-Based · ${bingoTurnSec}s turn timer`}
+                            ${bingoGridCfg.title} (${bingoGridCfg.range} · ${bingoGridCfg.targetLines} lines to win) · ${bingoSub === "party"
+                              ? "Auto-Caller Party (every 5s)"
+                              : `Classic Turn-Based (${bingoTurnSec}s turn)`}
                           </p>`}
                       </div>` : ""}
 
@@ -4379,7 +4640,7 @@
                       ${isHost
                         ? (isBingoRoom
                             ? `<button type="button" data-action="start-online-bingo" class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
-                                Start Bingo Setup · 5×5 ബോർഡ്${players.length > 1 ? ` (${readyCount}/${players.length} Ready)` : ""}
+                                Start Bingo Setup · ${bingoGridSize}×${bingoGridSize} ബോർഡ്${players.length > 1 ? ` (${readyCount}/${players.length} Ready)` : ""}
                               </button>`
                             : `<button type="button" data-action="start-online-round" class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                                 Start Round 1${players.length > 1 ? ` (${readyCount}/${players.length} Ready)` : ""}
@@ -4502,38 +4763,42 @@
         function renderBingoSetup() {
           const isOnline = state.mode === "online" && state.room;
           const isHost = !isOnline || state.room.hostId === myClientId;
-          const grid = Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === 25
+          const gridSize = getActiveBingoGridSize();
+          const totalCells = gridSize * gridSize;
+          const gridCfg = getBingoGridConfig(gridSize);
+          const grid = Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells
             ? state.bingo.myGrid
-            : Array(25).fill(null);
+            : Array(totalCells).fill(null);
           const filledCount = grid.filter((v) => v !== null).length;
-          const nextNum = getNextMissingBingoNumber(grid);
+          const nextNum = getNextMissingBingoNumber(grid, gridSize);
           const endsAt = isOnline ? Number(state.room.bingoSetupEndsAt || 0) : Number(state.bingo.setupEndsAt || 0);
           const secsLeft = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
           const pct = Math.max(0, Math.min(100, (secsLeft / BINGO_SETUP_SECONDS) * 100));
           const subMode = isOnline
             ? (state.room.bingoSubMode === "party" ? "party" : "classic")
             : state.bingoSubMode;
+          const isMega = gridSize === 10;
 
           return `
-            <main class="mx-auto min-h-screen max-w-3xl px-4 py-5 sm:px-6 sm:py-8">
+            <main class="mx-auto min-h-screen max-w-3xl ${isMega ? "px-2.5 sm:px-6" : "px-4 sm:px-6"} py-4 sm:py-8">
               <div class="space-y-4 sm:space-y-5">
                 <!-- Compact Setup Header -->
-                <header class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
-                  <div class="flex flex-wrap items-center justify-between gap-3">
+                <header class="rounded-xl border border-slate-200 bg-white px-3.5 py-3 sm:px-4 sm:py-3.5 shadow-sm">
+                  <div class="flex flex-wrap items-center justify-between gap-2.5">
                     <div class="min-w-0">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span class="rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white">ബിംഗോ · BINGO</span>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white">ബിംഗോ · ${gridSize}×${gridSize}</span>
                         ${isOnline ? `<span class="rounded-md bg-slate-100 px-2 py-0.5 font-mono-tabular text-[11px] font-bold text-slate-700">Room ${escapeHtml(state.room.roomCode)}</span>` : ""}
                         <span class="text-xs font-semibold text-slate-500">${subMode === "party" ? "Auto-Caller Party" : "Classic Turn-Based"}</span>
                       </div>
-                      <h1 class="mt-1 font-display text-lg sm:text-xl font-extrabold text-slate-900">
-                        Fill Your 5×5 Board · ബോർഡ് നിറയ്ക്കുക (1–25)
+                      <h1 class="mt-1 font-display text-base sm:text-xl font-extrabold text-slate-900">
+                        Setup Your ${gridSize}×${gridSize} Board · ബോർഡ് (${gridCfg.range})
                       </h1>
                     </div>
                     <div class="flex items-center gap-2">
-                      <div class="flex items-center gap-1.5 rounded-lg border ${secsLeft <= 5 ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"} px-3 py-1.5">
+                      <div class="flex items-center gap-1.5 rounded-lg border ${secsLeft <= 5 ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"} px-2.5 py-1.5">
                         <span class="text-[11px] font-semibold">Starts in</span>
-                        <span id="bingo-setup-timer" class="font-mono-tabular text-base font-extrabold">${secsLeft}s</span>
+                        <span id="bingo-setup-timer" class="font-mono-tabular text-sm sm:text-base font-extrabold">${secsLeft}s</span>
                       </div>
                       <button type="button" data-action="toggle-mute" aria-label="${soundFx.muted ? "Unmute sound" : "Mute sound"}"
                         class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50">
@@ -4551,18 +4816,18 @@
                 </header>
 
                 <!-- Setup Board Card -->
-                <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+                <section class="rounded-2xl border border-slate-200 bg-white ${isMega ? "p-2.5 sm:p-5" : "p-3.5 sm:p-6"} shadow-sm space-y-3.5">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       ${nextNum !== null
-                        ? `<span class="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-bold text-amber-900">
+                        ? `<span class="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-xs font-bold text-amber-900">
                              <span>Next Tap:</span>
                              <span class="inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-md bg-amber-500 px-1.5 font-mono-tabular text-sm font-extrabold text-white">${nextNum}</span>
                            </span>`
-                        : `<span class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-800">
-                             ✓ All 25 numbers placed!
+                        : `<span class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
+                             ✓ Ready (${totalCells}/${totalCells})
                            </span>`}
-                      <span class="font-mono-tabular text-xs font-semibold text-slate-500">${filledCount}/25</span>
+                      <span class="font-mono-tabular text-xs font-semibold text-slate-500">${filledCount}/${totalCells}</span>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -4581,36 +4846,43 @@
                     </div>
                   </div>
 
-                  <!-- 5x5 Tap-to-Place Board -->
-                  <div class="mx-auto max-w-md space-y-2">
-                    <div class="grid grid-cols-5 gap-2 text-center" aria-hidden="true">
-                      ${BINGO_LETTERS.map((ch) => `
-                        <div class="rounded-lg bg-slate-100 py-1 font-display text-sm sm:text-base font-extrabold tracking-wider text-slate-500">${ch}</div>`).join("")}
-                    </div>
-                    <div id="bingo-setup-grid" class="grid grid-cols-5 gap-2 sm:gap-2.5" role="grid" aria-label="5 by 5 Bingo setup board">
+                  <!-- Dynamic NxN Tap-to-Place Board -->
+                  <div class="mx-auto w-full bingo-grid-wrap-${gridSize} space-y-2">
+                    ${gridSize === 5 ? `
+                      <div class="bingo-board-grid bingo-board-grid-5 text-center" aria-hidden="true">
+                        ${BINGO_LETTERS.map((ch) => `
+                          <div class="rounded-lg bg-slate-100 py-1 font-display text-sm sm:text-base font-extrabold tracking-wider text-slate-500">${ch}</div>`).join("")}
+                      </div>` : `
+                      <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 px-0.5">
+                        <span>${gridCfg.title} · ${gridCfg.range}</span>
+                        <span class="font-mono-tabular text-emerald-700">First to ${gridCfg.targetLines} lines wins</span>
+                      </div>`}
+                    <div id="bingo-setup-grid" class="bingo-board-grid bingo-board-grid-${gridSize}" role="grid" aria-label="${gridSize} by ${gridSize} Bingo setup board">
                       ${grid.map((val, idx) => {
                         const isFilled = val !== null;
                         return `
                           <button type="button" data-action="bingo-setup-cell" data-cell-idx="${idx}"
                             aria-label="${isFilled ? `Cell ${idx + 1}, number ${val}, tap to remove` : `Empty cell ${idx + 1}, tap to place ${nextNum || ""}`}"
-                            class="aspect-square flex flex-col items-center justify-center rounded-xl border-2 transition-all active:scale-95 select-none ${
+                            class="aspect-square flex items-center justify-center bingo-cell-${gridSize} transition-all active:scale-95 select-none ${
                               isFilled
-                                ? "border-emerald-500 bg-emerald-50/70 text-slate-900 shadow-sm hover:border-red-300 hover:bg-red-50/50"
+                                ? "border-emerald-500 bg-emerald-50/75 text-slate-900 shadow-sm hover:border-red-300 hover:bg-red-50/50"
                                 : "border-dashed border-slate-300 bg-slate-50/80 text-slate-400 hover:border-emerald-400 hover:bg-emerald-50/40 hover:text-emerald-600"
                             }">
                             ${isFilled
-                              ? `<span class="font-mono-tabular text-lg sm:text-2xl font-extrabold leading-none">${val}</span>`
-                              : `<span class="text-base sm:text-lg font-bold opacity-55">+</span>`}
+                              ? `<span class="font-mono-tabular font-extrabold leading-none">${val}</span>`
+                              : `<span class="font-bold opacity-55 leading-none">+</span>`}
                           </button>`;
                       }).join("")}
                     </div>
                   </div>
 
                   <p class="text-center text-xs text-slate-500">
-                    Tap empty boxes to place <strong class="font-mono-tabular text-slate-700">1–25</strong> sequentially, tap a filled box to remove it, or tap <strong>Auto-Fill / Shuffle</strong>. Empty cells auto-fill automatically when the match starts.
+                    ${gridSize > 5
+                      ? `Board pre-shuffled with <strong class="font-mono-tabular text-slate-700">${gridCfg.range}</strong>! Tap <strong>Auto-Fill / Shuffle</strong> to randomize again, or tap <strong>Clear</strong> to place numbers manually. Empty cells auto-fill at start.`
+                      : `Tap empty boxes to place <strong class="font-mono-tabular text-slate-700">${gridCfg.range}</strong> sequentially, tap a filled box to remove it, or tap <strong>Auto-Fill / Shuffle</strong>. Empty cells auto-fill automatically when the match starts.`}
                   </p>
 
-                  <div class="border-t border-slate-100 pt-4">
+                  <div class="border-t border-slate-100 pt-3.5">
                     ${isHost ? `
                       <button type="button" data-action="bingo-start-match-now"
                         class="w-full min-h-[46px] rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 transition-colors shadow-sm">
@@ -4628,6 +4900,10 @@
         function renderBingoPlaying() {
           const isOnline = state.mode === "online" && state.room;
           const r = state.room;
+          const gridSize = getActiveBingoGridSize();
+          const totalCells = gridSize * gridSize;
+          const targetLines = gridSize;
+          const isMega = gridSize === 10;
           const subMode = isOnline ? (r.bingoSubMode === "party" ? "party" : "classic") : state.bingoSubMode;
           const turnSec = isOnline ? (Number(r.bingoTurnSeconds) === 30 ? 30 : 15) : state.bingoTurnSeconds;
           const calledNumbers = isOnline
@@ -4639,13 +4915,15 @@
           const partyPaused = isOnline ? Boolean(r.bingoPartyPaused) : Boolean(state.bingo.partyPaused);
           const isHost = !isOnline || r.hostId === myClientId;
 
-          const myGrid = Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === 25
+          const myGrid = Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells
             ? state.bingo.myGrid
-            : createShuffledBingoGrid();
+            : createShuffledBingoGrid(gridSize);
           const myMarked = Array.isArray(state.bingo.myMarked) ? state.bingo.myMarked : [];
           const markedSet = new Set(myMarked);
-          const myEval = evaluateBingoGrid(myGrid, myMarked);
-          const litCount = Math.min(5, myEval.linesCount);
+          const myEval = evaluateBingoGrid(myGrid, myMarked, gridSize);
+          const litLines = Math.min(targetLines, myEval.linesCount);
+          const litMilestones = getBingoMilestoneCount(myEval.linesCount, targetLines);
+          const progressPct = Math.min(100, Math.round((litLines / targetLines) * 100));
           const unmarkedCalledCount = calledNumbers.filter((n) => !markedSet.has(n)).length;
 
           // Build player roster with live line progress
@@ -4668,7 +4946,7 @@
                 isMe: p.id === myClientId,
                 isHost: p.id === r.hostId,
                 isBot: false,
-                lines: Math.min(5, lines),
+                lines: Math.min(targetLines, lines),
                 isActiveTurn: subMode === "classic" && activeTurnPlayer && activeTurnPlayer.id === p.id,
               };
             });
@@ -4684,7 +4962,7 @@
               isMe: !p.isBot,
               isHost: false,
               isBot: Boolean(p.isBot),
-              lines: Math.min(5, !p.isBot ? myEval.linesCount : Number(p.lines || 0)),
+              lines: Math.min(targetLines, !p.isBot ? myEval.linesCount : Number(p.lines || 0)),
               isActiveTurn: subMode === "classic" && activeTurnPlayer && activeTurnPlayer.id === p.id,
             }));
           }
@@ -4706,17 +4984,17 @@
           const recentCalledReversed = [...calledNumbers].reverse();
 
           return `
-            <main class="mx-auto min-h-screen max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
-              <div class="space-y-4">
+            <main class="mx-auto min-h-screen max-w-5xl ${isMega ? "px-2.5 sm:px-6" : "px-3.5 sm:px-6"} py-3.5 sm:py-6">
+              <div class="space-y-3.5 sm:space-y-4">
                 <!-- Compact Top Navigation & Controls -->
-                <header class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white shrink-0">ബിംഗോ</span>
+                <header class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 sm:px-3.5 shadow-sm">
+                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span class="rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white shrink-0">ബിംഗോ · ${gridSize}×${gridSize}</span>
                     <span class="font-display text-sm sm:text-base font-extrabold text-slate-900 truncate">
                       ${subMode === "party" ? "Auto-Caller Party" : "Classic Bingo"}
                     </span>
                     <span class="rounded-md bg-slate-100 px-2 py-0.5 font-mono-tabular text-[11px] font-bold text-slate-600 shrink-0">
-                      ${calledNumbers.length}/25
+                      ${calledNumbers.length}/${totalCells}
                     </span>
                     ${isOnline ? `<span class="hidden sm:inline-block rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-mono-tabular text-[11px] font-bold text-emerald-800">${escapeHtml(r.roomCode)}</span>` : ""}
                   </div>
@@ -4742,8 +5020,8 @@
                 </header>
 
                 <div class="grid gap-4 lg:grid-cols-12 items-start">
-                  <!-- Primary Play Column: Live Caller HUD + B-I-N-G-O + 5x5 Board -->
-                  <section class="lg:col-span-7 min-w-0 space-y-3.5">
+                  <!-- Primary Play Column: Live Caller HUD + Dynamic Progress Tracker + NxN Board -->
+                  <section class="lg:col-span-7 min-w-0 space-y-3">
                     <!-- Live Caller / Turn Status Card -->
                     <div class="rounded-2xl border ${
                       isMyTurn
@@ -4754,13 +5032,13 @@
                     } p-3 sm:p-4 shadow-sm">
                       <div class="flex items-center gap-3">
                         <!-- Last Called Number Medallion -->
-                        <div class="flex h-13 w-13 sm:h-16 sm:w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-2 py-1 ${
+                        <div class="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-1.5 py-1 ${
                           lastCalledNum !== null
                             ? "border-amber-400 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 shadow-sm bingo-call-cue"
                             : "border-slate-200 bg-slate-100 text-slate-400"
                         }">
                           <span class="text-[9px] font-extrabold uppercase tracking-wider leading-none opacity-80">Called</span>
-                          <span id="bingo-last-called" class="font-mono-tabular text-2xl sm:text-3xl font-extrabold leading-tight">
+                          <span id="bingo-last-called" class="font-mono-tabular ${lastCalledNum >= 100 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"} font-extrabold leading-tight">
                             ${lastCalledNum !== null ? lastCalledNum : "—"}
                           </span>
                         </div>
@@ -4823,34 +5101,63 @@
                         </p>` : ""}
                     </div>
 
-                    <!-- B-I-N-G-O Progress Header + Interactive 5x5 Grid -->
-                    <div class="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-sm">
-                      <div class="mx-auto max-w-md space-y-3">
-                        <div class="flex items-center justify-between text-xs">
-                          <span class="font-bold text-slate-700">Your B-I-N-G-O Progress</span>
-                          <span class="font-mono-tabular font-bold ${litCount >= 4 ? "text-amber-700" : "text-emerald-700"}">
-                            ${litCount}/5 Lines ${litCount >= 5 ? "· BINGO!" : ""}
-                          </span>
-                        </div>
+                    <!-- Dynamic Line Progress Tracker + Interactive NxN Grid -->
+                    <div class="rounded-2xl border border-slate-200 bg-white ${isMega ? "p-2 sm:p-4" : "p-3.5 sm:p-5"} shadow-sm">
+                      <div class="mx-auto w-full bingo-grid-wrap-${gridSize} space-y-2.5 sm:space-y-3">
+                        ${gridSize === 5 ? `
+                          <div class="flex items-center justify-between text-xs">
+                            <span class="font-bold text-slate-700">Your B-I-N-G-O Progress</span>
+                            <span id="bingo-lines-counter" class="font-mono-tabular font-bold ${litLines >= 4 ? "text-amber-700" : "text-emerald-700"}">
+                              Lines: ${litLines} / 5 ${litLines >= 5 ? "· BINGO!" : ""}
+                            </span>
+                          </div>
 
-                        <!-- Large B-I-N-G-O Tracker -->
-                        <div id="bingo-letters-bar" class="grid grid-cols-5 gap-2 sm:gap-2.5" aria-label="BINGO line completion tracker">
-                          ${BINGO_LETTERS.map((ch, idx) => {
-                            const isLit = idx < litCount;
-                            return `
-                              <div data-bingo-letter="${ch}" data-lit="${isLit}"
-                                class="flex h-11 sm:h-14 items-center justify-center rounded-xl border-2 font-display text-2xl sm:text-3xl font-extrabold tracking-wide transition-all select-none ${
-                                  isLit
-                                    ? "border-amber-500 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-amber-950 shadow-sm bingo-letter-lit"
-                                    : "border-slate-200 bg-slate-100 text-slate-400"
-                                }">
-                                ${ch}
-                              </div>`;
-                          }).join("")}
-                        </div>
+                          <!-- Large B-I-N-G-O Tracker (5x5 Classic) -->
+                          <div id="bingo-letters-bar" class="bingo-board-grid bingo-board-grid-5" aria-label="BINGO line completion tracker">
+                            ${BINGO_LETTERS.map((ch, idx) => {
+                              const isLit = idx < litLines;
+                              return `
+                                <div data-bingo-letter="${ch}" data-lit="${isLit}"
+                                  class="flex h-11 sm:h-14 items-center justify-center rounded-xl border-2 font-display text-2xl sm:text-3xl font-extrabold tracking-wide transition-all select-none ${
+                                    isLit
+                                      ? "border-amber-500 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-amber-950 shadow-sm bingo-letter-lit"
+                                      : "border-slate-200 bg-slate-100 text-slate-400"
+                                  }">
+                                  ${ch}
+                                </div>`;
+                            }).join("")}
+                          </div>` : `
+                          <!-- Dynamic Line Progress Tracker + B-I-N-G-O Milestones (7x7 / 10x10) -->
+                          <div id="bingo-dynamic-tracker" class="rounded-xl border border-slate-200/90 bg-slate-50/75 px-3 py-2.5 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                              <div class="flex items-center gap-2 min-w-0">
+                                <span id="bingo-lines-counter" class="rounded-lg bg-emerald-700 px-2.5 py-1 font-mono-tabular text-xs sm:text-sm font-extrabold text-white whitespace-nowrap">
+                                  Lines: ${litLines} / ${targetLines}
+                                </span>
+                                <span class="text-[11px] font-semibold text-slate-600 whitespace-nowrap">
+                                  ${litLines >= targetLines ? "BINGO!" : `${targetLines - litLines} left`}
+                                </span>
+                              </div>
+                              <div id="bingo-letters-bar" class="flex items-center gap-1 shrink-0" aria-label="BINGO milestone badges">
+                                ${BINGO_LETTERS.map((ch, idx) => {
+                                  const isLit = idx < litMilestones;
+                                  return `
+                                    <span data-bingo-letter="${ch}" data-lit="${isLit}"
+                                      class="inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-md border font-display text-xs sm:text-sm font-extrabold select-none ${
+                                        isLit
+                                          ? "border-amber-500 bg-gradient-to-b from-amber-300 to-amber-400 text-amber-950 shadow-sm bingo-letter-lit"
+                                          : "border-slate-200 bg-white text-slate-400"
+                                      }">${ch}</span>`;
+                                }).join("")}
+                              </div>
+                            </div>
+                            <div class="h-2 w-full overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow="${litLines}" aria-valuemin="0" aria-valuemax="${targetLines}" aria-label="Completed Bingo lines progress">
+                              <div class="h-full rounded-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-amber-400 transition-all duration-300" style="width:${progressPct}%"></div>
+                            </div>
+                          </div>`}
 
-                        <!-- 5x5 Interactive Grid -->
-                        <div id="bingo-play-grid" class="grid grid-cols-5 gap-2 sm:gap-2.5" role="grid" aria-label="5 by 5 Bingo playing board">
+                        <!-- Interactive NxN Grid -->
+                        <div id="bingo-play-grid" class="bingo-board-grid bingo-board-grid-${gridSize}" role="grid" aria-label="${gridSize} by ${gridSize} Bingo playing board">
                           ${myGrid.map((num, idx) => {
                             const isCalled = calledSet.has(num);
                             const isMarked = markedSet.has(num);
@@ -4861,11 +5168,15 @@
 
                             let tileClass = "border-slate-200 bg-white text-slate-800";
                             if (isWinCell) {
-                              tileClass = "border-emerald-700 bg-emerald-600 text-white shadow-sm ring-2 ring-amber-400/90";
+                              tileClass = isMega
+                                ? "border-amber-400 bg-emerald-600 text-white shadow-sm ring-1 ring-amber-400/90"
+                                : "border-emerald-700 bg-emerald-600 text-white shadow-sm ring-2 ring-amber-400/90";
                             } else if (isMarked) {
                               tileClass = "border-emerald-500 bg-emerald-100 text-emerald-950";
                             } else if (isPendingStrike) {
-                              tileClass = "border-amber-400 bg-amber-50 text-amber-950 ring-2 ring-amber-400/70 animate-pulse cursor-pointer";
+                              tileClass = isMega
+                                ? "border-amber-400 bg-amber-50 text-amber-950 ring-1 ring-amber-400/80 animate-pulse cursor-pointer"
+                                : "border-amber-400 bg-amber-50 text-amber-950 ring-2 ring-amber-400/70 animate-pulse cursor-pointer";
                             } else if (canCallNow) {
                               tileClass = "border-slate-300 bg-white text-slate-900 hover:border-emerald-500 hover:bg-emerald-50/60 cursor-pointer shadow-sm";
                             }
@@ -4873,11 +5184,13 @@
                             return `
                               <button type="button" data-action="bingo-play-cell" data-num="${num}"
                                 aria-label="Number ${num}${isMarked ? ", struck" : isPendingStrike ? ", called, tap to strike" : canCallNow ? ", tap to call" : ""}"
-                                class="relative aspect-square flex items-center justify-center rounded-xl border-2 transition-all active:scale-95 select-none ${tileClass} ${isFreshStrike ? "bingo-tile-pop" : ""}">
-                                <span class="font-mono-tabular text-lg sm:text-2xl font-extrabold leading-none ${isMarked && !isWinCell ? "line-through decoration-2 decoration-emerald-700/80" : ""}">
+                                class="relative aspect-square flex items-center justify-center bingo-cell-${gridSize} transition-all active:scale-95 select-none ${tileClass} ${isFreshStrike ? "bingo-tile-pop" : ""}">
+                                <span class="font-mono-tabular font-extrabold leading-none ${isMarked && !isWinCell ? "line-through decoration-emerald-700/80" : ""}">
                                   ${num}
                                 </span>
-                                ${isWinCell ? `<span class="absolute top-1 right-1 text-[10px] font-extrabold text-amber-200 leading-none" aria-hidden="true">★</span>` : isMarked ? `<span class="absolute top-1 right-1 text-[10px] font-extrabold text-emerald-700 leading-none" aria-hidden="true">✓</span>` : ""}
+                                ${gridSize === 5
+                                  ? (isWinCell ? `<span class="absolute top-1 right-1 text-[10px] font-extrabold text-amber-200 leading-none" aria-hidden="true">★</span>` : isMarked ? `<span class="absolute top-1 right-1 text-[10px] font-extrabold text-emerald-700 leading-none" aria-hidden="true">✓</span>` : "")
+                                  : ""}
                               </button>`;
                           }).join("")}
                         </div>
@@ -4890,10 +5203,12 @@
                     <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
                       <div class="flex items-center justify-between">
                         <h2 class="text-xs font-bold uppercase tracking-wide text-slate-500">Players · കളിക്കാർ (${roster.length})</h2>
-                        <span class="text-[11px] font-semibold text-emerald-700">First to 5 lines wins</span>
+                        <span class="text-[11px] font-semibold text-emerald-700">First to ${targetLines} lines wins</span>
                       </div>
                       <ul class="space-y-2 max-h-60 overflow-y-auto pr-0.5">
-                        ${roster.map((p) => `
+                        ${roster.map((p) => {
+                          const pPct = Math.min(100, Math.round((p.lines / targetLines) * 100));
+                          return `
                           <li class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
                             p.isActiveTurn
                               ? "border-emerald-400 bg-emerald-50/70"
@@ -4912,24 +5227,34 @@
                                 ${p.isActiveTurn ? `<p class="text-[10px] font-bold text-emerald-700">Calling now...</p>` : ""}
                               </div>
                             </div>
-                            <div class="flex items-center gap-1 shrink-0" aria-label="${p.lines} of 5 lines completed">
-                              ${BINGO_LETTERS.map((ch, idx) => `
-                                <span class="inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-extrabold ${
-                                  idx < p.lines ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-400"
-                                }">${ch}</span>`).join("")}
-                            </div>
-                          </li>`).join("")}
+                            ${gridSize === 5 ? `
+                              <div class="flex items-center gap-1 shrink-0" aria-label="${p.lines} of 5 lines completed">
+                                ${BINGO_LETTERS.map((ch, idx) => `
+                                  <span class="inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-extrabold ${
+                                    idx < p.lines ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-400"
+                                  }">${ch}</span>`).join("")}
+                              </div>` : `
+                              <div class="flex flex-col items-end gap-1 shrink-0" aria-label="${p.lines} of ${targetLines} lines completed">
+                                <span class="font-mono-tabular text-[11px] font-extrabold ${p.lines >= targetLines - 1 ? "text-amber-700" : "text-emerald-700"}">
+                                  ${p.lines}/${targetLines}
+                                </span>
+                                <div class="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
+                                  <div class="h-full rounded-full bg-emerald-600" style="width:${pPct}%"></div>
+                                </div>
+                              </div>`}
+                          </li>`;
+                        }).join("")}
                       </ul>
                     </div>
 
                     <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5">
                       <div class="flex items-center justify-between">
                         <h2 class="text-xs font-bold uppercase tracking-wide text-slate-500">Called Numbers · വിളിച്ച നമ്പറുകൾ</h2>
-                        <span class="font-mono-tabular text-xs font-bold text-slate-700">${calledNumbers.length}/25</span>
+                        <span class="font-mono-tabular text-xs font-bold text-slate-700">${calledNumbers.length}/${totalCells}</span>
                       </div>
                       ${calledNumbers.length === 0
                         ? `<p class="text-xs text-slate-400 py-2">No numbers called yet.</p>`
-                        : `<div class="flex flex-wrap gap-1.5">
+                        : `<div class="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-0.5">
                              ${recentCalledReversed.map((n, idx) => `
                                <span class="inline-flex h-8 min-w-[2rem] items-center justify-center rounded-lg px-2 font-mono-tabular text-xs font-extrabold ${
                                  idx === 0
@@ -5793,6 +6118,9 @@
           ];
 
           if (isBingo) {
+            const gridSize = getActiveBingoGridSize();
+            const totalCells = gridSize * gridSize;
+            const targetLines = gridSize;
             const calledNumbers = isOnline
               ? (Array.isArray(state.room.bingoCalledNumbers) ? state.room.bingoCalledNumbers : [])
               : (Array.isArray(state.bingo.calledNumbers) ? state.bingo.calledNumbers : []);
@@ -5809,13 +6137,13 @@
               const boardsMap = state.room.bingoBoards || {};
               const progMap = state.room.bingoProgress || {};
               rawPlayers = ordered.map((p, idx) => {
-                const grid = Array.isArray(boardsMap[p.id]) && boardsMap[p.id].length === 25
+                const grid = Array.isArray(boardsMap[p.id]) && boardsMap[p.id].length === totalCells
                   ? boardsMap[p.id]
-                  : (p.id === myClientId && Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === 25 ? state.bingo.myGrid : null);
+                  : (p.id === myClientId && Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells ? state.bingo.myGrid : null);
                 const marked = p.id === myClientId
                   ? (Array.isArray(state.bingo.myMarked) ? state.bingo.myMarked : calledNumbers)
                   : calledNumbers;
-                const ev = grid ? evaluateBingoGrid(grid, marked) : null;
+                const ev = grid ? evaluateBingoGrid(grid, marked, gridSize) : null;
                 const prog = progMap[p.id] || {};
                 const lines = ev ? Math.max(ev.linesCount, Number(prog.lines || 0)) : Number(prog.lines || 0);
                 const markedCount = ev ? marked.length : Number(prog.markedCount || calledNumbers.length);
@@ -5836,11 +6164,11 @@
                 ? state.bingo.players
                 : (state.activePlayers || []);
               rawPlayers = src.map((p, idx) => {
-                const grid = Array.isArray(p.grid) && p.grid.length === 25
+                const grid = Array.isArray(p.grid) && p.grid.length === totalCells
                   ? p.grid
-                  : (!p.isBot && Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === 25 ? state.bingo.myGrid : null);
+                  : (!p.isBot && Array.isArray(state.bingo.myGrid) && state.bingo.myGrid.length === totalCells ? state.bingo.myGrid : null);
                 const marked = Array.isArray(p.marked) ? p.marked : (!p.isBot ? state.bingo.myMarked : calledNumbers);
-                const ev = grid ? evaluateBingoGrid(grid, marked) : null;
+                const ev = grid ? evaluateBingoGrid(grid, marked, gridSize) : null;
                 return {
                   id: p.id,
                   name: p.name,
@@ -5855,7 +6183,7 @@
               });
             }
 
-            const standings = buildBingoStandingsList(rawPlayers, winnerIds).map((s, idx) => ({
+            const standings = buildBingoStandingsList(rawPlayers, winnerIds, gridSize).map((s, idx) => ({
               ...s,
               avatar: s.avatar || LOBBY_AVATARS[idx % LOBBY_AVATARS.length],
               avatarPalette: s.avatarPalette || AVATAR_PALETTES[idx % AVATAR_PALETTES.length],
@@ -5882,13 +6210,13 @@
                 : top3.map((entry, idx) => ({ ...entry, tier: idx + 1 }));
 
             const desiredId = state.bingo.podiumBoardViewId || (winner ? winner.playerId : "");
-            const selectedEntry = standings.find((s) => s.playerId === desiredId && Array.isArray(s.grid) && s.grid.length === 25)
-              || standings.find((s) => Array.isArray(s.grid) && s.grid.length === 25)
+            const selectedEntry = standings.find((s) => s.playerId === desiredId && Array.isArray(s.grid) && s.grid.length === totalCells)
+              || standings.find((s) => Array.isArray(s.grid) && s.grid.length === totalCells)
               || null;
             const selectedBoardPlayer = selectedEntry
               ? {
                   ...selectedEntry,
-                  evalRes: evaluateBingoGrid(selectedEntry.grid, selectedEntry.marked || calledNumbers),
+                  evalRes: evaluateBingoGrid(selectedEntry.grid, selectedEntry.marked || calledNumbers, gridSize),
                 }
               : null;
 
@@ -5905,6 +6233,9 @@
               slots,
               roundHistoryEntries: [],
               totalChallenged: 0,
+              bingoGridSize: gridSize,
+              bingoTotalCells: totalCells,
+              bingoTargetLines: targetLines,
               bingoCalledNumbers: calledNumbers,
               bingoSubMode,
               selectedBoardPlayer,
@@ -6143,9 +6474,24 @@
         }
 
         function renderBingoScoreboardCanvas(data, dpr) {
-          const { standings, winner, headline, slots, bingoCalledNumbers, bingoSubMode, selectedBoardPlayer } = data;
-          const boardPlayer = (winner && Array.isArray(winner.grid) && winner.grid.length === 25)
-            ? { ...winner, evalRes: evaluateBingoGrid(winner.grid, winner.marked || bingoCalledNumbers || []) }
+          const {
+            standings,
+            winner,
+            headline,
+            slots,
+            bingoCalledNumbers,
+            bingoSubMode,
+            selectedBoardPlayer,
+            bingoGridSize = 5,
+            bingoTotalCells = 25,
+            bingoTargetLines = 5,
+          } = data;
+          const gridSize = normalizeBingoGridSize(bingoGridSize);
+          const totalCells = bingoTotalCells || gridSize * gridSize;
+          const targetLines = bingoTargetLines || gridSize;
+          const gridCfg = getBingoGridConfig(gridSize);
+          const boardPlayer = (winner && Array.isArray(winner.grid) && winner.grid.length === totalCells)
+            ? { ...winner, evalRes: evaluateBingoGrid(winner.grid, winner.marked || bingoCalledNumbers || [], gridSize) }
             : selectedBoardPlayer;
 
           const W = 1080;
@@ -6160,9 +6506,12 @@
           const FONT_SANS = '"Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif';
           const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
 
+          const tileSize = gridSize === 10 ? 34 : gridSize === 7 ? 44 : 52;
+          const tileGap = gridSize === 10 ? 5 : gridSize === 7 ? 6 : 8;
+          const gridPixelH = tileSize * gridSize + tileGap * (gridSize - 1);
           const HEADER_H = 188;
           const PODIUM_STAGE_H = slots.length > 0 ? 316 : 0;
-          const BOARD_SECTION_H = boardPlayer ? 410 : 0;
+          const BOARD_SECTION_H = boardPlayer ? (122 + gridPixelH) : 0;
           const TABLE_HEADER_H = 44;
           const TABLE_ROW_H = 48;
           const TABLE_SECTION_H = 38 + TABLE_HEADER_H + Math.max(1, standings.length) * TABLE_ROW_H;
@@ -6214,19 +6563,19 @@
           ctx.fillStyle = "#A7F3D0";
           ctx.font = `600 14px ${FONT_SANS}`;
           ctx.textAlign = "left";
-          ctx.fillText("ബിംഗോ · 5×5 നമ്പർ ഗെയിം", CONTENT_X + 28, y + 32);
+          ctx.fillText(`ബിംഗോ · ${gridCfg.mlTitle} (${gridCfg.range})`, CONTENT_X + 28, y + 32);
 
           ctx.fillStyle = "#D1FAE5";
           ctx.font = `600 13px ${FONT_MONO}`;
           ctx.textAlign = "right";
           const calledLen = Array.isArray(bingoCalledNumbers) ? bingoCalledNumbers.length : 0;
           const modeLabel = bingoSubMode === "party" ? "AUTO-CALLER PARTY" : "CLASSIC TURN-BASED";
-          ctx.fillText(`${calledLen} NUMBERS CALLED · ${modeLabel}`, CONTENT_X + CONTENT_W - 28, y + 32);
+          ctx.fillText(`${calledLen}/${totalCells} CALLED · ${modeLabel}`, CONTENT_X + CONTENT_W - 28, y + 32);
 
           ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
           ctx.font = `700 16px ${FONT_SANS}`;
           ctx.textAlign = "left";
-          ctx.fillText("Bingo Victory Scorecard", CONTENT_X + 28, y + 58);
+          ctx.fillText(`Bingo Victory Scorecard · ${gridCfg.title}`, CONTENT_X + 28, y + 58);
 
           ctx.fillStyle = "#FFFFFF";
           ctx.font = `800 38px ${FONT_DISPLAY}`;
@@ -6235,7 +6584,7 @@
           if (winner) {
             ctx.fillStyle = "#FDE68A";
             ctx.font = `700 16px ${FONT_MONO}`;
-            ctx.fillText(`${Math.min(5, winner.lines)}/5 Lines (B-I-N-G-O)  ·  ${winner.markedCount} struck`, CONTENT_X + 28, y + 152);
+            ctx.fillText(`${Math.min(targetLines, winner.lines)}/${targetLines} Lines (B-I-N-G-O)  ·  ${winner.markedCount}/${totalCells} struck`, CONTENT_X + 28, y + 152);
           }
 
           y += HEADER_H + 26;
@@ -6304,8 +6653,8 @@
               ctx.fillText(ordinalLabel, cx, pedTopY + (isGold ? 34 : isSilver ? 28 : 22));
 
               ctx.font = `800 ${isGold ? 22 : 18}px ${FONT_MONO}`;
-              const linesVal = Math.min(5, entry.lines || 0);
-              ctx.fillText(linesVal >= 5 ? "BINGO · 5/5" : `${linesVal}/5 Lines`, cx, pedTopY + (isGold ? 72 : isSilver ? 60 : 46));
+              const linesVal = Math.min(targetLines, entry.lines || 0);
+              ctx.fillText(linesVal >= targetLines ? `BINGO · ${linesVal}/${targetLines}` : `${linesVal}/${targetLines} Lines`, cx, pedTopY + (isGold ? 72 : isSilver ? 60 : 46));
 
               if (isGold) {
                 ctx.fillStyle = "rgba(69, 26, 3, 0.78)";
@@ -6315,7 +6664,7 @@
 
               ctx.fillStyle = "#64748B";
               ctx.font = `600 12px ${FONT_MONO}`;
-              ctx.fillText(`${entry.markedCount || 0}/25 struck`, cx, pedTopY - 14);
+              ctx.fillText(`${entry.markedCount || 0}/${totalCells} struck`, cx, pedTopY - 14);
 
               ctx.fillStyle = "#0F172A";
               ctx.font = `800 ${isGold ? 19 : 17}px ${FONT_DISPLAY}`;
@@ -6345,7 +6694,7 @@
             y += PODIUM_STAGE_H + 28;
           }
 
-          // Winning 5x5 Bingo Board Showcase
+          // Winning NxN Bingo Board Showcase
           if (boardPlayer) {
             drawRoundedRectPath(ctx, CONTENT_X, y, CONTENT_W, BOARD_SECTION_H, 16);
             ctx.fillStyle = "#F8FAFC";
@@ -6354,60 +6703,66 @@
             ctx.lineWidth = 1.2;
             ctx.stroke();
 
-            const litCount = Math.min(5, boardPlayer.evalRes ? boardPlayer.evalRes.linesCount : (boardPlayer.lines || 0));
+            const rawLines = boardPlayer.evalRes ? boardPlayer.evalRes.linesCount : (boardPlayer.lines || 0);
+            const litLines = Math.min(targetLines, rawLines);
+            const litMilestones = getBingoMilestoneCount(rawLines, targetLines);
             const winCells = boardPlayer.evalRes ? boardPlayer.evalRes.winningCellIndices : new Set();
             const markedSet = new Set(boardPlayer.marked || bingoCalledNumbers || []);
 
             ctx.textAlign = "left";
             ctx.fillStyle = "#0F172A";
             ctx.font = `800 18px ${FONT_DISPLAY}`;
-            ctx.fillText(`Winning Board · ${boardPlayer.avatar || ""} ${boardPlayer.playerName}`, CONTENT_X + 26, y + 32);
+            ctx.fillText(`Winning ${gridSize}×${gridSize} Board · ${boardPlayer.avatar || ""} ${boardPlayer.playerName}`, CONTENT_X + 26, y + 32);
 
             ctx.textAlign = "right";
             ctx.fillStyle = "#047857";
             ctx.font = `700 13px ${FONT_MONO}`;
-            ctx.fillText(`${litCount}/5 Lines Complete`, CONTENT_X + CONTENT_W - 26, y + 32);
+            ctx.fillText(`${litLines}/${targetLines} Lines Complete`, CONTENT_X + CONTENT_W - 26, y + 32);
 
-            const tileSize = 52;
-            const tileGap = 8;
-            const gridW = tileSize * 5 + tileGap * 4;
+            const gridW = tileSize * gridSize + tileGap * (gridSize - 1);
             const gridX = CONTENT_X + (CONTENT_W - gridW) / 2;
             let gy = y + 58;
 
-            // B-I-N-G-O Header Row
+            // B-I-N-G-O Milestone Header Row
+            const badgeW = 46;
+            const badgeGap = 8;
+            const badgesTotalW = badgeW * 5 + badgeGap * 4;
+            const badgeStartX = CONTENT_X + (CONTENT_W - badgesTotalW) / 2;
             BINGO_LETTERS.forEach((ch, idx) => {
-              const bx = gridX + idx * (tileSize + tileGap);
-              const isLit = idx < litCount;
-              drawRoundedRectPath(ctx, bx, gy, tileSize, 38, 8);
+              const bx = badgeStartX + idx * (badgeW + badgeGap);
+              const isLit = idx < litMilestones;
+              drawRoundedRectPath(ctx, bx, gy, badgeW, 34, 8);
               ctx.fillStyle = isLit ? "#F59E0B" : "#E2E8F0";
               ctx.fill();
               ctx.textAlign = "center";
               ctx.fillStyle = isLit ? "#451A03" : "#64748B";
-              ctx.font = `800 22px ${FONT_DISPLAY}`;
-              ctx.fillText(ch, bx + tileSize / 2, gy + 20);
+              ctx.font = `800 20px ${FONT_DISPLAY}`;
+              ctx.fillText(ch, bx + badgeW / 2, gy + 18);
             });
 
-            gy += 48;
+            gy += 46;
 
-            // 5x5 Tiles
+            // NxN Tiles
+            const tileFontPx = gridSize === 10 ? 13 : gridSize === 7 ? 17 : 20;
+            const tileRadius = gridSize === 10 ? 6 : gridSize === 7 ? 8 : 10;
             boardPlayer.grid.forEach((num, idx) => {
-              const row = Math.floor(idx / 5);
-              const col = idx % 5;
+              const row = Math.floor(idx / gridSize);
+              const col = idx % gridSize;
               const tx = gridX + col * (tileSize + tileGap);
               const ty = gy + row * (tileSize + tileGap);
               const isMarked = markedSet.has(num);
               const isWin = isMarked && winCells.has(idx);
 
-              drawRoundedRectPath(ctx, tx, ty, tileSize, tileSize, 10);
+              drawRoundedRectPath(ctx, tx, ty, tileSize, tileSize, tileRadius);
               ctx.fillStyle = isWin ? "#059669" : isMarked ? "#D1FAE5" : "#FFFFFF";
               ctx.fill();
               ctx.strokeStyle = isWin ? "#F59E0B" : isMarked ? "#10B981" : "#CBD5E1";
-              ctx.lineWidth = isWin ? 2.5 : 1.4;
+              ctx.lineWidth = isWin ? 2 : 1.2;
               ctx.stroke();
 
               ctx.textAlign = "center";
               ctx.fillStyle = isWin ? "#FFFFFF" : isMarked ? "#065F46" : "#334155";
-              ctx.font = `800 20px ${FONT_MONO}`;
+              ctx.font = `800 ${tileFontPx}px ${FONT_MONO}`;
               ctx.fillText(String(num), tx + tileSize / 2, ty + tileSize / 2 + 1);
             });
 
@@ -6465,16 +6820,17 @@
             ctx.font = `700 15px ${FONT_SANS}`;
             ctx.fillText(truncateCanvasText(ctx, `${s.avatar || ""}  ${s.playerName}`.trim(), 480), CONTENT_X + 94, midY);
 
-            const lCount = Math.min(5, s.lines || 0);
-            const word = BINGO_LETTERS.map((ch, i) => (i < lCount ? ch : "·")).join(" ");
+            const lCount = Math.min(targetLines, s.lines || 0);
+            const mCount = getBingoMilestoneCount(s.lines || 0, targetLines);
+            const word = BINGO_LETTERS.map((ch, i) => (i < mCount ? ch : "·")).join(" ");
             ctx.textAlign = "right";
-            ctx.fillStyle = lCount >= 5 ? "#B45309" : "#475569";
+            ctx.fillStyle = lCount >= targetLines ? "#B45309" : "#475569";
             ctx.font = `800 14px ${FONT_MONO}`;
             ctx.fillText(word, CONTENT_X + CONTENT_W - 140, midY);
 
             ctx.fillStyle = "#047857";
             ctx.font = `800 16px ${FONT_MONO}`;
-            ctx.fillText(`${lCount}/5`, CONTENT_X + CONTENT_W - 18, midY);
+            ctx.fillText(`${lCount}/${targetLines}`, CONTENT_X + CONTENT_W - 18, midY);
           });
           ctx.restore();
 
@@ -6495,7 +6851,7 @@
           ctx.textAlign = "left";
           ctx.fillStyle = "#64748B";
           ctx.font = `600 13px ${FONT_SANS}`;
-          ctx.fillText("Bingo · ബിംഗോ · 5×5 Number Game", CONTENT_X, footerY + 24);
+          ctx.fillText(`Bingo · ബിംഗോ · ${gridCfg.title} (${gridCfg.range})`, CONTENT_X, footerY + 24);
 
           const dateLabel = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
           ctx.textAlign = "right";
@@ -6912,14 +7268,29 @@
 
         function buildFallbackScoreboardSvgDataUrl(data) {
           if (data && data.isBingo) {
-            const { standings, winner, headline, bingoCalledNumbers, selectedBoardPlayer } = data;
-            const boardPlayer = (winner && Array.isArray(winner.grid) && winner.grid.length === 25)
-              ? { ...winner, evalRes: evaluateBingoGrid(winner.grid, winner.marked || bingoCalledNumbers || []) }
+            const {
+              standings,
+              winner,
+              headline,
+              bingoCalledNumbers,
+              selectedBoardPlayer,
+              bingoGridSize = 5,
+              bingoTotalCells = 25,
+              bingoTargetLines = 5,
+            } = data;
+            const gridSize = normalizeBingoGridSize(bingoGridSize);
+            const totalCells = bingoTotalCells || gridSize * gridSize;
+            const targetLines = bingoTargetLines || gridSize;
+            const boardPlayer = (winner && Array.isArray(winner.grid) && winner.grid.length === totalCells)
+              ? { ...winner, evalRes: evaluateBingoGrid(winner.grid, winner.marked || bingoCalledNumbers || [], gridSize) }
               : selectedBoardPlayer;
             const W = 1080;
             const rowH = 46;
             const tableH = 44 + Math.max(1, standings.length) * rowH;
-            const boardH = boardPlayer ? 360 : 0;
+            const tile = gridSize === 10 ? 32 : gridSize === 7 ? 42 : 48;
+            const gap = gridSize === 10 ? 4 : gridSize === 7 ? 6 : 8;
+            const gridPx = tile * gridSize + gap * (gridSize - 1);
+            const boardH = boardPlayer ? (gridPx + 56) : 0;
             const H = 360 + boardH + tableH;
             const safe = (v) => escapeHtml(String(v ?? ""));
 
@@ -6927,19 +7298,19 @@
             if (boardPlayer) {
               const markedSet = new Set(boardPlayer.marked || bingoCalledNumbers || []);
               const winCells = boardPlayer.evalRes ? boardPlayer.evalRes.winningCellIndices : new Set();
-              const tile = 48;
-              const gap = 8;
-              const gx = (W - (tile * 5 + gap * 4)) / 2;
-              const gy = 300;
+              const gx = (W - gridPx) / 2;
+              const gy = 290;
+              const fontSz = gridSize === 10 ? 12 : gridSize === 7 ? 15 : 18;
+              const rad = gridSize === 10 ? 5 : 8;
               boardSvg = boardPlayer.grid.map((num, idx) => {
-                const r = Math.floor(idx / 5);
-                const c = idx % 5;
+                const r = Math.floor(idx / gridSize);
+                const c = idx % gridSize;
                 const tx = gx + c * (tile + gap);
                 const ty = gy + r * (tile + gap);
                 const isM = markedSet.has(num);
                 const isW = isM && winCells.has(idx);
-                return `<rect x="${tx}" y="${ty}" width="${tile}" height="${tile}" rx="8" fill="${isW ? "#059669" : isM ? "#D1FAE5" : "#FFFFFF"}" stroke="${isW ? "#F59E0B" : isM ? "#10B981" : "#CBD5E1"}" stroke-width="2"></rect>
-                  <text x="${tx + tile / 2}" y="${ty + tile / 2 + 6}" text-anchor="middle" font-family="monospace" font-size="18" font-weight="800" fill="${isW ? "#FFFFFF" : isM ? "#065F46" : "#334155"}">${num}</text>`;
+                return `<rect x="${tx}" y="${ty}" width="${tile}" height="${tile}" rx="${rad}" fill="${isW ? "#059669" : isM ? "#D1FAE5" : "#FFFFFF"}" stroke="${isW ? "#F59E0B" : isM ? "#10B981" : "#CBD5E1"}" stroke-width="2"></rect>
+                  <text x="${tx + tile / 2}" y="${ty + tile / 2 + Math.round(fontSz * 0.34)}" text-anchor="middle" font-family="monospace" font-size="${fontSz}" font-weight="800" fill="${isW ? "#FFFFFF" : isM ? "#065F46" : "#334155"}">${num}</text>`;
               }).join("");
             }
 
@@ -6950,14 +7321,14 @@
                 <line x1="72" y1="${ry}" x2="1008" y2="${ry}" stroke="#E2E8F0"></line>
                 <text x="92" y="${ry + 28}" font-family="monospace" font-size="14" font-weight="700" fill="#334155">${formatRankOrdinal(s.rank)}</text>
                 <text x="160" y="${ry + 28}" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#0F172A">${safe(`${s.avatar || ""} ${s.playerName}`.trim())}</text>
-                <text x="988" y="${ry + 28}" text-anchor="end" font-family="monospace" font-size="16" font-weight="800" fill="#047857">${Math.min(5, s.lines || 0)}/5 Lines</text>`;
+                <text x="988" y="${ry + 28}" text-anchor="end" font-family="monospace" font-size="16" font-weight="800" fill="#047857">${Math.min(targetLines, s.lines || 0)}/${targetLines} Lines</text>`;
             }).join("");
 
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
               <rect width="${W}" height="${H}" fill="#F1F5F9"></rect>
               <rect x="36" y="36" width="${W - 72}" height="${H - 72}" rx="22" fill="#FFFFFF" stroke="#E2E8F0"></rect>
               <rect x="72" y="72" width="936" height="176" rx="16" fill="#065F46"></rect>
-              <text x="100" y="114" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#A7F3D0">Bingo · ബിംഗോ · ${(bingoCalledNumbers || []).length} Numbers Called</text>
+              <text x="100" y="114" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#A7F3D0">Bingo · ബിംഗോ · ${gridSize}×${gridSize} · ${(bingoCalledNumbers || []).length}/${totalCells} Numbers Called</text>
               <text x="100" y="172" font-family="system-ui, sans-serif" font-size="36" font-weight="800" fill="#FFFFFF">${safe(headline)}</text>
               ${boardSvg}
               <rect x="72" y="${tableTop}" width="936" height="44" fill="#F1F5F9"></rect>
@@ -7291,10 +7662,17 @@
             slots,
             roundHistoryEntries,
             totalChallenged,
+            bingoGridSize = 5,
+            bingoTotalCells = 25,
+            bingoTargetLines = 5,
             bingoCalledNumbers = [],
             bingoSubMode = "classic",
             selectedBoardPlayer = null,
           } = podiumData;
+          const bGridSize = normalizeBingoGridSize(bingoGridSize);
+          const bTotalCells = bingoTotalCells || bGridSize * bGridSize;
+          const bTargetLines = bingoTargetLines || bGridSize;
+          const bGridCfg = getBingoGridConfig(bGridSize);
 
           const trophySvg = (sizeClass = "h-10 w-10") => `
             <svg viewBox="0 0 64 64" class="${sizeClass} shrink-0 drop-shadow-sm" aria-hidden="true">
@@ -7348,7 +7726,7 @@
                 : "3rd Place";
 
             const tierDelay = isGold ? "0.08s" : isSilver ? "0.16s" : "0.24s";
-            const bingoLinesVal = Math.min(5, entry.lines || 0);
+            const bingoLinesVal = Math.min(bTargetLines, entry.lines || 0);
 
             return `
               <div class="podium-rise flex flex-col items-center min-w-0" style="animation-delay:${tierDelay}">
@@ -7371,15 +7749,15 @@
                   ${escapeHtml(entry.playerName)}
                 </h2>
                 <p class="text-[10px] sm:text-xs font-mono-tabular text-slate-500 whitespace-nowrap">
-                  ${isBingo ? `${entry.markedCount || 0}/25 struck` : `${entry.uniqueCount}U · ${entry.sharedCount}S`}
+                  ${isBingo ? `${entry.markedCount || 0}/${bTotalCells} struck` : `${entry.uniqueCount}U · ${entry.sharedCount}S`}
                 </p>
 
                 <div class="mt-2.5 flex w-full flex-col items-center justify-between rounded-t-xl border-x border-t px-2 sm:px-3 text-center ${pedestalSurface}">
                   <span class="font-display ${isGold ? "text-2xl sm:text-4xl" : isSilver ? "text-xl sm:text-3xl text-slate-900 drop-shadow-[0_1px_0_rgba(255,255,255,0.65)]" : "text-lg sm:text-2xl"} font-extrabold leading-none opacity-95">${ordinalLabel}</span>
                   <div class="mt-1.5">
                     ${isBingo
-                      ? `<p class="font-mono-tabular ${isGold ? "text-base sm:text-2xl" : "text-sm sm:text-xl"} font-extrabold leading-tight">${bingoLinesVal}/5 <span class="text-[10px] sm:text-xs font-bold opacity-80">Lines</span></p>
-                         ${bingoLinesVal >= 5 ? `<p class="mt-0.5 text-[10px] sm:text-[11px] font-extrabold tracking-widest opacity-90">BINGO!</p>` : ""}`
+                      ? `<p class="font-mono-tabular ${isGold ? "text-base sm:text-2xl" : "text-sm sm:text-xl"} font-extrabold leading-tight">${bingoLinesVal}/${bTargetLines} <span class="text-[10px] sm:text-xs font-bold opacity-80">Lines</span></p>
+                         ${bingoLinesVal >= bTargetLines ? `<p class="mt-0.5 text-[10px] sm:text-[11px] font-extrabold tracking-widest opacity-90">BINGO!</p>` : ""}`
                       : `<p class="font-mono-tabular ${isGold ? "text-base sm:text-2xl" : "text-sm sm:text-xl"} font-extrabold leading-tight">${entry.totalScore} <span class="text-[10px] sm:text-xs font-bold opacity-80">pts</span></p>
                          ${isGold ? `<p class="mt-0.5 text-[10px] sm:text-[11px] font-bold tracking-wide opacity-80">Winner</p>` : ""}`}
                   </div>
@@ -7394,10 +7772,13 @@
                   <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Match Details</p>
                   <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
                     <span class="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-800">
+                      ${bGridCfg.title} (${bGridCfg.range})
+                    </span>
+                    <span class="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-800">
                       ${bingoSubMode === "party" ? "Auto-Caller Party" : "Classic Turn-Based"}
                     </span>
                     <span class="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono-tabular font-semibold text-emerald-800">
-                      ${bingoCalledNumbers.length} / 25 Called
+                      ${bingoCalledNumbers.length} / ${bTotalCells} Called
                     </span>
                   </div>
                 </div>
@@ -7508,18 +7889,20 @@
 
           const bingoBoardShowcaseHtml = (isBingo && selectedBoardPlayer)
             ? (() => {
-                const boardHolders = standings.filter((s) => Array.isArray(s.grid) && s.grid.length === 25);
+                const boardHolders = standings.filter((s) => Array.isArray(s.grid) && s.grid.length === bTotalCells);
                 const markedSet = new Set(selectedBoardPlayer.marked || bingoCalledNumbers || []);
                 const winCells = selectedBoardPlayer.evalRes ? selectedBoardPlayer.evalRes.winningCellIndices : new Set();
-                const litCount = Math.min(5, selectedBoardPlayer.evalRes ? selectedBoardPlayer.evalRes.linesCount : (selectedBoardPlayer.lines || 0));
+                const rawLines = selectedBoardPlayer.evalRes ? selectedBoardPlayer.evalRes.linesCount : (selectedBoardPlayer.lines || 0);
+                const litLines = Math.min(bTargetLines, rawLines);
+                const litMilestones = getBingoMilestoneCount(rawLines, bTargetLines);
                 return `
-                  <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
+                  <section class="rounded-2xl border border-slate-200 bg-white ${bGridSize === 10 ? "p-3 sm:p-5" : "p-4 sm:p-5"} shadow-sm space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Winning 5×5 Board · ബിംഗോ ബോർഡ്</p>
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Winning ${bGridSize}×${bGridSize} Board · ബിംഗോ ബോർഡ്</p>
                         <h2 class="font-display text-base sm:text-lg font-extrabold text-slate-900">
                           ${escapeHtml(selectedBoardPlayer.avatar || "🦁")} ${escapeHtml(selectedBoardPlayer.playerName)}
-                          <span class="ml-1.5 font-mono-tabular text-xs font-bold text-emerald-700">${litCount}/5 Lines</span>
+                          <span class="ml-1.5 font-mono-tabular text-xs font-bold text-emerald-700">${litLines}/${bTargetLines} Lines</span>
                         </h2>
                       </div>
                       ${boardHolders.length > 1 ? `
@@ -7536,19 +7919,19 @@
                         </div>` : ""}
                     </div>
 
-                    <div class="mx-auto max-w-xs sm:max-w-sm space-y-2">
+                    <div class="mx-auto w-full ${bGridSize === 10 ? "max-w-md" : bGridSize === 7 ? "max-w-sm" : "max-w-xs sm:max-w-sm"} space-y-2">
                       <div class="grid grid-cols-5 gap-1.5 text-center">
                         ${BINGO_LETTERS.map((ch, idx) => `
-                          <div class="rounded-lg py-1.5 font-display text-base sm:text-lg font-extrabold ${
-                            idx < litCount ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-400"
+                          <div class="rounded-lg py-1 font-display text-sm sm:text-base font-extrabold ${
+                            idx < litMilestones ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-400"
                           }">${ch}</div>`).join("")}
                       </div>
-                      <div class="grid grid-cols-5 gap-1.5">
+                      <div class="bingo-board-grid bingo-board-grid-${bGridSize}">
                         ${selectedBoardPlayer.grid.map((num, idx) => {
                           const isM = markedSet.has(num);
                           const isW = isM && winCells.has(idx);
                           return `
-                            <div class="aspect-square flex items-center justify-center rounded-lg border-2 font-mono-tabular text-sm sm:text-base font-extrabold ${
+                            <div class="aspect-square flex items-center justify-center bingo-podium-cell-${bGridSize} font-mono-tabular font-extrabold ${
                               isW
                                 ? "border-amber-400 bg-emerald-600 text-white shadow-sm"
                                 : isM
@@ -7577,7 +7960,8 @@
                   <tbody class="divide-y divide-slate-100">
                     ${standings.map((s) => {
                       const pal = s.avatarPalette || { bg: "bg-slate-100", ring: "ring-slate-200" };
-                      const lCount = Math.min(5, s.lines || 0);
+                      const lCount = Math.min(bTargetLines, s.lines || 0);
+                      const mCount = getBingoMilestoneCount(s.lines || 0, bTargetLines);
                       return `
                       <tr class="${s.rank === 1 ? "bg-amber-50/45" : s.rank === 2 ? "bg-slate-100/55" : ""}">
                         <td class="px-4 py-3 font-mono-tabular text-xs font-bold whitespace-nowrap ${s.rank === 1 ? "text-amber-700" : s.rank === 2 ? "text-slate-700" : s.rank === 3 ? "text-orange-700" : "text-slate-500"}">${formatRankOrdinal(s.rank)}</td>
@@ -7591,11 +7975,11 @@
                           <div class="inline-flex items-center gap-1">
                             ${BINGO_LETTERS.map((ch, idx) => `
                               <span class="inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-extrabold ${
-                                idx < lCount ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-400"
+                                idx < mCount ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-400"
                               }">${ch}</span>`).join("")}
                           </div>
                         </td>
-                        <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold text-emerald-700">${lCount}/5</td>
+                        <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold text-emerald-700">${lCount}/${bTargetLines}</td>
                       </tr>`;
                     }).join("")}
                   </tbody>
@@ -7646,7 +8030,7 @@
                       <div class="flex flex-wrap items-center justify-between gap-2 text-left">
                         <p class="text-xs font-semibold text-emerald-200">
                           ${isBingo
-                            ? `Bingo Match Complete · ${bingoCalledNumbers.length} Numbers Called`
+                            ? `${bGridCfg.title} Bingo Complete · ${bingoCalledNumbers.length}/${bTotalCells} Called`
                             : `Match Complete · ${resultsList.length} ${resultsList.length === 1 ? "Round" : "Rounds"} Played`}
                         </p>
                         <div class="flex items-center gap-1.5" aria-label="Confetti intensity controls">
@@ -7671,7 +8055,7 @@
                         <h1 class="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">${escapeHtml(headline)}</h1>
                         ${winner ? `<p class="mt-1.5 text-sm font-semibold text-amber-200 font-mono-tabular">${
                           isBingo
-                            ? `${Math.min(5, winner.lines || 0)}/5 Lines (B-I-N-G-O) · ${winner.markedCount || 0} numbers struck`
+                            ? `${Math.min(bTargetLines, winner.lines || 0)}/${bTargetLines} Lines (${bGridSize}×${bGridSize}) · ${winner.markedCount || 0}/${bTotalCells} numbers struck`
                             : `${winner.totalScore} total points · ${winner.uniqueCount} unique · ${winner.sharedCount} shared`
                         }</p>` : ""}
                       </div>
@@ -7790,7 +8174,7 @@
                 <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 bg-slate-50/70">
                   <div>
                     <p class="text-[11px] font-semibold text-emerald-700">${isBingo ? "ബിംഗോ നിയമങ്ങൾ · How to Play Bingo" : "നിയമങ്ങൾ · How to Play"}</p>
-                    <h2 id="rules-modal-title" class="font-display text-lg font-extrabold text-slate-900">${isBingo ? "Bingo Rules (5×5 Grid)" : "Game Rules &amp; Scoring"}</h2>
+                    <h2 id="rules-modal-title" class="font-display text-lg font-extrabold text-slate-900">${isBingo ? "Bingo Rules (5×5 · 7×7 · 10×10)" : "Game Rules &amp; Scoring"}</h2>
                   </div>
                   <button type="button" data-action="close-rules" aria-label="Close rules"
                     class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">
@@ -7800,19 +8184,27 @@
                 <div class="max-h-[75vh] overflow-y-auto p-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
                   ${isBingo ? `
                     <div class="space-y-1">
-                      <h3 class="font-bold text-slate-900">1. Setup Your 5×5 Grid (1–25)</h3>
-                      <p>Before each match starts, fill your 5×5 board with numbers <strong>1 to 25</strong> within 15 seconds. Tap <strong>Auto-Fill / Shuffle</strong> for instant randomization, or tap empty boxes to place numbers sequentially from 1 to 25. Any remaining empty boxes auto-fill automatically when the match starts.</p>
-                    </div>
-                    <div class="space-y-1">
-                      <h3 class="font-bold text-slate-900">2. Two Gameplay Modes</h3>
+                      <h3 class="font-bold text-slate-900">1. Choose Your Grid Size</h3>
                       <ul class="list-disc pl-5 space-y-1">
-                        <li><strong class="text-emerald-700">Classic Turn-Based (2–8 Players):</strong> Players take turns tapping an uncalled number on their board within 15s or 30s. If the timer expires, a random uncalled number is picked automatically.</li>
-                        <li><strong class="text-amber-700">Auto-Caller / Party Mode (2–50+ Players):</strong> Automatically calls a random uncalled number every 5 seconds. The Room Admin (or Solo player) can Pause or Resume anytime.</li>
+                        <li><strong class="text-emerald-700">5×5 Classic (1–25):</strong> Best for 2–8 players. Complete <strong>5 lines</strong> to spell <strong>B-I-N-G-O</strong> and win.</li>
+                        <li><strong class="text-emerald-700">7×7 Medium (1–49):</strong> Best for 6–15 players. Complete <strong>7 lines</strong> to win.</li>
+                        <li><strong class="text-emerald-700">10×10 Mega Grid (1–100):</strong> Built for large groups (15–50+ players). Complete <strong>10 lines</strong> to win.</li>
                       </ul>
                     </div>
                     <div class="space-y-1">
-                      <h3 class="font-bold text-slate-900">3. Complete 5 Lines to Spell B-I-N-G-O</h3>
-                      <p>Every completed row, column, or diagonal lights up the next letter in <strong>B - I - N - G - O</strong>. The first player to complete 5 lines immediately wins! Toggle <strong>Auto-Strike</strong> ON for automatic marking or OFF to tap and strike numbers manually.</p>
+                      <h3 class="font-bold text-slate-900">2. Friction-Free Board Setup</h3>
+                      <p>Tap <strong>Auto-Fill / Shuffle</strong> to randomize all numbers instantly, or tap empty boxes to place numbers sequentially from 1 to N² (with Undo &amp; Clear). Any remaining empty boxes auto-fill automatically when the match begins.</p>
+                    </div>
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">3. Classic Turn-Based &amp; Auto-Caller Party</h3>
+                      <ul class="list-disc pl-5 space-y-1">
+                        <li><strong class="text-emerald-700">Classic Turn-Based:</strong> Players take turns tapping an uncalled number within 15s or 30s (auto-picks if time runs out).</li>
+                        <li><strong class="text-amber-700">Auto-Caller / Party Mode:</strong> Calls a random uncalled number every 5 seconds with Room Admin Pause / Resume controls.</li>
+                      </ul>
+                    </div>
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">4. Live Progress &amp; Winning</h3>
+                      <p>Completed rows, columns, and main diagonals light up your <strong>B-I-N-G-O</strong> progress tracker. Toggle <strong>Auto-Strike</strong> ON (recommended for 7×7 and 10×10) or OFF for manual tapping. First player to reach the target line count wins immediately!</p>
                     </div>
                   ` : `
                     <div class="space-y-1">
@@ -8357,6 +8749,10 @@
             }
             render();
           }
+          else if (act === "set-bingo-grid-size") {
+            state.bingoGridSize = normalizeBingoGridSize(btn.dataset.size);
+            render();
+          }
           else if (act === "set-bingo-submode") {
             state.bingoSubMode = btn.dataset.submode === "party" ? "party" : "classic";
             render();
@@ -8367,6 +8763,9 @@
           }
           else if (act === "toggle-bingo-autostrike") {
             bingoToggleAutoStrike();
+          }
+          else if (act === "lobby-bingo-grid-size") {
+            updateOnlineBingoSettings({ gridSize: normalizeBingoGridSize(btn.dataset.size) });
           }
           else if (act === "lobby-bingo-submode") {
             updateOnlineBingoSettings({ bingoSubMode: btn.dataset.submode === "party" ? "party" : "classic" });
