@@ -266,6 +266,52 @@
         font-size: clamp(0.54rem, 1.85vw, 0.74rem);
         letter-spacing: -0.03em;
       }
+      /* Kallan Police (കള്ളൻ പോലീസ്) 3D Paper Chit Flip & Animations */
+      .kp-chit-scene {
+        perspective: 1100px;
+      }
+      .kp-chit-card {
+        position: relative;
+        transform-style: preserve-3d;
+        transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform;
+      }
+      .kp-chit-card.kp-chit-flipped {
+        transform: rotateY(180deg);
+      }
+      .kp-chit-face {
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+      }
+      .kp-chit-back {
+        transform: rotateY(180deg);
+      }
+      @keyframes kpRevealPop {
+        0% {
+          opacity: 0;
+          transform: scale(0.92) translateY(8px);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1) translateY(0);
+        }
+      }
+      .kp-reveal-pop {
+        animation: kpRevealPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      @keyframes kpPolicePulse {
+        0%, 100% {
+          box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 10px 24px -8px rgba(217, 119, 6, 0.35);
+        }
+        50% {
+          box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.68), 0 14px 30px -6px rgba(217, 119, 6, 0.52);
+        }
+      }
+      .kp-police-active-banner {
+        background: linear-gradient(135deg, #fef08a 0%, #fcd34d 48%, #f59e0b 100%);
+        border-color: #d97706 !important;
+        animation: kpPolicePulse 1.8s ease-in-out infinite;
+      }
       @media (prefers-reduced-motion: reduce) {
         .lobby-float-emoji {
           animation-duration: 0.9s;
@@ -278,8 +324,13 @@
         .bingo-letter-lit,
         .bingo-call-cue,
         .bingo-cell-winline,
-        .bingo-your-turn-banner {
+        .bingo-your-turn-banner,
+        .kp-reveal-pop,
+        .kp-police-active-banner {
           animation: none;
+        }
+        .kp-chit-card {
+          transition-duration: 0.15s;
         }
       }
     </style>
@@ -528,6 +579,46 @@
               tone(base, 0.12, "triangle", 0.08, 0);
               tone(base * 1.25, 0.14, "triangle", 0.085, 0.075);
               tone(base * 1.5, 0.2, "sine", 0.09, 0.15);
+            },
+            playKpChitFlip: () => {
+              // Crisp tactile paper-fold chit flip sound
+              tone(340, 0.055, "triangle", 0.06, 0);
+              tone(540, 0.075, "sine", 0.075, 0.045);
+              tone(780, 0.11, "triangle", 0.055, 0.09);
+            },
+            playKpPoliceAlert: () => {
+              // Distinct two-tone police turn chime
+              tone(698.46, 0.13, "triangle", 0.095, 0);
+              tone(987.77, 0.14, "sine", 0.085, 0.11);
+              tone(1174.66, 0.22, "sine", 0.095, 0.22);
+            },
+            playKpCaught: () => {
+              // Triumphant siren + victory fanfare when Police catches Kallan
+              tone(660, 0.12, "triangle", 0.085, 0);
+              tone(880, 0.12, "triangle", 0.09, 0.11);
+              tone(660, 0.11, "triangle", 0.08, 0.22);
+              tone(987.77, 0.15, "sine", 0.095, 0.33);
+              tone(1318.51, 0.28, "triangle", 0.095, 0.45);
+            },
+            playKpEscaped: () => {
+              // Playful descending slide-whistle / cheeky escape chime
+              const c = ensureCtx();
+              if (!c) return;
+              const now = c.currentTime;
+              const osc = c.createOscillator();
+              const gain = c.createGain();
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(760, now);
+              osc.frequency.exponentialRampToValueAtTime(290, now + 0.34);
+              gain.gain.setValueAtTime(0.0001, now);
+              gain.gain.exponentialRampToValueAtTime(0.09, now + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+              osc.connect(gain);
+              gain.connect(c.destination);
+              osc.start(now);
+              osc.stop(now + 0.4);
+              tone(330, 0.14, "triangle", 0.075, 0.34);
+              tone(246.94, 0.24, "triangle", 0.075, 0.45);
             },
           };
         })();
@@ -1001,10 +1092,60 @@
           };
         }
 
+        const KP_ROLES_CATALOG = [
+          { id: "king", ml: "രാജാവ്", en: "King", points: 1000, emoji: "👑", minPlayers: 4, accent: "amber", badgeClass: "bg-amber-100 text-amber-900 border-amber-300", cardClass: "from-amber-50 via-yellow-50 to-amber-100/80 border-amber-300", desc: "Rules the kingdom with 1000 points!" },
+          { id: "minister", ml: "മന്ത്രി", en: "Minister", points: 800, emoji: "📜", minPlayers: 4, accent: "emerald", badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-300", cardClass: "from-emerald-50 via-teal-50 to-emerald-100/70 border-emerald-300", desc: "Wise royal advisor earning 800 points." },
+          { id: "police", ml: "പോലീസ്", en: "Police", points: 500, emoji: "🚓", minPlayers: 4, accent: "sky", badgeClass: "bg-sky-100 text-sky-900 border-sky-300", cardClass: "from-sky-50 via-blue-50 to-sky-100/70 border-sky-300", desc: "Catch the Kallan to keep your 500 points!" },
+          { id: "kallan", ml: "കള്ളൻ", en: "Kallan", points: 0, emoji: "🕵️", minPlayers: 4, accent: "rose", badgeClass: "bg-rose-100 text-rose-900 border-rose-300", cardClass: "from-rose-50 via-red-50 to-rose-100/70 border-rose-300", desc: "Stay hidden! Escape to steal Police's 500 pts!" },
+          { id: "citizen", ml: "പ്രജ", en: "Citizen", points: 400, emoji: "🏡", minPlayers: 5, accent: "teal", badgeClass: "bg-teal-100 text-teal-900 border-teal-300", cardClass: "from-teal-50 via-emerald-50 to-teal-100/70 border-teal-300", desc: "Honest townsfolk earning 400 points." },
+          { id: "guard", ml: "ഭടൻ", en: "Guard", points: 300, emoji: "🛡️", minPlayers: 6, accent: "indigo", badgeClass: "bg-indigo-100 text-indigo-900 border-indigo-300", cardClass: "from-indigo-50 via-slate-50 to-indigo-100/70 border-indigo-300", desc: "Palace gatekeeper earning 300 points." },
+          { id: "merchant", ml: "വ്യാപാരി", en: "Merchant", points: 250, emoji: "⚖️", minPlayers: 7, accent: "orange", badgeClass: "bg-orange-100 text-orange-900 border-orange-300", cardClass: "from-orange-50 via-amber-50 to-orange-100/70 border-orange-300", desc: "Spice trader earning 250 points." },
+          { id: "spy", ml: "ചാരൻ", en: "Spy", points: 200, emoji: "🕶️", minPlayers: 8, accent: "violet", badgeClass: "bg-violet-100 text-violet-900 border-violet-300", cardClass: "from-violet-50 via-purple-50 to-violet-100/70 border-violet-300", desc: "Secret informer earning 200 points." },
+        ];
+
+        const KP_ROLE_BY_ID = Object.fromEntries(KP_ROLES_CATALOG.map((r) => [r.id, r]));
+        const KP_INVESTIGATE_SECONDS = 35;
+        const KP_FLIP_SAFETY_SECONDS = 15;
+
+        function normalizeKpTotalRounds(val) {
+          return Number(val) === 10 ? 10 : 5;
+        }
+
+        function getKpRolesForCount(playerCount) {
+          const clamped = Math.max(4, Math.min(8, Number(playerCount) || 4));
+          return KP_ROLES_CATALOG.slice(0, clamped);
+        }
+
+        function createInitialKpState(totalRounds = 5) {
+          return {
+            totalRounds: normalizeKpTotalRounds(totalRounds),
+            currentRound: 1,
+            stage: "flip", // flip | investigate | reveal
+            players: [],
+            rolesMap: {}, // playerId -> roleId
+            flippedMap: {}, // playerId -> true
+            flipEndsAt: 0,
+            policeId: "",
+            kingId: "",
+            kallanId: "",
+            investigateEndsAt: 0,
+            investigateTimeLeft: KP_INVESTIGATE_SECONDS,
+            guessedId: "",
+            outcome: "", // caught | escaped | timeout
+            roundPoints: {}, // playerId -> number
+            scores: {}, // playerId -> cumulative number
+            roundHistory: [], // [{ round, policeId, policeName, kallanId, kallanName, guessedId, guessedName, outcome, rolesMap, roundPoints }]
+            winnerIds: [],
+            winners: {},
+            lastPoliceAlertKey: "",
+            lastOutcomeSfxKey: "",
+          };
+        }
+
         const state = {
           localPlayerId,
-          gameType: "npat", // npat | bingo
-          phase: "title", // title | lobby | handoff | playing | appeal | results | gameover | bingo_setup | bingo_playing
+          gameType: "npat", // npat | bingo | kallan_police
+          phase: "title", // title | lobby | handoff | playing | appeal | results | gameover | bingo_setup | bingo_playing | kp_playing
           mode: initialJoinCode ? "online" : "solo", // solo | pass_and_play | online
           language: "bilingual",
           totalRounds: 3,
@@ -1029,6 +1170,9 @@
           bingoTurnSeconds: 15, // 15 | 30
           bingoAutoStrike: true,
           bingo: createInitialBingoState(5),
+          // Kallan Police settings & active match state
+          kpTotalRounds: 5, // 5 | 10
+          kp: createInitialKpState(5),
           // Active local session
           activePlayers: [],
           currentRound: 1,
@@ -1587,6 +1731,8 @@
               bingoTurnSeconds: state.bingoTurnSeconds,
               bingoAutoStrike: Boolean(state.bingoAutoStrike),
               bingo: state.gameType === "bingo" ? state.bingo : null,
+              kpTotalRounds: normalizeKpTotalRounds(state.kpTotalRounds),
+              kp: state.gameType === "kallan_police" ? state.kp : null,
               activePlayers: state.activePlayers,
               currentRound: state.currentRound,
               targetLetter: state.targetLetter,
@@ -1642,7 +1788,7 @@
             return;
           }
 
-          const validPhases = ["lobby", "handoff", "playing", "appeal", "results", "gameover", "bingo_setup", "bingo_playing"];
+          const validPhases = ["lobby", "handoff", "playing", "appeal", "results", "gameover", "bingo_setup", "bingo_playing", "kp_playing"];
           if (!validPhases.includes(saved.phase)) {
             clearSavedGameState();
             return;
@@ -1653,7 +1799,7 @@
             return;
           }
 
-          if (["npat", "bingo"].includes(saved.gameType)) state.gameType = saved.gameType;
+          if (["npat", "bingo", "kallan_police"].includes(saved.gameType)) state.gameType = saved.gameType;
           if (["solo", "pass_and_play", "online"].includes(saved.mode)) state.mode = saved.mode;
           if (["bilingual", "malayalam", "english"].includes(saved.language)) state.language = saved.language;
           if (typeof saved.totalRounds === "number" && saved.totalRounds > 0) state.totalRounds = saved.totalRounds;
@@ -1672,6 +1818,7 @@
           if (["classic", "party"].includes(saved.bingoSubMode)) state.bingoSubMode = saved.bingoSubMode;
           if ([15, 30].includes(Number(saved.bingoTurnSeconds))) state.bingoTurnSeconds = Number(saved.bingoTurnSeconds);
           if (typeof saved.bingoAutoStrike === "boolean") state.bingoAutoStrike = saved.bingoAutoStrike;
+          if ([5, 10].includes(Number(saved.kpTotalRounds))) state.kpTotalRounds = normalizeKpTotalRounds(saved.kpTotalRounds);
 
           const restoredAnswers = { ...createEmptyAnswers() };
           if (saved.answers && typeof saved.answers === "object") {
@@ -1691,6 +1838,11 @@
               const restoredSize = normalizeBingoGridSize(saved.bingo.gridSize || state.bingoGridSize);
               state.bingoGridSize = restoredSize;
               state.bingo = { ...createInitialBingoState(restoredSize), ...saved.bingo, gridSize: restoredSize };
+            }
+            if (saved.gameType === "kallan_police" && saved.kp && typeof saved.kp === "object") {
+              const restoredRounds = normalizeKpTotalRounds(saved.kp.totalRounds || state.kpTotalRounds);
+              state.kpTotalRounds = restoredRounds;
+              state.kp = { ...createInitialKpState(restoredRounds), ...saved.kp, totalRounds: restoredRounds };
             }
             state.usingTabSync = useTab;
             pendingOnlineRestore = {
@@ -1729,6 +1881,26 @@
             } else if (state.phase === "bingo_playing") {
               startBingoTimerLoop();
               maybeScheduleSoloBingoBotTurn();
+            }
+            return;
+          }
+
+          // Local Kallan Police restore
+          if (state.gameType === "kallan_police") {
+            if (!saved.kp || typeof saved.kp !== "object") {
+              clearSavedGameState();
+              return;
+            }
+            const restoredRounds = normalizeKpTotalRounds(saved.kp.totalRounds || state.kpTotalRounds);
+            state.kpTotalRounds = restoredRounds;
+            state.kp = { ...createInitialKpState(restoredRounds), ...saved.kp, totalRounds: restoredRounds };
+            state.activePlayers = Array.isArray(saved.activePlayers) ? saved.activePlayers : [];
+            state.phase = saved.phase;
+            if (state.phase === "kp_playing") {
+              startKpTimerLoop();
+              if (state.kp.stage === "investigate") {
+                maybeScheduleSoloKpBotPoliceGuess();
+              }
             }
             return;
           }
@@ -2103,12 +2275,96 @@
           const prevPhase = state.room ? state.room.phase : "title";
           const prevRound = state.room ? state.room.currentRound : 0;
           const prevCalledLen = state.room && Array.isArray(state.room.bingoCalledNumbers) ? state.room.bingoCalledNumbers.length : 0;
+          const prevKpStage = state.room ? (state.room.kpStage || "") : "";
+          const prevKpRound = state.room ? Number(state.room.kpRound || 0) : 0;
 
           state.room = incoming;
           state.mode = "online";
-          state.gameType = incoming.gameType === "bingo" ? "bingo" : "npat";
+          state.gameType = incoming.gameType === "bingo"
+            ? "bingo"
+            : incoming.gameType === "kallan_police"
+              ? "kallan_police"
+              : "npat";
           state.phase = incoming.phase;
           state.onlineError = "";
+
+          if (incoming.gameType === "kallan_police") {
+            stopReadyCountdown();
+            stopTimer();
+            stopBingoTimers();
+            const totalR = normalizeKpTotalRounds(incoming.kpTotalRounds || state.kpTotalRounds);
+            state.kpTotalRounds = totalR;
+            state.kp.totalRounds = totalR;
+            state.kp.currentRound = Number(incoming.kpRound || 1);
+            state.kp.stage = incoming.kpStage || "flip";
+            state.kp.rolesMap = incoming.kpRoles && typeof incoming.kpRoles === "object" ? { ...incoming.kpRoles } : {};
+            state.kp.flippedMap = incoming.kpFlippedMap && typeof incoming.kpFlippedMap === "object" ? { ...incoming.kpFlippedMap } : {};
+            state.kp.flipEndsAt = Number(incoming.kpFlipEndsAt || 0);
+            state.kp.policeId = incoming.kpPoliceId || "";
+            state.kp.kingId = incoming.kpKingId || "";
+            state.kp.kallanId = incoming.kpKallanId || "";
+            state.kp.investigateEndsAt = Number(incoming.kpInvestigateEndsAt || 0);
+            state.kp.guessedId = incoming.kpGuessedId || "";
+            state.kp.outcome = incoming.kpOutcome || "";
+            state.kp.roundPoints = incoming.kpRoundPoints && typeof incoming.kpRoundPoints === "object" ? { ...incoming.kpRoundPoints } : {};
+            state.kp.scores = incoming.kpScores && typeof incoming.kpScores === "object" ? { ...incoming.kpScores } : {};
+            state.kp.roundHistory = Array.isArray(incoming.kpRoundHistory) ? incoming.kpRoundHistory : [];
+            state.kp.winnerIds = Array.isArray(incoming.kpWinnerIds) ? incoming.kpWinnerIds : [];
+            state.kp.winners = incoming.kpWinners && typeof incoming.kpWinners === "object" ? incoming.kpWinners : {};
+
+            if (incoming.phase === "kp_playing") {
+              if (incoming.kpStage === "flip") {
+                if (prevPhase !== "kp_playing" || prevKpRound !== state.kp.currentRound || prevKpStage !== "flip") {
+                  soundFx.playStart();
+                }
+                // Host advances to investigate automatically once all players have flipped their chits
+                const ordered = getOrderedRoomPlayers(incoming);
+                const flippedCount = ordered.filter((p) => Boolean(state.kp.flippedMap[p.id])).length;
+                if (incoming.hostId === localPlayerId && ordered.length >= 4 && flippedCount >= ordered.length) {
+                  advanceOnlineKpToInvestigate(roomCode, incoming);
+                }
+              } else if (incoming.kpStage === "investigate") {
+                const isMyPoliceTurn = Boolean(state.kp.policeId && state.kp.policeId === localPlayerId);
+                notifyKpPoliceTurnIfNeeded(isMyPoliceTurn, `${roomCode}:R${state.kp.currentRound}:${state.kp.policeId}`);
+              } else if (incoming.kpStage === "reveal") {
+                const outcomeKey = `${roomCode}:R${state.kp.currentRound}:${state.kp.outcome}`;
+                if (state.kp.lastOutcomeSfxKey !== outcomeKey) {
+                  state.kp.lastOutcomeSfxKey = outcomeKey;
+                  if (state.kp.outcome === "caught") {
+                    soundFx.playKpCaught();
+                    triggerHaptic([30, 40, 60]);
+                  } else {
+                    soundFx.playKpEscaped();
+                    triggerHaptic([80, 40, 40]);
+                  }
+                }
+              }
+              startKpTimerLoop();
+            } else {
+              stopKpTimers();
+              if (incoming.phase === "gameover" && prevPhase !== "gameover") {
+                soundFx.playVictory();
+                triggerHaptic([40, 40, 80]);
+              }
+            }
+
+            if (incoming.phase === "lobby" && incoming.recentReactions && typeof incoming.recentReactions === "object") {
+              const nowMs = Date.now();
+              for (const entry of Object.values(incoming.recentReactions)) {
+                if (!entry || !entry.id || seenLobbyReactionIds.has(entry.id)) continue;
+                seenLobbyReactionIds.add(entry.id);
+                const age = nowMs - (entry.createdAt || 0);
+                if ((prevPhase === "lobby" && age < 15000) || (prevPhase !== "lobby" && age < 4000)) {
+                  spawnFloatingReaction(entry.emoji || "🔥", entry.senderName || "");
+                }
+              }
+            }
+
+            render();
+            return;
+          }
+
+          stopKpTimers();
 
           if (incoming.gameType === "bingo") {
             stopReadyCountdown();
@@ -2478,11 +2734,12 @@
             ? state.manualLetter
             : getDefaultLetter(state.language);
           const isBingo = state.gameType === "bingo";
+          const isKallanPolice = state.gameType === "kallan_police";
 
           const basePayload = {
             roomCode: code,
             hostId: myClientId,
-            gameType: isBingo ? "bingo" : "npat",
+            gameType: isBingo ? "bingo" : isKallanPolice ? "kallan_police" : "npat",
             phase: "lobby",
             language: state.language,
             totalRounds: state.totalRounds,
@@ -2493,7 +2750,7 @@
             currentRound: 0,
             targetLetter: initialManualLetter,
             roundEndsAt: 0,
-            // Bingo room fields (ignored by npat)
+            // Bingo room fields (ignored by npat / kallan_police)
             gridSize: normalizeBingoGridSize(state.bingoGridSize),
             bingoSubMode: state.bingoSubMode,
             bingoTurnSeconds: state.bingoTurnSeconds,
@@ -2510,6 +2767,24 @@
             bingoWinnerIds: [],
             bingoWinners: {},
             bingoWinningCallCount: 0,
+            // Kallan Police room fields (ignored by npat / bingo)
+            kpTotalRounds: normalizeKpTotalRounds(state.kpTotalRounds),
+            kpRound: 0,
+            kpStage: "flip",
+            kpRoles: {},
+            kpFlippedMap: {},
+            kpFlipEndsAt: 0,
+            kpPoliceId: "",
+            kpKingId: "",
+            kpKallanId: "",
+            kpInvestigateEndsAt: 0,
+            kpGuessedId: "",
+            kpOutcome: "",
+            kpRoundPoints: {},
+            kpScores: {},
+            kpRoundHistory: [],
+            kpWinnerIds: [],
+            kpWinners: {},
             playersMap: {
               [localPlayerId]: {
                 id: localPlayerId,
@@ -2599,6 +2874,12 @@
                 const data = snap.data();
                 const existingPlayer = data.playersMap && data.playersMap[myClientId];
                 const existingCount = Object.keys(data.playersMap || {}).length;
+                if (data.gameType === "kallan_police" && !existingPlayer && existingCount >= 8) {
+                  state.onlineBusy = false;
+                  state.onlineError = "This Kallan Police room is full (max 8 players).";
+                  render();
+                  return;
+                }
                 const assignedAvatar =
                   existingPlayer && existingPlayer.avatar
                     ? existingPlayer.avatar
@@ -2633,6 +2914,12 @@
           if (localTabRoom) {
             const existingPlayer = localTabRoom.playersMap && localTabRoom.playersMap[localPlayerId];
             const existingCount = Object.keys(localTabRoom.playersMap || {}).length;
+            if (localTabRoom.gameType === "kallan_police" && !existingPlayer && existingCount >= 8) {
+              state.onlineBusy = false;
+              state.onlineError = "This Kallan Police room is full (max 8 players).";
+              render();
+              return;
+            }
             const assignedAvatar =
               existingPlayer && existingPlayer.avatar
                 ? existingPlayer.avatar
@@ -3006,11 +3293,13 @@
           stopReadyCountdown();
           stopTimer();
           stopBingoTimers();
+          stopKpTimers();
           detachRoomListener();
           clearSavedGameState();
           state.room = null;
           state.usingTabSync = false;
           state.bingo = createInitialBingoState();
+          state.kp = createInitialKpState(state.kpTotalRounds);
           state.submittedOnline = false;
           state.paused = false;
           state.readyCountdownEndsAt = 0;
@@ -3062,6 +3351,10 @@
         function startLocalGame() {
           if (state.gameType === "bingo") {
             startLocalBingoGame();
+            return;
+          }
+          if (state.gameType === "kallan_police") {
+            startLocalKpGame();
             return;
           }
           const roster =
@@ -4359,10 +4652,609 @@
         }
 
         // =====================================================================
+        // 6C. KALLAN POLICE (കള്ളൻ പോലീസ്) GAME ENGINE (SOLO + ONLINE 4-8P)
+        // =====================================================================
+        let kpTimerInterval = null;
+        let kpBotGuessTimeout = null;
+        let kpFlipAutoTimeout = null;
+        let kpOnlineActionLock = false;
+
+        function stopKpTimers() {
+          if (kpTimerInterval) {
+            clearInterval(kpTimerInterval);
+            kpTimerInterval = null;
+          }
+          if (kpBotGuessTimeout) {
+            clearTimeout(kpBotGuessTimeout);
+            kpBotGuessTimeout = null;
+          }
+          if (kpFlipAutoTimeout) {
+            clearTimeout(kpFlipAutoTimeout);
+            kpFlipAutoTimeout = null;
+          }
+        }
+
+        function getLocalKpPlayerId() {
+          return state.mode === "online" ? localPlayerId : "human_1";
+        }
+
+        function getKpActivePlayers() {
+          if (state.mode === "online" && state.room) {
+            return getOrderedRoomPlayers(state.room);
+          }
+          return Array.isArray(state.kp.players) ? state.kp.players : [];
+        }
+
+        function assignKpRoundRoles(players) {
+          const roles = getKpRolesForCount(players.length).slice();
+          // Fisher-Yates shuffle roles
+          for (let i = roles.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [roles[i], roles[j]] = [roles[j], roles[i]];
+          }
+          const rolesMap = {};
+          let policeId = "";
+          let kingId = "";
+          let kallanId = "";
+          players.forEach((p, idx) => {
+            const pid = String(p.id || p.playerId || "");
+            const role = roles[idx] || KP_ROLES_CATALOG[idx % KP_ROLES_CATALOG.length];
+            rolesMap[pid] = role.id;
+            if (role.id === "police") policeId = pid;
+            if (role.id === "king") kingId = pid;
+            if (role.id === "kallan") kallanId = pid;
+          });
+          return { rolesMap, policeId, kingId, kallanId };
+        }
+
+        function computeKpRoundPoints(players, rolesMap, policeId, kallanId, guessedId, isTimeout) {
+          const caught = !isTimeout && Boolean(guessedId) && guessedId === kallanId;
+          const outcome = isTimeout ? "timeout" : caught ? "caught" : "escaped";
+          const roundPoints = {};
+          players.forEach((p) => {
+            const pid = String(p.id || p.playerId || "");
+            const roleId = rolesMap[pid];
+            const roleDef = KP_ROLE_BY_ID[roleId];
+            if (pid === policeId) {
+              roundPoints[pid] = caught ? 500 : 0;
+            } else if (pid === kallanId) {
+              roundPoints[pid] = caught ? 0 : 500;
+            } else {
+              roundPoints[pid] = roleDef ? roleDef.points : 0;
+            }
+          });
+          return { caught, outcome, roundPoints };
+        }
+
+        function buildKpStandingsList(players, scoresMap, roundHistory = []) {
+          const catchesByPid = {};
+          const escapesByPid = {};
+          (Array.isArray(roundHistory) ? roundHistory : []).forEach((rh) => {
+            if (!rh) return;
+            if (rh.outcome === "caught" && rh.policeId) {
+              catchesByPid[rh.policeId] = (catchesByPid[rh.policeId] || 0) + 1;
+            } else if ((rh.outcome === "escaped" || rh.outcome === "timeout") && rh.kallanId) {
+              escapesByPid[rh.kallanId] = (escapesByPid[rh.kallanId] || 0) + 1;
+            }
+          });
+
+          const list = players.map((p, idx) => {
+            const pid = String(p.id || p.playerId || "");
+            const totalScore = Number((scoresMap && scoresMap[pid]) || 0);
+            return {
+              playerId: pid,
+              playerName: p.name || "Player",
+              avatar: p.avatar || getPlayerAvatar(p, idx),
+              isBot: Boolean(p.isBot),
+              totalScore,
+              catches: catchesByPid[pid] || 0,
+              escapes: escapesByPid[pid] || 0,
+              uniqueCount: catchesByPid[pid] || 0,
+              sharedCount: escapesByPid[pid] || 0,
+              rank: 1,
+            };
+          });
+
+          list.sort((a, b) =>
+            b.totalScore - a.totalScore ||
+            b.catches - a.catches ||
+            a.playerName.localeCompare(b.playerName)
+          );
+
+          for (let i = 0; i < list.length; i++) {
+            list[i].rank =
+              i > 0 && list[i].totalScore === list[i - 1].totalScore
+                ? list[i - 1].rank
+                : i + 1;
+          }
+          return list;
+        }
+
+        function notifyKpPoliceTurnIfNeeded(isMyPoliceTurn, turnKey) {
+          if (!isMyPoliceTurn) return;
+          if (!turnKey || state.kp.lastPoliceAlertKey === turnKey) return;
+          state.kp.lastPoliceAlertKey = turnKey;
+          soundFx.playKpPoliceAlert();
+          triggerHaptic([120, 60, 120]);
+        }
+
+        function updateKpHudTimerOnly() {
+          if (state.phase !== "kp_playing") return;
+          const isOnline = state.mode === "online" && state.room;
+          const stage = isOnline ? (state.room.kpStage || "flip") : state.kp.stage;
+          if (stage === "investigate") {
+            const endsAt = isOnline ? Number(state.room.kpInvestigateEndsAt || 0) : Number(state.kp.investigateEndsAt || 0);
+            const secs = Math.max(0, Math.min(KP_INVESTIGATE_SECONDS, Math.ceil((endsAt - Date.now()) / 1000)));
+            state.kp.investigateTimeLeft = secs;
+            const valEl = document.getElementById("kp-timer-val");
+            const barEl = document.getElementById("kp-timer-bar");
+            if (valEl) {
+              valEl.textContent = `${secs}s`;
+              valEl.className = `font-mono-tabular text-base sm:text-lg font-extrabold ${
+                secs <= 8 ? "text-red-700" : "text-amber-950"
+              }`;
+            }
+            if (barEl) {
+              barEl.style.width = `${Math.max(0, Math.min(100, (secs / KP_INVESTIGATE_SECONDS) * 100))}%`;
+            }
+          } else if (stage === "flip") {
+            const endsAt = isOnline ? Number(state.room.kpFlipEndsAt || 0) : Number(state.kp.flipEndsAt || 0);
+            if (endsAt > 0) {
+              const secs = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+              const el = document.getElementById("kp-flip-timer");
+              if (el) el.textContent = `${secs}s`;
+            }
+          }
+        }
+
+        function startKpTimerLoop() {
+          if (kpTimerInterval) clearInterval(kpTimerInterval);
+          kpTimerInterval = setInterval(() => {
+            if (state.backConfirmOpen || state.phase !== "kp_playing") return;
+            const isOnline = state.mode === "online" && state.room;
+            const stage = isOnline ? (state.room.kpStage || "flip") : state.kp.stage;
+            updateKpHudTimerOnly();
+
+            if (stage === "flip") {
+              const endsAt = isOnline ? Number(state.room.kpFlipEndsAt || 0) : Number(state.kp.flipEndsAt || 0);
+              if (endsAt > 0 && Date.now() >= endsAt) {
+                if (isOnline) {
+                  if (state.room.hostId === localPlayerId) {
+                    advanceOnlineKpToInvestigate(state.room.roomCode, state.room);
+                  }
+                } else {
+                  kpBeginLocalInvestigate();
+                }
+              }
+              return;
+            }
+
+            if (stage === "investigate") {
+              const endsAt = isOnline ? Number(state.room.kpInvestigateEndsAt || 0) : Number(state.kp.investigateEndsAt || 0);
+              if (endsAt > 0 && Date.now() >= endsAt) {
+                if (isOnline) {
+                  if (state.room.hostId === localPlayerId) {
+                    resolveOnlineKpRound(state.room.roomCode, state.room, "", true);
+                  }
+                } else {
+                  kpResolveLocalRound("", true);
+                }
+              }
+            }
+          }, 250);
+        }
+
+        function startLocalKpGame() {
+          stopReadyCountdown();
+          stopTimer();
+          stopBingoTimers();
+          stopKpTimers();
+
+          const totalRounds = normalizeKpTotalRounds(state.kpTotalRounds);
+          state.kpTotalRounds = totalRounds;
+          const humanName = state.soloName.trim() || "Player 1";
+          const roster = [
+            { id: "human_1", playerId: "human_1", name: humanName, avatar: LOBBY_AVATARS[0], isBot: false },
+            { id: "bot_1", playerId: "bot_1", name: BOT_NAMES[0] || "Kuttappan Bot", avatar: LOBBY_AVATARS[1], isBot: true },
+            { id: "bot_2", playerId: "bot_2", name: BOT_NAMES[1] || "Minnu Bot", avatar: LOBBY_AVATARS[2], isBot: true },
+            { id: "bot_3", playerId: "bot_3", name: BOT_NAMES[2] || "Appu Bot", avatar: LOBBY_AVATARS[3], isBot: true },
+          ];
+
+          state.activePlayers = roster;
+          state.kp = createInitialKpState(totalRounds);
+          state.kp.players = roster;
+          const scores = {};
+          roster.forEach((p) => { scores[p.id] = 0; });
+          state.kp.scores = scores;
+          state.phase = "kp_playing";
+          startLocalKpRound(1);
+        }
+
+        function startLocalKpRound(roundNum) {
+          stopKpTimers();
+          const players = state.kp.players;
+          const assigned = assignKpRoundRoles(players);
+          state.kp.currentRound = roundNum;
+          state.kp.stage = "flip";
+          state.kp.rolesMap = assigned.rolesMap;
+          state.kp.policeId = assigned.policeId;
+          state.kp.kingId = assigned.kingId;
+          state.kp.kallanId = assigned.kallanId;
+          state.kp.flippedMap = {
+            bot_1: true,
+            bot_2: true,
+            bot_3: true,
+          };
+          state.kp.flipEndsAt = 0;
+          state.kp.investigateEndsAt = 0;
+          state.kp.investigateTimeLeft = KP_INVESTIGATE_SECONDS;
+          state.kp.guessedId = "";
+          state.kp.outcome = "";
+          state.kp.roundPoints = {};
+          state.kp.lastPoliceAlertKey = "";
+          state.kp.lastOutcomeSfxKey = "";
+          state.phase = "kp_playing";
+          soundFx.playStart();
+          startKpTimerLoop();
+          render();
+        }
+
+        function kpBeginLocalInvestigate() {
+          if (state.phase !== "kp_playing" || state.kp.stage !== "flip") return;
+          if (kpFlipAutoTimeout) {
+            clearTimeout(kpFlipAutoTimeout);
+            kpFlipAutoTimeout = null;
+          }
+          state.kp.flippedMap["human_1"] = true;
+          state.kp.stage = "investigate";
+          state.kp.investigateEndsAt = Date.now() + KP_INVESTIGATE_SECONDS * 1000;
+          state.kp.investigateTimeLeft = KP_INVESTIGATE_SECONDS;
+          const isMyPolice = state.kp.policeId === "human_1";
+          notifyKpPoliceTurnIfNeeded(isMyPolice, `local:R${state.kp.currentRound}:${state.kp.policeId}`);
+          startKpTimerLoop();
+          render();
+          maybeScheduleSoloKpBotPoliceGuess();
+        }
+
+        function maybeScheduleSoloKpBotPoliceGuess() {
+          if (kpBotGuessTimeout) {
+            clearTimeout(kpBotGuessTimeout);
+            kpBotGuessTimeout = null;
+          }
+          if (state.mode === "online" || state.phase !== "kp_playing" || state.kp.stage !== "investigate") return;
+          const policePlayer = state.kp.players.find((p) => p.id === state.kp.policeId);
+          if (!policePlayer || !policePlayer.isBot) return;
+
+          const revealKing = state.kp.players.length >= 5;
+          const validSuspects = state.kp.players.filter((p) => {
+            if (p.id === state.kp.policeId) return false;
+            if (revealKing && p.id === state.kp.kingId) return false;
+            return true;
+          });
+          if (validSuspects.length === 0) return;
+
+          const delayMs = 1500 + Math.floor(Math.random() * 800);
+          kpBotGuessTimeout = setTimeout(() => {
+            if (state.phase !== "kp_playing" || state.kp.stage !== "investigate") return;
+            const pick = validSuspects[Math.floor(Math.random() * validSuspects.length)];
+            if (pick) {
+              kpResolveLocalRound(pick.id, false);
+            }
+          }, delayMs);
+        }
+
+        function kpResolveLocalRound(guessedId, isTimeout) {
+          if (state.phase !== "kp_playing" || state.kp.stage !== "investigate") return;
+          if (kpBotGuessTimeout) {
+            clearTimeout(kpBotGuessTimeout);
+            kpBotGuessTimeout = null;
+          }
+          const players = state.kp.players;
+          const res = computeKpRoundPoints(
+            players,
+            state.kp.rolesMap,
+            state.kp.policeId,
+            state.kp.kallanId,
+            guessedId,
+            isTimeout
+          );
+
+          const nextScores = { ...(state.kp.scores || {}) };
+          players.forEach((p) => {
+            nextScores[p.id] = Number(nextScores[p.id] || 0) + Number(res.roundPoints[p.id] || 0);
+          });
+
+          const policeP = players.find((p) => p.id === state.kp.policeId);
+          const kallanP = players.find((p) => p.id === state.kp.kallanId);
+          const guessedP = players.find((p) => p.id === guessedId);
+
+          state.kp.guessedId = guessedId || "";
+          state.kp.outcome = res.outcome;
+          state.kp.roundPoints = res.roundPoints;
+          state.kp.scores = nextScores;
+          state.kp.stage = "reveal";
+          state.kp.roundHistory = [
+            ...(Array.isArray(state.kp.roundHistory) ? state.kp.roundHistory : []),
+            {
+              round: state.kp.currentRound,
+              policeId: state.kp.policeId,
+              policeName: policeP ? policeP.name : "Police",
+              kallanId: state.kp.kallanId,
+              kallanName: kallanP ? kallanP.name : "Kallan",
+              guessedId: guessedId || "",
+              guessedName: guessedP ? guessedP.name : "",
+              outcome: res.outcome,
+              rolesMap: { ...state.kp.rolesMap },
+              roundPoints: { ...res.roundPoints },
+            },
+          ];
+
+          if (res.caught) {
+            soundFx.playKpCaught();
+            triggerHaptic([30, 40, 60]);
+          } else {
+            soundFx.playKpEscaped();
+            triggerHaptic([80, 40, 40]);
+          }
+          render();
+        }
+
+        async function kpFlipMyChit() {
+          if (state.phase !== "kp_playing") return;
+          const isOnline = state.mode === "online" && state.room;
+          const myId = getLocalKpPlayerId();
+          const stage = isOnline ? (state.room.kpStage || "flip") : state.kp.stage;
+          if (stage !== "flip") return;
+
+          if (!state.kp.flippedMap[myId]) {
+            state.kp.flippedMap[myId] = true;
+            soundFx.playKpChitFlip();
+            triggerHaptic(18);
+          }
+
+          if (isOnline) {
+            render();
+            try {
+              await updateOnlineRoomDoc(state.room.roomCode, {
+                [`kpFlippedMap.${localPlayerId}`]: true,
+              });
+            } catch {}
+            return;
+          }
+
+          // Solo: show flipped card smoothly, allow instant Continue or gentle auto-advance in 3.5s
+          state.kp.flipEndsAt = Date.now() + 3500;
+          render();
+        }
+
+        async function kpSelectSuspect(suspectPlayerId) {
+          if (state.phase !== "kp_playing") return;
+          const isOnline = state.mode === "online" && state.room;
+          const myId = getLocalKpPlayerId();
+          const stage = isOnline ? (state.room.kpStage || "flip") : state.kp.stage;
+          const policeId = isOnline ? (state.room.kpPoliceId || "") : state.kp.policeId;
+          const kingId = isOnline ? (state.room.kpKingId || "") : state.kp.kingId;
+          const players = getKpActivePlayers();
+
+          // Strict playerId verification: ONLY the Police player can catch a suspect!
+          if (stage !== "investigate" || !policeId || policeId !== myId) return;
+          if (!suspectPlayerId || suspectPlayerId === policeId) return;
+          if (players.length >= 5 && suspectPlayerId === kingId) return;
+
+          if (isOnline) {
+            await resolveOnlineKpRound(state.room.roomCode, state.room, suspectPlayerId, false);
+          } else {
+            kpResolveLocalRound(suspectPlayerId, false);
+          }
+        }
+
+        async function kpAdvanceNextRound() {
+          if (state.phase !== "kp_playing") return;
+          const isOnline = state.mode === "online" && state.room;
+          if (isOnline) {
+            if (state.room.hostId !== localPlayerId) return;
+            const curRound = Number(state.room.kpRound || 1);
+            const totalR = normalizeKpTotalRounds(state.room.kpTotalRounds || state.kpTotalRounds);
+            if (curRound < totalR) {
+              await startOnlineKpRound(curRound + 1);
+            } else {
+              const players = getOrderedRoomPlayers(state.room);
+              const standings = buildKpStandingsList(players, state.room.kpScores || {}, state.room.kpRoundHistory || []);
+              const winners = standings.filter((s) => s.rank === 1);
+              const winnersMap = {};
+              winners.forEach((w) => {
+                winnersMap[w.playerId] = {
+                  playerId: w.playerId,
+                  playerName: w.playerName,
+                  avatar: w.avatar,
+                  totalScore: w.totalScore,
+                };
+              });
+              try {
+                await updateOnlineRoomDoc(state.room.roomCode, {
+                  phase: "gameover",
+                  kpWinnerIds: winners.map((w) => w.playerId),
+                  kpWinners: winnersMap,
+                });
+              } catch (err) {
+                state.onlineError = formatFirebaseError(err, "Failed to finish Kallan Police match.");
+                render();
+              }
+            }
+            return;
+          }
+
+          // Solo advance
+          if (state.kp.currentRound < state.kp.totalRounds) {
+            startLocalKpRound(state.kp.currentRound + 1);
+          } else {
+            stopKpTimers();
+            const standings = buildKpStandingsList(state.kp.players, state.kp.scores, state.kp.roundHistory);
+            const winners = standings.filter((s) => s.rank === 1);
+            state.kp.winnerIds = winners.map((w) => w.playerId);
+            const winnersMap = {};
+            winners.forEach((w) => {
+              winnersMap[w.playerId] = {
+                playerId: w.playerId,
+                playerName: w.playerName,
+                avatar: w.avatar,
+                totalScore: w.totalScore,
+              };
+            });
+            state.kp.winners = winnersMap;
+            state.phase = "gameover";
+            soundFx.playVictory();
+            triggerHaptic([40, 40, 80]);
+            render();
+          }
+        }
+
+        async function updateOnlineKpSettings(patch) {
+          if (!state.room || state.room.hostId !== localPlayerId) return;
+          try {
+            await updateOnlineRoomDoc(state.room.roomCode, patch);
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Could not update Kallan Police settings.");
+            render();
+          }
+        }
+
+        async function startOnlineKpMatch() {
+          if (!state.room || state.room.hostId !== localPlayerId) return;
+          const players = getOrderedRoomPlayers(state.room);
+          if (players.length < 4 || players.length > 8) {
+            state.onlineError = "Kallan Police requires 4 to 8 players to start.";
+            render();
+            return;
+          }
+          const initialScores = {};
+          players.forEach((p) => { initialScores[p.id] = 0; });
+          const assigned = assignKpRoundRoles(players);
+          try {
+            await updateOnlineRoomDoc(state.room.roomCode, {
+              phase: "kp_playing",
+              kpTotalRounds: normalizeKpTotalRounds(state.room.kpTotalRounds || state.kpTotalRounds),
+              kpRound: 1,
+              kpStage: "flip",
+              kpRoles: assigned.rolesMap,
+              kpFlippedMap: {},
+              kpFlipEndsAt: Date.now() + KP_FLIP_SAFETY_SECONDS * 1000,
+              kpPoliceId: assigned.policeId,
+              kpKingId: assigned.kingId,
+              kpKallanId: assigned.kallanId,
+              kpInvestigateEndsAt: 0,
+              kpGuessedId: "",
+              kpOutcome: "",
+              kpRoundPoints: {},
+              kpScores: initialScores,
+              kpRoundHistory: [],
+              kpWinnerIds: [],
+              kpWinners: {},
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to start Kallan Police.");
+            render();
+          }
+        }
+
+        async function startOnlineKpRound(roundNum) {
+          if (!state.room || state.room.hostId !== localPlayerId) return;
+          const players = getOrderedRoomPlayers(state.room);
+          if (players.length < 4) return;
+          const assigned = assignKpRoundRoles(players);
+          try {
+            await updateOnlineRoomDoc(state.room.roomCode, {
+              phase: "kp_playing",
+              kpRound: roundNum,
+              kpStage: "flip",
+              kpRoles: assigned.rolesMap,
+              kpFlippedMap: {},
+              kpFlipEndsAt: Date.now() + KP_FLIP_SAFETY_SECONDS * 1000,
+              kpPoliceId: assigned.policeId,
+              kpKingId: assigned.kingId,
+              kpKallanId: assigned.kallanId,
+              kpInvestigateEndsAt: 0,
+              kpGuessedId: "",
+              kpOutcome: "",
+              kpRoundPoints: {},
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to start next round.");
+            render();
+          }
+        }
+
+        async function advanceOnlineKpToInvestigate(roomCode, roomDoc) {
+          if (!roomDoc || roomDoc.kpStage !== "flip" || kpOnlineActionLock) return;
+          kpOnlineActionLock = true;
+          try {
+            await updateOnlineRoomDoc(roomCode, {
+              kpStage: "investigate",
+              kpInvestigateEndsAt: Date.now() + KP_INVESTIGATE_SECONDS * 1000,
+            });
+          } catch {} finally {
+            setTimeout(() => { kpOnlineActionLock = false; }, 350);
+          }
+        }
+
+        async function resolveOnlineKpRound(roomCode, roomDoc, guessedId, isTimeout) {
+          if (!roomDoc || roomDoc.kpStage !== "investigate" || kpOnlineActionLock) return;
+          kpOnlineActionLock = true;
+          try {
+            const players = getOrderedRoomPlayers(roomDoc);
+            const rolesMap = roomDoc.kpRoles || {};
+            const policeId = roomDoc.kpPoliceId || "";
+            const kallanId = roomDoc.kpKallanId || "";
+            const res = computeKpRoundPoints(players, rolesMap, policeId, kallanId, guessedId, isTimeout);
+
+            const nextScores = { ...(roomDoc.kpScores || {}) };
+            players.forEach((p) => {
+              nextScores[p.id] = Number(nextScores[p.id] || 0) + Number(res.roundPoints[p.id] || 0);
+            });
+
+            const policeP = players.find((p) => p.id === policeId);
+            const kallanP = players.find((p) => p.id === kallanId);
+            const guessedP = players.find((p) => p.id === guessedId);
+            const prevHistory = Array.isArray(roomDoc.kpRoundHistory) ? roomDoc.kpRoundHistory : [];
+            const roundNum = Number(roomDoc.kpRound || 1);
+            const nextHistory = [
+              ...prevHistory.filter((h) => Number(h.round) !== roundNum),
+              {
+                round: roundNum,
+                policeId,
+                policeName: policeP ? policeP.name : "Police",
+                kallanId,
+                kallanName: kallanP ? kallanP.name : "Kallan",
+                guessedId: guessedId || "",
+                guessedName: guessedP ? guessedP.name : "",
+                outcome: res.outcome,
+                rolesMap: { ...rolesMap },
+                roundPoints: { ...res.roundPoints },
+              },
+            ];
+
+            await updateOnlineRoomDoc(roomCode, {
+              kpStage: "reveal",
+              kpGuessedId: guessedId || "",
+              kpOutcome: res.outcome,
+              kpRoundPoints: res.roundPoints,
+              kpScores: nextScores,
+              kpRoundHistory: nextHistory,
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to submit suspect guess.");
+            render();
+          } finally {
+            setTimeout(() => { kpOnlineActionLock = false; }, 350);
+          }
+        }
+
+        // =====================================================================
         // 7. VIEW RENDERERS
         // =====================================================================
         function renderTitle() {
           const isBingo = state.gameType === "bingo";
+          const isKp = state.gameType === "kallan_police";
           const modeTab = (id, label) => `
             <button type="button" data-action="set-mode" data-mode="${id}"
               class="flex items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
@@ -4378,30 +5270,35 @@
                   <input id="solo-name" type="text" maxlength="24" value="${escapeHtml(state.soloName)}"
                     class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <span class="block text-sm font-semibold text-slate-800">Bot Opponents</span>
-                    <div class="mt-1.5 flex gap-1.5 rounded-lg bg-slate-100 p-1">
-                      ${[1, 2, 3].map((c) => `
-                        <button type="button" data-action="set-bot-count" data-count="${c}"
-                          class="flex-1 rounded-md py-2 text-xs font-semibold ${state.botCount === c ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}">
-                          ${c} ${c === 1 ? "Bot" : "Bots"}
-                        </button>`).join("")}
+                ${isKp ? `
+                  <div class="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-950 space-y-1">
+                    <p class="font-bold">4-Player Table Ready · 3 Smart Bots</p>
+                    <p class="text-[11px] text-amber-900/90">You + <strong>${escapeHtml(BOT_NAMES[0])}</strong>, <strong>${escapeHtml(BOT_NAMES[1])}</strong> &amp; <strong>${escapeHtml(BOT_NAMES[2])}</strong> play for King (1000), Minister (800), Police (500) &amp; Kallan (0).</p>
+                  </div>` : `
+                  <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <span class="block text-sm font-semibold text-slate-800">Bot Opponents</span>
+                      <div class="mt-1.5 flex gap-1.5 rounded-lg bg-slate-100 p-1">
+                        ${[1, 2, 3].map((c) => `
+                          <button type="button" data-action="set-bot-count" data-count="${c}"
+                            class="flex-1 rounded-md py-2 text-xs font-semibold ${state.botCount === c ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}">
+                            ${c} ${c === 1 ? "Bot" : "Bots"}
+                          </button>`).join("")}
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <span class="block text-sm font-semibold text-slate-800">Bot Skill</span>
-                    <div class="mt-1.5 flex gap-1.5 rounded-lg bg-slate-100 p-1">
-                      ${["casual", "sharp"].map((lvl) => `
-                        <button type="button" data-action="set-bot-skill" data-skill="${lvl}"
-                          class="flex-1 rounded-md py-2 text-xs font-semibold capitalize ${state.botDifficulty === lvl ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}">
-                          ${lvl}
-                        </button>`).join("")}
+                    <div>
+                      <span class="block text-sm font-semibold text-slate-800">Bot Skill</span>
+                      <div class="mt-1.5 flex gap-1.5 rounded-lg bg-slate-100 p-1">
+                        ${["casual", "sharp"].map((lvl) => `
+                          <button type="button" data-action="set-bot-skill" data-skill="${lvl}"
+                            class="flex-1 rounded-md py-2 text-xs font-semibold capitalize ${state.botDifficulty === lvl ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}">
+                            ${lvl}
+                          </button>`).join("")}
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  </div>`}
               </div>`;
-          } else if (state.mode === "pass_and_play" && !isBingo) {
+          } else if (state.mode === "pass_and_play" && !isBingo && !isKp) {
             modePanel = `
               <div class="space-y-3 border-t border-slate-100 pt-5">
                 <div class="flex items-center justify-between">
@@ -4434,7 +5331,7 @@
                 <div class="grid gap-3 sm:grid-cols-2">
                   <button type="button" data-action="create-online-room" ${state.onlineBusy ? "disabled" : ""}
                     class="rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
-                    ${state.onlineBusy ? "Connecting..." : (isBingo ? "Create Bingo Room" : "Create Online Room")}
+                    ${state.onlineBusy ? "Connecting..." : (isBingo ? "Create Bingo Room" : isKp ? "Create Kallan Police Room" : "Create Online Room")}
                   </button>
                   <div class="flex gap-2">
                     <input id="join-code" type="text" maxlength="6" placeholder="CODE" value="${escapeHtml(state.joinCode)}"
@@ -4446,14 +5343,63 @@
                   </div>
                 </div>
                 <p class="text-xs text-slate-500">
-                  Play across phones, tablets, or laptops in real time via Firebase Firestore (${escapeHtml(firebaseConfig.projectId)}) or same-browser Tab Sync.
+                  ${isKp
+                    ? "Supports 4 to 8 friends across phones, tablets, or laptops via Firebase Firestore or same-browser Tab Sync."
+                    : `Play across phones, tablets, or laptops in real time via Firebase Firestore (${escapeHtml(firebaseConfig.projectId)}) or same-browser Tab Sync.`}
                 </p>
               </div>`;
           }
 
           const activeBingoSize = normalizeBingoGridSize(state.bingoGridSize);
           const activeBingoCfg = getBingoGridConfig(activeBingoSize);
-          const rulesCardHtml = isBingo
+          const activeKpRounds = normalizeKpTotalRounds(state.kpTotalRounds);
+
+          const rulesCardHtml = isKp
+            ? `
+              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900">2. Kallan Police Rules · കള്ളൻ പോലീസ്</h2>
+                  <p class="mt-0.5 text-xs text-slate-500">Flip your secret chit · Police catches Kallan in 35s · 4–8 Players</p>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="block text-xs font-semibold text-slate-600">Number of Rounds · റൗണ്ടുകൾ</span>
+                    <span class="font-mono-tabular text-[11px] font-semibold text-emerald-700">${activeKpRounds} Rounds</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select Kallan Police rounds">
+                    ${[5, 10].map((r) => `
+                      <button type="button" data-action="set-kp-rounds" data-rounds="${r}"
+                        aria-pressed="${activeKpRounds === r}"
+                        class="rounded-md py-2.5 font-mono-tabular text-xs font-bold transition-colors ${
+                          activeKpRounds === r ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        }">
+                        ${r} Rounds
+                      </button>`).join("")}
+                  </div>
+                </div>
+
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                  <span class="block text-xs font-semibold text-slate-600">Dynamic Roles &amp; Points (4–8 Players)</span>
+                  <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                    ${KP_ROLES_CATALOG.map((role) => `
+                      <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5">
+                        <span class="truncate font-semibold text-slate-800">${role.emoji} ${role.ml} · ${role.en}</span>
+                        <span class="shrink-0 font-mono-tabular font-bold ${role.id === "kallan" ? "text-rose-600" : "text-emerald-700"}">${role.points}</span>
+                      </div>`).join("")}
+                  </div>
+                  <p class="text-[11px] text-slate-500 leading-relaxed">
+                    Wrong guess or timeout? <strong class="text-rose-700">Kallan steals Police's 500 pts!</strong> In 5–8 player rooms, the King is also revealed to help the Police.
+                  </p>
+                </div>
+
+                ${state.mode !== "online" ? `
+                  <button type="button" data-action="start-local"
+                    class="w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
+                    Start Kallan Police · കള്ളൻ പോലീസ് തുടങ്ങുക
+                  </button>` : ""}
+              </section>`
+            : isBingo
             ? `
               <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
                 <div>
@@ -4595,7 +5541,14 @@
               <div class="space-y-6 sm:space-y-8">
                 <section class="flex flex-col gap-5 border-b border-slate-200 pb-6 md:flex-row md:items-center md:justify-between">
                   <div class="flex items-start gap-4">
-                    ${isBingo ? `
+                    ${isKp ? `
+                      <svg viewBox="0 0 64 64" class="h-12 w-12 shrink-0" aria-hidden="true">
+                        <rect x="6" y="8" width="52" height="48" rx="10" fill="#065F46"></rect>
+                        <rect x="10" y="12" width="44" height="40" rx="6" fill="#FFFBEB"></rect>
+                        <path d="M18 30L24 20L32 26L40 20L46 30H18Z" fill="#F59E0B" stroke="#B45309" stroke-width="2" stroke-linejoin="round"></path>
+                        <rect x="20" y="34" width="24" height="4" rx="2" fill="#065F46"></rect>
+                        <rect x="24" y="41" width="16" height="4" rx="2" fill="#059669"></rect>
+                      </svg>` : isBingo ? `
                       <svg viewBox="0 0 64 64" class="h-12 w-12 shrink-0" aria-hidden="true">
                         <rect x="6" y="8" width="52" height="48" rx="10" fill="#065F46"></rect>
                         <rect x="10" y="12" width="44" height="40" rx="6" fill="#FFFFFF"></rect>
@@ -4621,15 +5574,21 @@
                       </svg>`}
                     <div>
                       <p class="text-xs font-semibold tracking-wide text-emerald-700">
-                        ${isBingo ? `ബിംഗോ · ${activeBingoCfg.mlTitle} (${activeBingoCfg.range}) · Classic & Party` : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
+                        ${isKp
+                          ? "രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് (4–8 Players)"
+                          : isBingo
+                            ? `ബിംഗോ · ${activeBingoCfg.mlTitle} (${activeBingoCfg.range}) · Classic & Party`
+                            : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
                       </p>
                       <h1 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-                        ${isBingo ? "Bingo · ബിംഗോ" : "Name, Place, Animal, Thing"}
+                        ${isKp ? "Kallan Police · കള്ളൻ പോലീസ്" : isBingo ? "Bingo · ബിംഗോ" : "Name, Place, Animal, Thing"}
                       </h1>
                       <p class="mt-1 text-sm text-slate-600">
-                        ${isBingo
-                          ? `${activeBingoCfg.title} grid (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win`
-                          : "10 pts unique word · 5 pts shared word · 0 pts blank or wrong letter"}
+                        ${isKp
+                          ? `${activeKpRounds} Rounds · Secret chit flip · Catch the Kallan or lose 500 pts!`
+                          : isBingo
+                            ? `${activeBingoCfg.title} grid (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win`
+                            : "10 pts unique word · 5 pts shared word · 0 pts blank or wrong letter"}
                       </p>
                     </div>
                   </div>
@@ -4652,20 +5611,20 @@
                   </div>
                 </section>
 
-                <!-- Dual-Game Hub Selector -->
+                <!-- 3-Game Hub Selector -->
                 <section id="game-type-hub" aria-label="Choose Game">
-                  <div class="grid grid-cols-2 gap-3 sm:gap-4">
+                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                     <button type="button" data-action="set-game-type" data-game="npat"
-                      aria-pressed="${!isBingo}"
+                      aria-pressed="${!isBingo && !isKp}"
                       class="group relative flex flex-col justify-between rounded-xl border p-4 sm:p-5 text-left transition-all ${
-                        !isBingo
+                        !isBingo && !isKp
                           ? "border-emerald-600 bg-white ring-2 ring-emerald-600/20 shadow-sm"
                           : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
                       }">
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
                           <p class="text-[11px] font-semibold text-emerald-700">Word Game · വേഡ് ഗെയിം</p>
-                          <h2 class="mt-0.5 font-display text-sm sm:text-lg font-extrabold text-slate-900 leading-snug">
+                          <h2 class="mt-0.5 font-display text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
                             പേര് സാധനം മൃഗം സ്ഥലം
                           </h2>
                           <p class="mt-1 text-[11px] sm:text-xs text-slate-500">
@@ -4673,7 +5632,7 @@
                           </p>
                         </div>
                         <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
-                          !isBingo ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-slate-50 text-transparent"
+                          !isBingo && !isKp ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-slate-50 text-transparent"
                         }" aria-hidden="true">✓</span>
                       </div>
                     </button>
@@ -4688,7 +5647,7 @@
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
                           <p class="text-[11px] font-semibold text-amber-700">5×5 · 7×7 · 10×10 Grids</p>
-                          <h2 class="mt-0.5 font-display text-sm sm:text-lg font-extrabold text-slate-900 leading-snug">
+                          <h2 class="mt-0.5 font-display text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
                             ബിംഗോ (Bingo)
                           </h2>
                           <p class="mt-1 text-[11px] sm:text-xs text-slate-500">
@@ -4700,6 +5659,29 @@
                         }" aria-hidden="true">✓</span>
                       </div>
                     </button>
+
+                    <button type="button" data-action="set-game-type" data-game="kallan_police"
+                      aria-pressed="${isKp}"
+                      class="group relative flex flex-col justify-between rounded-xl border p-4 sm:p-5 text-left transition-all ${
+                        isKp
+                          ? "border-emerald-600 bg-white ring-2 ring-emerald-600/20 shadow-sm"
+                          : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
+                      }">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="text-[11px] font-semibold text-sky-700">Raja Mantri Chor Sipahi</p>
+                          <h2 class="mt-0.5 font-display text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                            കള്ളൻ പോലീസ് (Kallan Police)
+                          </h2>
+                          <p class="mt-1 text-[11px] sm:text-xs text-slate-500">
+                            രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് (4–8 Players)
+                          </p>
+                        </div>
+                        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                          isKp ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-slate-50 text-transparent"
+                        }" aria-hidden="true">✓</span>
+                      </div>
+                    </button>
                   </div>
                 </section>
 
@@ -4707,9 +5689,9 @@
                   <section class="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
                     <div>
                       <h2 class="text-sm font-bold text-slate-900">1. Choose Play Mode</h2>
-                      <div class="mt-3 grid ${isBingo ? "grid-cols-2" : "grid-cols-3"} gap-1 rounded-lg bg-slate-100 p-1">
+                      <div class="mt-3 grid ${isBingo || isKp ? "grid-cols-2" : "grid-cols-3"} gap-1 rounded-lg bg-slate-100 p-1">
                         ${modeTab("solo", "Solo vs Bot")}
-                        ${!isBingo ? modeTab("pass_and_play", "Pass & Play") : ""}
+                        ${!isBingo && !isKp ? modeTab("pass_and_play", "Pass & Play") : ""}
                         ${modeTab("online", "Online Room")}
                       </div>
                     </div>
@@ -4720,9 +5702,11 @@
                 </div>
               </div>
               <p class="mt-8 pt-2 text-center text-xs text-slate-500">
-                ${isBingo
-                  ? `Tap to fill ${activeBingoCfg.range} or Auto-Fill · Complete ${activeBingoCfg.targetLines} lines to win · Works across Solo & Online rooms`
-                  : "Enter to jump between categories · Esc to pause · Works with English or Malayalam input"}
+                ${isKp
+                  ? "Flip your secret paper chit · Police has 35s to catch the Kallan · Works across Solo (4P) & Online (4–8P)"
+                  : isBingo
+                    ? `Tap to fill ${activeBingoCfg.range} or Auto-Fill · Complete ${activeBingoCfg.targetLines} lines to win · Works across Solo & Online rooms`
+                    : "Enter to jump between categories · Esc to pause · Works with English or Malayalam input"}
               </p>
             </main>`;
         }
@@ -4730,11 +5714,15 @@
         function renderLobby() {
           const r = state.room;
           const isBingoRoom = r.gameType === "bingo";
+          const isKpRoom = r.gameType === "kallan_police";
           const bingoGridSize = normalizeBingoGridSize(r.gridSize || state.bingoGridSize);
           const bingoGridCfg = getBingoGridConfig(bingoGridSize);
           const bingoSub = r.bingoSubMode === "party" ? "party" : "classic";
           const bingoTurnSec = Number(r.bingoTurnSeconds) === 30 ? 30 : 15;
+          const kpTotalRounds = normalizeKpTotalRounds(r.kpTotalRounds || state.kpTotalRounds);
           const players = getOrderedRoomPlayers(r);
+          const kpCanStart = players.length >= 4 && players.length <= 8;
+          const kpActiveRoles = getKpRolesForCount(Math.max(4, Math.min(8, players.length)));
           const isHost = r.hostId === myClientId;
           const readyCount = players.filter((p) => Boolean(p.ready)).length;
           const allReady = players.length > 0 && readyCount === players.length;
@@ -4754,13 +5742,15 @@
                 <div class="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p class="text-xs font-semibold text-emerald-700">
-                      ${isBingoRoom ? "ബിംഗോ · Online Bingo Lobby" : "Online Multiplayer Lobby"} · ${state.usingTabSync ? "Tab Sync" : "Firebase Firestore"}
+                      ${isKpRoom ? "കള്ളൻ പോലീസ് · Kallan Police Lobby" : isBingoRoom ? "ബിംഗോ · Online Bingo Lobby" : "Online Multiplayer Lobby"} · ${state.usingTabSync ? "Tab Sync" : "Firebase Firestore"}
                     </p>
                     <h1 class="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-slate-900">Room ${escapeHtml(r.roomCode)}</h1>
                     <p class="mt-0.5 text-xs text-slate-500 font-mono-tabular">
-                      ${isBingoRoom
-                        ? `${bingoGridCfg.title} (${bingoGridCfg.range}) · ${bingoGridCfg.targetLines} lines to win · ${bingoSub === "party" ? "Auto-Caller Party (5s)" : `Classic Turn-Based (${bingoTurnSec}s turn)`}`
-                        : `${r.totalRounds} rounds · ${r.timerSeconds}s per round · ${r.letterMode === "manual" ? `Starting: ${escapeHtml(r.manualLetter || r.targetLetter || getDefaultLetter(r.language))}` : (r.language === "malayalam" ? "Random Malayalam letter" : "Random letter")}`}
+                      ${isKpRoom
+                        ? `${kpTotalRounds} rounds · 4–8 players (${players.length} joined) · 35s Police timer`
+                        : isBingoRoom
+                          ? `${bingoGridCfg.title} (${bingoGridCfg.range}) · ${bingoGridCfg.targetLines} lines to win · ${bingoSub === "party" ? "Auto-Caller Party (5s)" : `Classic Turn-Based (${bingoTurnSec}s turn)`}`
+                          : `${r.totalRounds} rounds · ${r.timerSeconds}s per round · ${r.letterMode === "manual" ? `Starting: ${escapeHtml(r.manualLetter || r.targetLetter || getDefaultLetter(r.language))}` : (r.language === "malayalam" ? "Random Malayalam letter" : "Random letter")}`}
                     </p>
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -4784,7 +5774,7 @@
                   <section id="lobby-players-card" class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h2 class="font-display text-base font-extrabold text-slate-900">Connected Players (${players.length})</h2>
+                        <h2 class="font-display text-base font-extrabold text-slate-900">Connected Players (${players.length}${isKpRoom ? "/8" : ""})</h2>
                         <p class="text-xs text-slate-500">Tap your avatar to customize it and toggle Ready when you're set.</p>
                       </div>
                       <span class="rounded-md border px-2.5 py-1 font-mono-tabular text-xs font-bold ${
@@ -4856,6 +5846,39 @@
                       }).join("")}
                     </ul>
 
+                    ${isKpRoom ? `
+                      <div class="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="text-xs font-bold text-slate-800">Kallan Police Settings · കള്ളൻ പോലീസ്</span>
+                          <span class="text-[11px] font-medium text-slate-500">${isHost ? "Room Admin controls" : "Selected by Room Admin"}</span>
+                        </div>
+                        ${isHost ? `
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-slate-600">Total Rounds</span>
+                            <div class="inline-flex gap-1 rounded-lg bg-slate-200/70 p-0.5">
+                              ${[5, 10].map((numR) => `
+                                <button type="button" data-action="lobby-kp-rounds" data-rounds="${numR}"
+                                  class="rounded-md px-3 py-1 font-mono-tabular text-xs font-bold ${kpTotalRounds === numR ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
+                                  ${numR} Rounds
+                                </button>`).join("")}
+                            </div>
+                          </div>` : `
+                          <p class="text-xs font-semibold text-slate-700">${kpTotalRounds} Rounds · 35s Police Investigation Timer</p>`}
+                        <div class="space-y-1.5 border-t border-slate-200/80 pt-2.5">
+                          <p class="text-[11px] font-semibold text-slate-600">Active Roles (${Math.max(4, Math.min(8, players.length))} Players)</p>
+                          <div class="flex flex-wrap gap-1.5">
+                            ${kpActiveRoles.map((role) => `
+                              <span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${role.badgeClass}">
+                                ${role.emoji} ${role.ml} · ${role.points}
+                              </span>`).join("")}
+                          </div>
+                        </div>
+                        ${!kpCanStart ? `
+                          <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                            Waiting for ${4 - players.length} more ${4 - players.length === 1 ? "player" : "players"} to join (4–8 players required).
+                          </p>` : ""}
+                      </div>` : ""}
+
                     ${isBingoRoom ? `
                       <div class="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4919,14 +5942,18 @@
 
                     <div class="flex flex-col gap-3 pt-1 sm:flex-row">
                       ${isHost
-                        ? (isBingoRoom
+                        ? (isKpRoom
+                            ? `<button type="button" data-action="start-online-kp" ${kpCanStart ? "" : "disabled"} class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors">
+                                Start Kallan Police · ${kpTotalRounds} Rounds (${players.length}/4–8 Players)
+                              </button>`
+                            : isBingoRoom
                             ? `<button type="button" data-action="start-online-bingo" class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                                 Start Bingo Setup · ${bingoGridSize}×${bingoGridSize} ബോർഡ്${players.length > 1 ? ` (${readyCount}/${players.length} Ready)` : ""}
                               </button>`
                             : `<button type="button" data-action="start-online-round" class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                                 Start Round 1${players.length > 1 ? ` (${readyCount}/${players.length} Ready)` : ""}
                               </button>`)
-                        : `<div class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600">Waiting for host to start${isBingoRoom ? " Bingo" : " Round 1"}...</div>`}
+                        : `<div class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600">Waiting for host to start${isKpRoom ? " Kallan Police" : isBingoRoom ? " Bingo" : " Round 1"}...</div>`}
                       <button type="button" data-action="leave-online-room" class="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">Leave Room</button>
                     </div>
                   </section>
@@ -5593,6 +6620,388 @@
                   </aside>
                 </div>
               </div>
+            </main>`;
+        }
+
+        function renderKpPlaying() {
+          const isOnline = state.mode === "online" && state.room;
+          const myId = getLocalKpPlayerId();
+          const players = getKpActivePlayers();
+          const isHost = !isOnline || state.room.hostId === localPlayerId;
+          const totalRounds = isOnline
+            ? normalizeKpTotalRounds(state.room.kpTotalRounds || state.kpTotalRounds)
+            : normalizeKpTotalRounds(state.kp.totalRounds || state.kpTotalRounds);
+          const currentRound = isOnline ? Number(state.room.kpRound || 1) : Number(state.kp.currentRound || 1);
+          const stage = isOnline ? (state.room.kpStage || "flip") : (state.kp.stage || "flip");
+          const rolesMap = isOnline ? (state.room.kpRoles || {}) : (state.kp.rolesMap || {});
+          const flippedMap = isOnline ? (state.room.kpFlippedMap || {}) : (state.kp.flippedMap || {});
+          const policeId = isOnline ? (state.room.kpPoliceId || "") : (state.kp.policeId || "");
+          const kingId = isOnline ? (state.room.kpKingId || "") : (state.kp.kingId || "");
+          const kallanId = isOnline ? (state.room.kpKallanId || "") : (state.kp.kallanId || "");
+          const guessedId = isOnline ? (state.room.kpGuessedId || "") : (state.kp.guessedId || "");
+          const outcome = isOnline ? (state.room.kpOutcome || "") : (state.kp.outcome || "");
+          const roundPoints = isOnline ? (state.room.kpRoundPoints || {}) : (state.kp.roundPoints || {});
+          const scoresMap = isOnline ? (state.room.kpScores || {}) : (state.kp.scores || {});
+          const roundHistory = isOnline
+            ? (Array.isArray(state.room.kpRoundHistory) ? state.room.kpRoundHistory : [])
+            : (Array.isArray(state.kp.roundHistory) ? state.kp.roundHistory : []);
+
+          const myRoleId = rolesMap[myId] || "";
+          const myRole = KP_ROLE_BY_ID[myRoleId] || KP_ROLES_CATALOG[0];
+          const isMyChitFlipped = Boolean(flippedMap[myId]);
+          const policePlayer = players.find((p) => p.id === policeId) || null;
+          const kingPlayer = players.find((p) => p.id === kingId) || null;
+          const kallanPlayer = players.find((p) => p.id === kallanId) || null;
+          const guessedPlayer = players.find((p) => p.id === guessedId) || null;
+          const isMePolice = Boolean(policeId && policeId === myId);
+          const revealKingPublicly = players.length >= 5;
+
+          const flippedCount = players.filter((p) => Boolean(flippedMap[p.id])).length;
+          const investigateEndsAt = isOnline ? Number(state.room.kpInvestigateEndsAt || 0) : Number(state.kp.investigateEndsAt || 0);
+          const secsLeft = stage === "investigate"
+            ? Math.max(0, Math.min(KP_INVESTIGATE_SECONDS, Math.ceil((investigateEndsAt - Date.now()) / 1000)))
+            : KP_INVESTIGATE_SECONDS;
+          const timerPct = Math.max(0, Math.min(100, (secsLeft / KP_INVESTIGATE_SECONDS) * 100));
+
+          const standings = buildKpStandingsList(players, scoresMap, roundHistory);
+
+          // Stage-specific primary interactive surface
+          let stageHtml = "";
+
+          if (stage === "flip") {
+            const flipEndsAt = isOnline ? Number(state.room.kpFlipEndsAt || 0) : Number(state.kp.flipEndsAt || 0);
+            const flipSecs = flipEndsAt > 0 ? Math.max(0, Math.ceil((flipEndsAt - Date.now()) / 1000)) : 0;
+            stageHtml = `
+              <section id="kp-stage-flip" class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm space-y-5">
+                <div class="text-center space-y-1">
+                  <p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Phase 1 · ചീട്ട് തുറക്കൽ (Chit Flip)</p>
+                  <h2 class="font-display text-xl sm:text-2xl font-extrabold text-slate-900">
+                    ${isMyChitFlipped ? "Your Secret Role is Revealed!" : "Tap Your Secret Paper Chit · ചീട്ട് തുറക്കൂ"}
+                  </h2>
+                  <p class="text-xs sm:text-sm text-slate-500">
+                    ${isMyChitFlipped
+                      ? "Keep your role secret! Only Police will be announced in the next step."
+                      : "Every player received a folded paper chit. Tap below to peek at your role."}
+                  </p>
+                </div>
+
+                <!-- 3D Flip Paper Chit -->
+                <div class="mx-auto max-w-xs sm:max-w-sm kp-chit-scene">
+                  <button type="button" id="kp-my-chit-btn" data-action="kp-flip-chit"
+                    aria-label="${isMyChitFlipped ? `Your role is ${myRole.en} (${myRole.ml}), ${myRole.points} points` : "Tap to flip your secret paper chit"}"
+                    class="kp-chit-card ${isMyChitFlipped ? "kp-chit-flipped" : ""} block w-full h-56 sm:h-64 rounded-2xl text-left focus:outline-none focus:ring-2 focus:ring-emerald-600/40 cursor-pointer">
+                    <!-- Front Face (Folded Paper Chit) -->
+                    <div class="kp-chit-face absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-amber-400 bg-gradient-to-br from-amber-50 via-[#FFFDF7] to-emerald-50/70 p-6 shadow-md text-center">
+                      <span class="text-5xl sm:text-6xl select-none" aria-hidden="true">📜</span>
+                      <p class="mt-3 font-display text-lg sm:text-xl font-extrabold text-slate-900">രഹസ്യ ചീട്ട് · Secret Chit</p>
+                      <p class="mt-1 text-xs font-semibold text-amber-800">Tap to Flip · തുറക്കാൻ ടാപ്പ് ചെയ്യൂ</p>
+                      <span class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs">
+                        Open Chit
+                      </span>
+                    </div>
+
+                    <!-- Back Face (Secret Role Revealed) -->
+                    <div class="kp-chit-face kp-chit-back absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 bg-gradient-to-br ${myRole.cardClass} p-6 shadow-md text-center">
+                      <span class="text-5xl sm:text-6xl select-none" aria-hidden="true">${myRole.emoji}</span>
+                      <p class="mt-2.5 text-xs font-bold uppercase tracking-wider text-slate-600">Your Role · നിങ്ങളുടെ വേഷം</p>
+                      <h3 id="kp-revealed-my-role" class="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
+                        ${myRole.ml} · ${myRole.en}
+                      </h3>
+                      <p class="mt-1.5 font-mono-tabular text-base sm:text-lg font-extrabold ${myRole.id === "kallan" ? "text-rose-700" : "text-emerald-800"}">
+                        ${myRole.points} Points
+                      </p>
+                      <p class="mt-2 text-xs text-slate-700 leading-snug max-w-[240px]">${escapeHtml(myRole.desc)}</p>
+                    </div>
+                  </button>
+                </div>
+
+                <!-- Flip Readiness + Continue Control -->
+                <div class="flex flex-col items-center gap-3 pt-1">
+                  <div class="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-600">
+                    <span class="font-mono-tabular font-bold text-emerald-800">${flippedCount}/${players.length} chits opened</span>
+                    ${flipSecs > 0 ? `<span class="text-slate-400">·</span><span class="font-mono-tabular text-slate-500">Auto-proceeds in <strong id="kp-flip-timer" class="text-slate-800">${flipSecs}s</strong></span>` : ""}
+                  </div>
+
+                  ${!isOnline && isMyChitFlipped ? `
+                    <button type="button" id="kp-continue-btn" data-action="kp-continue-investigate"
+                      class="min-h-[44px] w-full max-w-xs rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 transition-colors shadow-sm">
+                      Continue to Investigation →
+                    </button>` : ""}
+
+                  ${isOnline && isHost && isMyChitFlipped ? `
+                    <button type="button" id="kp-continue-btn" data-action="kp-continue-investigate"
+                      class="min-h-[44px] w-full max-w-xs rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 transition-colors shadow-sm">
+                      Start Investigation Now →
+                    </button>` : ""}
+                </div>
+              </section>`;
+          } else if (stage === "investigate") {
+            const policeBannerClass = isMePolice
+              ? "kp-police-active-banner text-amber-950"
+              : "border-sky-200 bg-sky-50/80 text-slate-900";
+
+            stageHtml = `
+              <section id="kp-stage-investigate" class="space-y-4">
+                <!-- Police Announcement + 35s Countdown Banner -->
+                <div id="kp-police-banner" data-is-my-turn="${isMePolice ? "true" : "false"}"
+                  class="rounded-2xl border-2 p-4 sm:p-5 shadow-sm space-y-3 ${policeBannerClass}">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <p class="text-[11px] font-bold uppercase tracking-wide ${isMePolice ? "text-amber-950/80" : "text-sky-700"}">
+                        Phase 2 · പോലീസ് അന്വേഷണം (Investigation)
+                      </p>
+                      <h2 class="mt-0.5 font-display text-lg sm:text-2xl font-extrabold leading-snug">
+                        🚓 ${escapeHtml(policePlayer ? policePlayer.name : "Police")} ആണ് ഈ റൗണ്ടിലെ പോലീസ്!
+                      </h2>
+                      <p class="mt-0.5 text-xs sm:text-sm font-semibold ${isMePolice ? "text-amber-950" : "text-slate-600"}">
+                        ${isMePolice
+                          ? "Your Turn! Tap the suspect you think is കള്ളൻ (Kallan)!"
+                          : policePlayer && policePlayer.isBot
+                            ? `🤖 ${escapeHtml(policePlayer.name)} (Police) is investigating the suspects...`
+                            : `Waiting for Police ${escapeHtml(policePlayer ? policePlayer.name : "")} to catch the Kallan...`}
+                      </p>
+                    </div>
+                    <div class="flex flex-col items-end shrink-0 rounded-xl bg-white/85 border border-black/10 px-3.5 py-2">
+                      <span class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Time Left</span>
+                      <span id="kp-timer-val" class="font-mono-tabular text-base sm:text-lg font-extrabold ${secsLeft <= 8 ? "text-red-700" : "text-amber-950"}">${secsLeft}s</span>
+                    </div>
+                  </div>
+                  <div class="h-2 w-full overflow-hidden rounded-full bg-black/10">
+                    <div id="kp-timer-bar" class="h-full rounded-full ${isMePolice ? "bg-amber-900" : "bg-sky-600"} transition-all duration-200" style="width:${timerPct}%"></div>
+                  </div>
+                  ${revealKingPublicly && kingPlayer ? `
+                    <div class="flex items-center gap-2 rounded-xl border border-amber-300/80 bg-amber-50/90 px-3.5 py-2 text-xs font-bold text-amber-950">
+                      <span aria-hidden="true">👑</span>
+                      <span>Public Reveal (${players.length} Players): <strong>${escapeHtml(kingPlayer.name)}</strong> is <strong>രാജാവ് · King (1000 pts)</strong></span>
+                    </div>` : ""}
+                </div>
+
+                <!-- Suspect & Table Cards Grid -->
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-display text-sm sm:text-base font-extrabold text-slate-900">
+                      ${isMePolice ? "Tap a Suspect Card to Arrest · കള്ളനെ പിടിക്കൂ" : "Players at the Table"}
+                    </h3>
+                    <span class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold ${myRole.badgeClass}">
+                      Your Chit: ${myRole.emoji} ${myRole.ml} (${myRole.en})
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3 ${players.length > 4 ? "sm:grid-cols-3 lg:grid-cols-4" : "sm:grid-cols-4"}">
+                    ${players.map((p, idx) => {
+                      const isMe = p.id === myId;
+                      const isPoliceCard = p.id === policeId;
+                      const isRevealedKing = revealKingPublicly && p.id === kingId;
+                      const canArrest = isMePolice && !isPoliceCard && !isRevealedKing;
+                      const avatar = p.avatar || getPlayerAvatar(p, idx);
+
+                      if (isPoliceCard) {
+                        return `
+                          <div class="flex flex-col items-center justify-between rounded-xl border-2 border-sky-400 bg-sky-50/80 p-3.5 text-center shadow-xs">
+                            <span class="text-3xl sm:text-4xl" aria-hidden="true">${escapeHtml(avatar)}</span>
+                            <div class="mt-2 w-full min-w-0">
+                              <p class="truncate font-display text-sm font-extrabold text-slate-900">${escapeHtml(p.name)}${isMe ? " (You)" : ""}</p>
+                              <p class="mt-1 inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2 py-0.5 text-[11px] font-bold text-sky-900">
+                                🚓 പോലീസ് · Police
+                              </p>
+                            </div>
+                            <p class="mt-2 font-mono-tabular text-[11px] font-bold text-sky-800">500 pts at stake</p>
+                          </div>`;
+                      }
+
+                      if (isRevealedKing) {
+                        return `
+                          <div class="flex flex-col items-center justify-between rounded-xl border-2 border-amber-400 bg-amber-50/85 p-3.5 text-center shadow-xs">
+                            <span class="text-3xl sm:text-4xl" aria-hidden="true">${escapeHtml(avatar)}</span>
+                            <div class="mt-2 w-full min-w-0">
+                              <p class="truncate font-display text-sm font-extrabold text-slate-900">${escapeHtml(p.name)}${isMe ? " (You)" : ""}</p>
+                              <p class="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                                👑 രാജാവ് · King
+                              </p>
+                            </div>
+                            <p class="mt-2 font-mono-tabular text-[11px] font-bold text-amber-800">1000 pts · Safe</p>
+                          </div>`;
+                      }
+
+                      if (canArrest) {
+                        return `
+                          <button type="button" data-action="kp-pick-suspect" data-pid="${escapeHtml(p.id)}"
+                            class="kp-suspect-card group flex min-h-[152px] flex-col items-center justify-between rounded-xl border-2 border-amber-300 bg-gradient-to-b from-white to-amber-50/50 p-3.5 text-center shadow-sm hover:border-rose-500 hover:bg-rose-50/50 hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer">
+                            <span class="text-3xl sm:text-4xl" aria-hidden="true">${escapeHtml(avatar)}</span>
+                            <div class="mt-2 w-full min-w-0">
+                              <p class="truncate font-display text-sm font-extrabold text-slate-900">${escapeHtml(p.name)}</p>
+                              <p class="mt-1 text-[11px] font-semibold text-slate-500">📜 രഹസ്യ ചീട്ട് · Hidden</p>
+                            </div>
+                            <span class="mt-2.5 inline-flex w-full items-center justify-center rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-bold text-white group-hover:bg-rose-700 transition-colors">
+                              Catch · പിടിക്കൂ
+                            </span>
+                          </button>`;
+                      }
+
+                      return `
+                        <div data-suspect-locked="true"
+                          class="flex min-h-[152px] flex-col items-center justify-between rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 text-center opacity-90">
+                          <span class="text-3xl sm:text-4xl" aria-hidden="true">${escapeHtml(avatar)}</span>
+                          <div class="mt-2 w-full min-w-0">
+                            <p class="truncate font-display text-sm font-extrabold text-slate-900">${escapeHtml(p.name)}${isMe ? " (You)" : ""}</p>
+                            <p class="mt-1 text-[11px] font-semibold text-slate-500">
+                              ${isMe ? `${myRole.emoji} ${myRole.ml} (Secret)` : "📜 രഹസ്യ ചീട്ട് · Hidden"}
+                            </p>
+                          </div>
+                          <span class="mt-2.5 text-[11px] font-semibold text-slate-400">Waiting for Police...</span>
+                        </div>`;
+                    }).join("")}
+                  </div>
+                </div>
+              </section>`;
+          } else {
+            // Stage 3: Dramatic Catch / Escape Reveal
+            const isCaught = outcome === "caught";
+            const isTimeout = outcome === "timeout";
+            const bannerCls = isCaught
+              ? "border-emerald-300 bg-gradient-to-br from-emerald-50 via-teal-50 to-emerald-100/70 text-emerald-950"
+              : "border-rose-300 bg-gradient-to-br from-rose-50 via-amber-50 to-rose-100/70 text-rose-950";
+            const isFinalRound = currentRound >= totalRounds;
+
+            stageHtml = `
+              <section id="kp-stage-reveal" class="space-y-4">
+                <div id="kp-outcome-banner" data-outcome="${escapeHtml(outcome)}"
+                  class="kp-reveal-pop rounded-2xl border-2 p-5 sm:p-6 shadow-sm text-center space-y-2 ${bannerCls}">
+                  <p class="text-xs font-bold uppercase tracking-wide ${isCaught ? "text-emerald-700" : "text-rose-700"}">
+                    Round ${currentRound} of ${totalRounds} Reveal · ഫലം
+                  </p>
+                  <h2 class="font-display text-xl sm:text-3xl font-extrabold leading-tight">
+                    ${isCaught
+                      ? "🎉 പോലീസ് കള്ളനെ പിടിച്ചു! · Police Caught the Kallan!"
+                      : "😜 അയ്യോ! കള്ളൻ രക്ഷപ്പെട്ടു! · Kallan Escaped!"}
+                  </h2>
+                  <p class="text-xs sm:text-sm font-semibold">
+                    ${isCaught
+                      ? `🚓 ${escapeHtml(policePlayer ? policePlayer.name : "Police")} caught 🕵️ ${escapeHtml(kallanPlayer ? kallanPlayer.name : "Kallan")} and keeps <strong>+500 pts</strong>!`
+                      : isTimeout
+                        ? `⏱️ Time's up! 🕵️ ${escapeHtml(kallanPlayer ? kallanPlayer.name : "Kallan")} escaped and stole <strong>+500 pts</strong> from Police!`
+                        : `Police guessed <strong>${escapeHtml(guessedPlayer ? guessedPlayer.name : "someone else")}</strong> — 🕵️ <strong>${escapeHtml(kallanPlayer ? kallanPlayer.name : "Kallan")}</strong> stole Police's <strong>+500 pts</strong>!`}
+                  </p>
+                </div>
+
+                <!-- All Cards Flipped Open -->
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="font-display text-sm sm:text-base font-extrabold text-slate-900">All Secret Chits Revealed</h3>
+                    <span class="font-mono-tabular text-xs font-semibold text-slate-500">Round ${currentRound}/${totalRounds}</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3 ${players.length > 4 ? "sm:grid-cols-3 lg:grid-cols-4" : "sm:grid-cols-4"}">
+                    ${players.map((p, idx) => {
+                      const roleId = rolesMap[p.id] || "citizen";
+                      const roleDef = KP_ROLE_BY_ID[roleId] || KP_ROLES_CATALOG[0];
+                      const pts = Number(roundPoints[p.id] || 0);
+                      const isMe = p.id === myId;
+                      const wasGuessed = Boolean(guessedId && guessedId === p.id);
+                      const avatar = p.avatar || getPlayerAvatar(p, idx);
+                      const delayMs = idx * 65;
+
+                      return `
+                        <div style="animation-delay:${delayMs}ms"
+                          class="kp-reveal-pop relative flex flex-col items-center justify-between rounded-xl border-2 bg-gradient-to-br ${roleDef.cardClass} p-3.5 text-center shadow-xs">
+                          ${wasGuessed ? `
+                            <span class="absolute -top-2.5 right-2 rounded-md px-2 py-0.5 text-[10px] font-extrabold shadow-xs ${
+                              isCaught ? "bg-emerald-700 text-white" : "bg-rose-600 text-white"
+                            }">
+                              ${isCaught ? "Caught!" : "Wrong Pick"}
+                            </span>` : ""}
+                          <div class="flex items-center gap-1.5 text-2xl sm:text-3xl" aria-hidden="true">
+                            <span>${escapeHtml(avatar)}</span>
+                            <span>${roleDef.emoji}</span>
+                          </div>
+                          <div class="mt-2 w-full min-w-0">
+                            <p class="truncate font-display text-sm font-extrabold text-slate-900">${escapeHtml(p.name)}${isMe ? " (You)" : ""}</p>
+                            <p class="mt-0.5 text-xs font-bold text-slate-800">${roleDef.ml} · ${roleDef.en}</p>
+                          </div>
+                          <span class="mt-2.5 inline-flex items-center rounded-lg px-2.5 py-1 font-mono-tabular text-xs sm:text-sm font-extrabold ${
+                            pts > 0 ? "bg-white/90 text-emerald-800 border border-emerald-200" : "bg-white/80 text-rose-700 border border-rose-200"
+                          }">
+                            +${pts} pts
+                          </span>
+                        </div>`;
+                    }).join("")}
+                  </div>
+
+                  <div class="pt-1 flex justify-center">
+                    ${isHost ? `
+                      <button type="button" id="kp-next-round-btn" data-action="kp-next-round"
+                        class="min-h-[46px] w-full max-w-sm rounded-xl bg-emerald-700 px-6 py-3 text-sm font-bold text-white hover:bg-emerald-800 transition-colors shadow-sm">
+                        ${isFinalRound ? "See Final Podium 🏆 · വിജയിയെ കാണൂ" : `Start Round ${currentRound + 1} · അടുത്ത റൗണ്ട് →`}
+                      </button>` : `
+                      <div class="w-full max-w-sm rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs sm:text-sm font-semibold text-slate-600">
+                        Waiting for Room Host to ${isFinalRound ? "open Final Podium" : `start Round ${currentRound + 1}`}...
+                      </div>`}
+                  </div>
+                </div>
+              </section>`;
+          }
+
+          return `
+            <main class="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-7 space-y-5">
+              <!-- Compact Top HUD -->
+              <header class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-lg text-white shadow-xs" aria-hidden="true">👑</div>
+                  <div class="min-w-0">
+                    <p class="text-[11px] font-bold text-emerald-700 truncate">കള്ളൻ പോലീസ് · Kallan Police</p>
+                    <h1 class="font-display text-base sm:text-lg font-extrabold text-slate-900 font-mono-tabular">
+                      Round ${currentRound} / ${totalRounds}
+                      ${isOnline ? `<span class="ml-1.5 text-xs font-semibold text-slate-500">· Room ${escapeHtml(state.room.roomCode)}</span>` : ""}
+                    </h1>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-action="toggle-mute"
+                    class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap">
+                    ${soundFx.isMuted() ? "Muted" : "Sound On"}
+                  </button>
+                  <button type="button" data-action="exit-menu"
+                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 whitespace-nowrap">
+                    Exit
+                  </button>
+                </div>
+              </header>
+
+              <!-- Active Gameplay Stage -->
+              ${stageHtml}
+
+              <!-- Live Cumulative Scoreboard -->
+              <section id="kp-live-scoreboard" class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-display text-sm sm:text-base font-extrabold text-slate-900">Live Scoreboard · സ്കോർബോർഡ്</h3>
+                  <span class="font-mono-tabular text-xs font-semibold text-slate-500">${players.length} Players</span>
+                </div>
+                <div class="divide-y divide-slate-100">
+                  ${standings.map((s) => {
+                    const isMe = s.playerId === myId;
+                    const delta = stage === "reveal" ? Number(roundPoints[s.playerId] || 0) : null;
+                    return `
+                      <div class="flex items-center justify-between gap-3 py-2.5 text-sm ${isMe ? "bg-emerald-50/45 -mx-2 px-2 rounded-lg" : ""}">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <span class="w-7 font-mono-tabular text-xs font-extrabold ${
+                            s.rank === 1 ? "text-amber-700" : s.rank === 2 ? "text-slate-600" : s.rank === 3 ? "text-orange-700" : "text-slate-400"
+                          }">${formatRankOrdinal(s.rank)}</span>
+                          <span class="text-xl leading-none" aria-hidden="true">${escapeHtml(s.avatar)}</span>
+                          <span class="truncate font-semibold text-slate-900">
+                            ${escapeHtml(s.playerName)}${isMe ? ` <span class="text-xs font-bold text-emerald-700">(You)</span>` : ""}
+                          </span>
+                        </div>
+                        <div class="flex items-center gap-2.5 shrink-0 font-mono-tabular">
+                          ${delta !== null ? `
+                            <span class="rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                              delta > 0 ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"
+                            }">+${delta}</span>` : ""}
+                          <span class="text-sm sm:text-base font-extrabold text-emerald-800">${s.totalScore} pts</span>
+                        </div>
+                      </div>`;
+                  }).join("")}
+                </div>
+              </section>
             </main>`;
         }
 
@@ -6432,6 +7841,7 @@
         function buildPodiumData() {
           const isOnline = state.mode === "online" && state.room;
           const isBingo = isOnline ? state.room.gameType === "bingo" : state.gameType === "bingo";
+          const isKallanPolice = isOnline ? state.room.gameType === "kallan_police" : state.gameType === "kallan_police";
 
           const AVATAR_PALETTES = [
             { bg: "bg-amber-100", ring: "ring-amber-300", hex: "#FEF3C7" },
@@ -6441,6 +7851,91 @@
             { bg: "bg-violet-100", ring: "ring-violet-300", hex: "#EDE9FE" },
             { bg: "bg-orange-100", ring: "ring-orange-300", hex: "#FFEDD5" },
           ];
+
+          if (isKallanPolice) {
+            const activeLocalId = getLocalKpPlayerId();
+            const players = isOnline ? getOrderedRoomPlayers(state.room) : (Array.isArray(state.kp.players) ? state.kp.players : []);
+            const scoresMap = isOnline ? (state.room.kpScores || {}) : (state.kp.scores || {});
+            const kpRoundHistory = isOnline
+              ? (Array.isArray(state.room.kpRoundHistory) ? state.room.kpRoundHistory : [])
+              : (Array.isArray(state.kp.roundHistory) ? state.kp.roundHistory : []);
+            const kpTotalRounds = isOnline
+              ? normalizeKpTotalRounds(state.room.kpTotalRounds || state.kpTotalRounds)
+              : normalizeKpTotalRounds(state.kp.totalRounds || state.kpTotalRounds);
+
+            const standings = buildKpStandingsList(players, scoresMap, kpRoundHistory).map((s, idx) => ({
+              ...s,
+              avatarPalette: AVATAR_PALETTES[idx % AVATAR_PALETTES.length],
+            }));
+
+            const winners = standings.filter((s) => s.rank === 1);
+            const localWinnerEntry = winners.find((w) => w.playerId === activeLocalId) || null;
+            const winner = localWinnerEntry || winners[0] || standings[0] || null;
+            const isLocalWinner = Boolean(localWinnerEntry);
+
+            let headline = "Kallan Police Results";
+            let winnerIdentityLine = "";
+            let exportHeadline = "Kallan Police Results";
+            if (winners.length > 1) {
+              const coNames = winners.map((w) => w.playerName).join(" & ");
+              exportHeadline = `Co-Winners: ${coNames}`;
+              if (isLocalWinner) {
+                headline = "🎉 Co-Winners! You Won! · നിങ്ങളും വിജയിച്ചു!";
+                winnerIdentityLine = winners
+                  .map((w) => `${w.avatar || ""} ${w.playerName}${w.playerId === activeLocalId ? " (You)" : ""}`.trim())
+                  .join("  ·  ");
+              } else {
+                headline = `🏆 Co-Winners: ${coNames}!`;
+                winnerIdentityLine = `${coNames} വിജയിച്ചു! · Tied Champion Score`;
+              }
+            } else if (winner) {
+              exportHeadline = `${winner.playerName} Won! · ${winner.playerName} വിജയിച്ചു!`;
+              if (isLocalWinner) {
+                headline = "🎉 You Won! · നിങ്ങൾ വിജയിച്ചു!";
+                winnerIdentityLine = `${winner.avatar || ""} ${winner.playerName} (You)`.trim();
+              } else {
+                headline = `${winner.playerName} Won! · ${winner.playerName} വിജയിച്ചു!`;
+                winnerIdentityLine = `${winner.avatar || ""} ${winner.playerName}`.trim();
+              }
+            }
+
+            const top3 = standings.slice(0, 3);
+            const hasMultiWinners = winners.length > 1;
+            const slots = hasMultiWinners
+              ? top3.map((entry, idx) => ({ ...entry, tier: entry.rank === 1 ? 1 : Math.min(3, idx + 1) }))
+              : top3.length === 3
+                ? [
+                    { ...top3[1], tier: 2 },
+                    { ...top3[0], tier: 1 },
+                    { ...top3[2], tier: 3 },
+                  ]
+                : top3.length === 2
+                  ? [
+                      { ...top3[1], tier: 2 },
+                      { ...top3[0], tier: 1 },
+                    ]
+                  : top3.map((entry, idx) => ({ ...entry, tier: idx + 1 }));
+
+            return {
+              isBingo: false,
+              isKallanPolice: true,
+              isOnline,
+              localPlayerId: activeLocalId,
+              isLocalWinner,
+              resultsList: [],
+              standings,
+              winners,
+              winner,
+              headline,
+              winnerIdentityLine,
+              exportHeadline,
+              slots,
+              roundHistoryEntries: [],
+              totalChallenged: 0,
+              kpTotalRounds,
+              kpRoundHistory,
+            };
+          }
 
           if (isBingo) {
             const gridSize = getActiveBingoGridSize();
@@ -7286,7 +8781,276 @@
           return canvas.toDataURL("image/png");
         }
 
+        function renderKpScoreboardCanvas(data, dpr) {
+          const { standings, winner, headline, slots, kpRoundHistory = [], kpTotalRounds = 5 } = data;
+          const W = 1080;
+          const OUTER_PAD = 36;
+          const CARD_X = OUTER_PAD;
+          const CARD_W = W - OUTER_PAD * 2;
+          const INNER_PAD = 36;
+          const CONTENT_X = CARD_X + INNER_PAD;
+          const CONTENT_W = CARD_W - INNER_PAD * 2;
+
+          const FONT_DISPLAY = '"Bricolage Grotesque", "Noto Sans Malayalam", "Plus Jakarta Sans", system-ui, sans-serif';
+          const FONT_SANS = '"Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif';
+          const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+
+          const HEADER_H = 188;
+          const PODIUM_STAGE_H = slots.length > 0 ? 316 : 0;
+          const TABLE_HEADER_H = 44;
+          const TABLE_ROW_H = 48;
+          const TABLE_SECTION_H = 38 + TABLE_HEADER_H + Math.max(1, standings.length) * TABLE_ROW_H;
+          const FOOTER_H = 46;
+
+          let totalInnerH = INNER_PAD + HEADER_H + 26;
+          if (PODIUM_STAGE_H > 0) totalInnerH += PODIUM_STAGE_H + 28;
+          totalInnerH += TABLE_SECTION_H + 26 + FOOTER_H + 16;
+
+          const CARD_H = Math.ceil(totalInnerH);
+          const H = CARD_H + OUTER_PAD * 2;
+
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(W * dpr);
+          canvas.height = Math.round(H * dpr);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return "";
+          ctx.scale(dpr, dpr);
+          ctx.textBaseline = "middle";
+
+          ctx.fillStyle = "#F1F5F9";
+          ctx.fillRect(0, 0, W, H);
+
+          ctx.save();
+          ctx.shadowColor = "rgba(15, 23, 42, 0.08)";
+          ctx.shadowBlur = 24;
+          ctx.shadowOffsetY = 8;
+          drawRoundedRectPath(ctx, CARD_X, OUTER_PAD, CARD_W, CARD_H, 22);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.restore();
+
+          drawRoundedRectPath(ctx, CARD_X, OUTER_PAD, CARD_W, CARD_H, 22);
+          ctx.strokeStyle = "#E2E8F0";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          let y = OUTER_PAD + INNER_PAD;
+          const headerGrad = ctx.createLinearGradient(CONTENT_X, y, CONTENT_X + CONTENT_W, y + HEADER_H);
+          headerGrad.addColorStop(0, "#064E3B");
+          headerGrad.addColorStop(0.55, "#065F46");
+          headerGrad.addColorStop(1, "#0F766E");
+          drawRoundedRectPath(ctx, CONTENT_X, y, CONTENT_W, HEADER_H, 16);
+          ctx.fillStyle = headerGrad;
+          ctx.fill();
+
+          ctx.fillStyle = "#A7F3D0";
+          ctx.font = `700 14px ${FONT_SANS}`;
+          ctx.textAlign = "left";
+          ctx.fillText("കള്ളൻ പോലീസ്  ·  KALLAN POLICE", CONTENT_X + 28, y + 32);
+
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#D1FAE5";
+          ctx.font = `700 13px ${FONT_MONO}`;
+          ctx.fillText(`${kpRoundHistory.length || kpTotalRounds} ROUNDS PLAYED`, CONTENT_X + CONTENT_W - 28, y + 32);
+
+          ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.font = `700 16px ${FONT_SANS}`;
+          ctx.textAlign = "left";
+          ctx.fillText("Raja Mantri Chor Sipahi · Final Scorecard", CONTENT_X + 28, y + 58);
+
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = `800 36px ${FONT_DISPLAY}`;
+          ctx.fillText(truncateCanvasText(ctx, data.exportHeadline || headline, CONTENT_W - 56), CONTENT_X + 28, y + 108);
+
+          if (winner) {
+            const sub = `${winner.avatar || ""} ${winner.playerName}  ·  ${winner.totalScore} pts  ·  ${winner.catches || 0} Catches  ·  ${winner.escapes || 0} Escapes`.trim();
+            ctx.fillStyle = "#FDE68A";
+            ctx.font = `700 16px ${FONT_MONO}`;
+            ctx.fillText(truncateCanvasText(ctx, sub, CONTENT_W - 56), CONTENT_X + 28, y + 152);
+          }
+
+          y += HEADER_H + 26;
+
+          if (slots.length > 0) {
+            const stageBg = ctx.createLinearGradient(CONTENT_X, y, CONTENT_X, y + PODIUM_STAGE_H);
+            stageBg.addColorStop(0, "#FFFBEB");
+            stageBg.addColorStop(0.5, "#FFFFFF");
+            stageBg.addColorStop(1, "#F8FAFC");
+            drawRoundedRectPath(ctx, CONTENT_X, y, CONTENT_W, PODIUM_STAGE_H, 16);
+            ctx.fillStyle = stageBg;
+            ctx.fill();
+            ctx.strokeStyle = "#E2E8F0";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            const stageBottomY = y + PODIUM_STAGE_H - 12;
+            const gap = 22;
+            const slotCount = slots.length;
+            const stagePadX = 34;
+            const usableW = CONTENT_W - stagePadX * 2;
+            const slotW = slotCount === 1
+              ? Math.min(340, usableW)
+              : slotCount === 2
+                ? Math.min(300, (usableW - gap) / 2)
+                : (usableW - gap * (slotCount - 1)) / slotCount;
+            const totalSlotsW = slotW * slotCount + gap * (slotCount - 1);
+            const startX = CONTENT_X + (CONTENT_W - totalSlotsW) / 2;
+
+            slots.forEach((entry, idx) => {
+              const tier = entry.tier || entry.rank;
+              const isGold = tier === 1;
+              const isSilver = tier === 2;
+              const sx = startX + idx * (slotW + gap);
+              const cx = sx + slotW / 2;
+              const pedH = isGold ? 116 : isSilver ? 88 : 66;
+              const pedTopY = stageBottomY - pedH;
+
+              const pedGrad = ctx.createLinearGradient(sx, pedTopY, sx, stageBottomY);
+              if (isGold) {
+                pedGrad.addColorStop(0, "#FCD34D");
+                pedGrad.addColorStop(0.55, "#FBBF24");
+                pedGrad.addColorStop(1, "#F59E0B");
+              } else if (isSilver) {
+                pedGrad.addColorStop(0, "#E2E8F0");
+                pedGrad.addColorStop(0.45, "#CBD5E1");
+                pedGrad.addColorStop(1, "#94A3B8");
+              } else {
+                pedGrad.addColorStop(0, "#FED7AA");
+                pedGrad.addColorStop(0.55, "#FDBA74");
+                pedGrad.addColorStop(1, "#FB923C");
+              }
+
+              drawRoundedRectPath(ctx, sx, pedTopY, slotW, pedH, 12);
+              ctx.fillStyle = pedGrad;
+              ctx.fill();
+              ctx.strokeStyle = isGold ? "#D97706" : isSilver ? "#64748B" : "#EA580C";
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+
+              const ordinalLabel = formatRankOrdinal(entry.rank);
+              ctx.textAlign = "center";
+              ctx.fillStyle = isGold ? "#451A03" : isSilver ? "#0F172A" : "#431407";
+              ctx.font = `800 ${isGold ? 28 : isSilver ? 24 : 21}px ${FONT_DISPLAY}`;
+              ctx.fillText(ordinalLabel, cx, pedTopY + (isGold ? 34 : isSilver ? 28 : 22));
+
+              ctx.font = `800 ${isGold ? 22 : 18}px ${FONT_MONO}`;
+              ctx.fillText(`${entry.totalScore} pts`, cx, pedTopY + (isGold ? 72 : isSilver ? 60 : 46));
+
+              ctx.fillStyle = "#0F172A";
+              ctx.font = `800 ${isGold ? 18 : 16}px ${FONT_DISPLAY}`;
+              ctx.fillText(truncateCanvasText(ctx, entry.playerName, slotW - 14), cx, pedTopY - 36);
+
+              ctx.fillStyle = "#64748B";
+              ctx.font = `600 12px ${FONT_MONO}`;
+              ctx.fillText(`${entry.catches || 0}C · ${entry.escapes || 0}E`, cx, pedTopY - 16);
+
+              const avatarR = isGold ? 34 : 28;
+              const avatarCy = pedTopY - 36 - 16 - avatarR;
+              ctx.beginPath();
+              ctx.arc(cx, avatarCy, avatarR, 0, Math.PI * 2);
+              ctx.fillStyle = isGold ? "#FEF3C7" : isSilver ? "#E2E8F0" : "#FFEDD5";
+              ctx.fill();
+              ctx.lineWidth = 4;
+              ctx.strokeStyle = isGold ? "#F59E0B" : isSilver ? "#64748B" : "#F97316";
+              ctx.stroke();
+
+              ctx.font = `${isGold ? 34 : 28}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+              ctx.fillText(entry.avatar || "👑", cx, avatarCy + 2);
+            });
+
+            y += PODIUM_STAGE_H + 28;
+          }
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#0F172A";
+          ctx.font = `800 17px ${FONT_DISPLAY}`;
+          ctx.fillText("Final Standings · കള്ളൻ പോലീസ്", CONTENT_X, y + 14);
+          y += 34;
+
+          const tableTop = y;
+          const tableH = TABLE_HEADER_H + Math.max(1, standings.length) * TABLE_ROW_H;
+          ctx.save();
+          drawRoundedRectPath(ctx, CONTENT_X, tableTop, CONTENT_W, tableH, 12);
+          ctx.clip();
+
+          ctx.fillStyle = "#F1F5F9";
+          ctx.fillRect(CONTENT_X, tableTop, CONTENT_W, TABLE_HEADER_H);
+
+          ctx.fillStyle = "#475569";
+          ctx.font = `700 13px ${FONT_SANS}`;
+          ctx.textAlign = "left";
+          ctx.fillText("Rank", CONTENT_X + 18, tableTop + TABLE_HEADER_H / 2);
+          ctx.fillText("Player", CONTENT_X + 96, tableTop + TABLE_HEADER_H / 2);
+          ctx.textAlign = "center";
+          ctx.fillText("Catches / Escapes", CONTENT_X + CONTENT_W - 220, tableTop + TABLE_HEADER_H / 2);
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#0F172A";
+          ctx.fillText("Total Points", CONTENT_X + CONTENT_W - 20, tableTop + TABLE_HEADER_H / 2);
+
+          standings.forEach((s, idx) => {
+            const ry = tableTop + TABLE_HEADER_H + idx * TABLE_ROW_H;
+            const midY = ry + TABLE_ROW_H / 2;
+            ctx.fillStyle = s.rank === 1 ? "#FFFBEB" : idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF";
+            ctx.fillRect(CONTENT_X, ry, CONTENT_W, TABLE_ROW_H);
+
+            ctx.strokeStyle = "#E2E8F0";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(CONTENT_X, ry);
+            ctx.lineTo(CONTENT_X + CONTENT_W, ry);
+            ctx.stroke();
+
+            ctx.textAlign = "left";
+            ctx.fillStyle = s.rank === 1 ? "#B45309" : s.rank === 2 ? "#475569" : s.rank === 3 ? "#C2410C" : "#64748B";
+            ctx.font = `700 14px ${FONT_MONO}`;
+            ctx.fillText(formatRankOrdinal(s.rank), CONTENT_X + 18, midY);
+
+            ctx.fillStyle = "#0F172A";
+            ctx.font = `700 15px ${FONT_SANS}`;
+            ctx.fillText(truncateCanvasText(ctx, `${s.avatar || ""} ${s.playerName}`.trim(), 380), CONTENT_X + 96, midY);
+
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#475569";
+            ctx.font = `600 13px ${FONT_MONO}`;
+            ctx.fillText(`${s.catches || 0} Caught · ${s.escapes || 0} Escaped`, CONTENT_X + CONTENT_W - 220, midY);
+
+            ctx.textAlign = "right";
+            ctx.fillStyle = "#047857";
+            ctx.font = `800 16px ${FONT_MONO}`;
+            ctx.fillText(`${s.totalScore} pts`, CONTENT_X + CONTENT_W - 20, midY);
+          });
+          ctx.restore();
+
+          drawRoundedRectPath(ctx, CONTENT_X, tableTop, CONTENT_W, tableH, 12);
+          ctx.strokeStyle = "#CBD5E1";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          const footerY = tableTop + tableH + 22;
+          ctx.strokeStyle = "#E2E8F0";
+          ctx.beginPath();
+          ctx.moveTo(CONTENT_X, footerY);
+          ctx.lineTo(CONTENT_X + CONTENT_W, footerY);
+          ctx.stroke();
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#64748B";
+          ctx.font = `600 13px ${FONT_SANS}`;
+          ctx.fillText("കള്ളൻ പോലീസ് · Kallan Police · Raja Mantri Chor Sipahi", CONTENT_X, footerY + 24);
+
+          const dateLabel = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#94A3B8";
+          ctx.font = `600 12px ${FONT_MONO}`;
+          ctx.fillText(dateLabel, CONTENT_X + CONTENT_W, footerY + 24);
+
+          return canvas.toDataURL("image/png");
+        }
+
         function renderScoreboardCanvas(data, dpr) {
+          if (data && data.isKallanPolice) {
+            return renderKpScoreboardCanvas(data, dpr);
+          }
           if (data && data.isBingo) {
             return renderBingoScoreboardCanvas(data, dpr);
           }
@@ -7691,6 +9455,37 @@
         }
 
         function buildFallbackScoreboardSvgDataUrl(data) {
+          if (data && data.isKallanPolice) {
+            const { standings = [], headline = "Kallan Police Results", kpRoundHistory = [], kpTotalRounds = 5 } = data;
+            const W = 1080;
+            const rowH = 46;
+            const tableTop = 276;
+            const tableH = 44 + Math.max(1, standings.length) * rowH;
+            const H = tableTop + tableH + 76;
+            const safe = (v) => escapeHtml(String(v ?? ""));
+            const rowsSvg = standings.map((s, idx) => {
+              const ry = tableTop + 44 + idx * rowH;
+              return `<rect x="72" y="${ry}" width="936" height="${rowH}" fill="${s.rank === 1 ? "#FFFBEB" : idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF"}"></rect>
+                <line x1="72" y1="${ry}" x2="1008" y2="${ry}" stroke="#E2E8F0"></line>
+                <text x="92" y="${ry + 28}" font-family="monospace" font-size="14" font-weight="700" fill="#334155">${formatRankOrdinal(s.rank)}</text>
+                <text x="164" y="${ry + 28}" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#0F172A">${safe(`${s.avatar || ""} ${s.playerName}`.trim())}</text>
+                <text x="988" y="${ry + 28}" text-anchor="end" font-family="monospace" font-size="16" font-weight="800" fill="#047857">${s.totalScore} pts</text>`;
+            }).join("");
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+              <rect width="${W}" height="${H}" fill="#F1F5F9"></rect>
+              <rect x="36" y="36" width="${W - 72}" height="${H - 72}" rx="22" fill="#FFFFFF" stroke="#E2E8F0"></rect>
+              <rect x="72" y="72" width="936" height="176" rx="16" fill="#065F46"></rect>
+              <text x="100" y="114" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#A7F3D0">Kallan Police · കള്ളൻ പോലീസ് · ${kpRoundHistory.length || kpTotalRounds} Rounds</text>
+              <text x="100" y="172" font-family="system-ui, sans-serif" font-size="34" font-weight="800" fill="#FFFFFF">${safe(data.exportHeadline || headline)}</text>
+              <rect x="72" y="${tableTop}" width="936" height="44" fill="#F1F5F9"></rect>
+              <text x="92" y="${tableTop + 27}" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">Rank</text>
+              <text x="164" y="${tableTop + 27}" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">Player</text>
+              <text x="988" y="${tableTop + 27}" text-anchor="end" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Total Points</text>
+              ${rowsSvg}
+              <rect x="72" y="${tableTop}" width="936" height="${tableH}" rx="12" fill="none" stroke="#CBD5E1"></rect>
+            </svg>`;
+            return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+          }
           if (data && data.isBingo) {
             const {
               standings,
@@ -8078,6 +9873,7 @@
           const podiumData = buildPodiumData();
           const {
             isBingo,
+            isKallanPolice = false,
             isOnline,
             resultsList,
             standings,
@@ -8092,6 +9888,8 @@
             bingoCalledNumbers = [],
             bingoSubMode = "classic",
             selectedBoardPlayer = null,
+            kpRoundHistory = [],
+            kpTotalRounds = 5,
           } = podiumData;
           const bGridSize = normalizeBingoGridSize(bingoGridSize);
           const bTotalCells = bingoTotalCells || bGridSize * bGridSize;
@@ -8173,7 +9971,11 @@
                   ${escapeHtml(entry.playerName)}
                 </h2>
                 <p class="text-[10px] sm:text-xs font-mono-tabular text-slate-500 whitespace-nowrap">
-                  ${isBingo ? `${entry.markedCount || 0}/${bTotalCells} struck` : `${entry.uniqueCount}U · ${entry.sharedCount}S`}
+                  ${isKallanPolice
+                    ? `${entry.catches || 0}C · ${entry.escapes || 0}E`
+                    : isBingo
+                      ? `${entry.markedCount || 0}/${bTotalCells} struck`
+                      : `${entry.uniqueCount}U · ${entry.sharedCount}S`}
                 </p>
 
                 <div class="mt-2.5 flex w-full flex-col items-center justify-between rounded-t-xl border-x border-t px-2 sm:px-3 text-center ${pedestalSurface}">
@@ -8189,7 +9991,26 @@
               </div>`;
           };
 
-          const historyBodyHtml = isBingo
+          const historyBodyHtml = isKallanPolice
+            ? `
+              <div class="space-y-3">
+                ${kpRoundHistory.map((rh) => {
+                  const caught = rh.outcome === "caught";
+                  return `
+                    <section class="rounded-lg border ${caught ? "border-emerald-200 bg-emerald-50/45" : "border-rose-200 bg-rose-50/45"} p-3 space-y-1.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono-tabular text-xs font-extrabold text-slate-900">Round ${rh.round}</span>
+                        <span class="rounded px-2 py-0.5 text-[10px] font-bold ${caught ? "bg-emerald-700 text-white" : "bg-rose-600 text-white"}">
+                          ${caught ? "Caught · +500 Police" : rh.outcome === "timeout" ? "Time Up · +500 Kallan" : "Escaped · +500 Kallan"}
+                        </span>
+                      </div>
+                      <p class="text-xs text-slate-700">
+                        🚓 <strong>${escapeHtml(rh.policeName || "Police")}</strong> vs 🕵️ <strong>${escapeHtml(rh.kallanName || "Kallan")}</strong>
+                      </p>
+                    </section>`;
+                }).join("")}
+              </div>`
+            : isBingo
             ? `
               <div class="space-y-4">
                 <div>
@@ -8371,7 +10192,42 @@
               })()
             : "";
 
-          const scoreboardTableHtml = isBingo
+          const scoreboardTableHtml = isKallanPolice
+            ? `
+              <section class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+                <table class="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr class="border-b border-slate-200 bg-slate-50">
+                      <th class="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Rank</th>
+                      <th class="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Player</th>
+                      ${kpRoundHistory.map((rh) => `<th class="px-2.5 py-3 text-right font-mono-tabular text-xs font-semibold text-slate-600 whitespace-nowrap">R${rh.round}</th>`).join("")}
+                      <th class="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${standings.map((s) => {
+                      const pal = s.avatarPalette || { bg: "bg-slate-100", ring: "ring-slate-200" };
+                      const isMeRow = s.playerId === podiumData.localPlayerId;
+                      return `
+                      <tr class="${s.rank === 1 ? "bg-amber-50/45" : s.rank === 2 ? "bg-slate-100/55" : ""}">
+                        <td class="px-4 py-3 font-mono-tabular text-xs font-bold whitespace-nowrap ${s.rank === 1 ? "text-amber-700" : s.rank === 2 ? "text-slate-700" : s.rank === 3 ? "text-orange-700" : "text-slate-500"}">${formatRankOrdinal(s.rank)}</td>
+                        <td class="px-4 py-3 font-semibold text-slate-900">
+                          <div class="flex items-center gap-2.5">
+                            <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${pal.bg} ring-1 ${pal.ring} text-base leading-none" aria-hidden="true">${escapeHtml(s.avatar)}</span>
+                            <span class="truncate">${escapeHtml(s.playerName)}${isMeRow ? ` <span class="text-[11px] font-bold text-emerald-700">(You)</span>` : ""}</span>
+                          </div>
+                        </td>
+                        ${kpRoundHistory.map((rh) => {
+                          const pts = Number((rh.roundPoints && rh.roundPoints[s.playerId]) || 0);
+                          return `<td class="px-2.5 py-3 text-right font-mono-tabular text-xs ${pts > 0 ? "text-slate-700" : "text-slate-400"}">${pts}</td>`;
+                        }).join("")}
+                        <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold text-emerald-700">${s.totalScore}</td>
+                      </tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </section>`
+            : isBingo
             ? `
               <section class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                 <table class="w-full border-collapse text-left text-sm">
@@ -8456,9 +10312,11 @@
                     <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-800 px-5 py-6 sm:px-8 sm:py-7 text-center text-white">
                       <div class="flex flex-wrap items-center justify-between gap-2 text-left">
                         <p class="text-xs font-semibold text-emerald-200">
-                          ${isBingo
-                            ? `${bGridCfg.title} Bingo Complete · ${bingoCalledNumbers.length}/${bTotalCells} Called`
-                            : `Match Complete · ${resultsList.length} ${resultsList.length === 1 ? "Round" : "Rounds"} Played`}
+                          ${isKallanPolice
+                            ? `കള്ളൻ പോലീസ് Complete · ${kpRoundHistory.length || kpTotalRounds} Rounds Played`
+                            : isBingo
+                              ? `${bGridCfg.title} Bingo Complete · ${bingoCalledNumbers.length}/${bTotalCells} Called`
+                              : `Match Complete · ${resultsList.length} ${resultsList.length === 1 ? "Round" : "Rounds"} Played`}
                         </p>
                         <div class="flex items-center gap-1.5" aria-label="Confetti intensity controls">
                           <div class="inline-flex rounded-lg bg-emerald-950/55 p-0.5 border border-emerald-700/60">
@@ -8480,19 +10338,21 @@
 
                       <div class="mt-4 flex flex-col items-center">
                         <h1 id="podium-winner-headline" class="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white">${escapeHtml(headline)}</h1>
-                        ${isBingo && podiumData.winnerIdentityLine ? `<p id="podium-winner-identity" class="mt-1.5 text-sm sm:text-base font-bold text-amber-300">${escapeHtml(podiumData.winnerIdentityLine)}</p>` : ""}
+                        ${(isBingo || isKallanPolice) && podiumData.winnerIdentityLine ? `<p id="podium-winner-identity" class="mt-1.5 text-sm sm:text-base font-bold text-amber-300">${escapeHtml(podiumData.winnerIdentityLine)}</p>` : ""}
                         ${winner ? `<p class="mt-1 text-xs sm:text-sm font-semibold text-emerald-100 font-mono-tabular">${
-                          isBingo
-                            ? `${Math.min(bTargetLines, winner.lines || 0)}/${bTargetLines} Lines (${bGridSize}×${bGridSize}) · ${winner.markedCount || 0}/${bTotalCells} numbers struck`
-                            : `${winner.totalScore} total points · ${winner.uniqueCount} unique · ${winner.sharedCount} shared`
+                          isKallanPolice
+                            ? `${winner.totalScore} total points · ${winner.catches || 0} catches · ${winner.escapes || 0} escapes`
+                            : isBingo
+                              ? `${Math.min(bTargetLines, winner.lines || 0)}/${bTargetLines} Lines (${bGridSize}×${bGridSize}) · ${winner.markedCount || 0}/${bTotalCells} numbers struck`
+                              : `${winner.totalScore} total points · ${winner.uniqueCount} unique · ${winner.sharedCount} shared`
                         }</p>` : ""}
                       </div>
 
                       <div class="mt-4 flex flex-wrap items-center justify-center gap-2 lg:hidden">
                         <button type="button" data-action="open-history-drawer"
                           class="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-emerald-600/70 bg-emerald-950/45 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-950/70 whitespace-nowrap">
-                          <span>${isBingo ? "Called History" : "Game History"}</span>
-                          <span class="font-mono-tabular text-[11px] text-emerald-200">${isBingo ? `${bingoCalledNumbers.length} called` : `${resultsList.length}R · ${totalChallenged} reviewed`}</span>
+                          <span>${isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</span>
+                          <span class="font-mono-tabular text-[11px] text-emerald-200">${isKallanPolice ? `${kpRoundHistory.length} rounds` : isBingo ? `${bingoCalledNumbers.length} called` : `${resultsList.length}R · ${totalChallenged} reviewed`}</span>
                         </button>
                         <button type="button" data-action="export-podium-image"
                           class="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-amber-950 hover:bg-amber-300 whitespace-nowrap">
@@ -8537,14 +10397,16 @@
                   </div>
                 </div>
 
-                <aside aria-label="${isBingo ? "Called Numbers History" : "Game History"}" id="podium-history-sidebar" class="hidden lg:block lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 lg:sticky lg:top-6">
+                <aside aria-label="${isKallanPolice ? "Round Log" : isBingo ? "Called Numbers History" : "Game History"}" id="podium-history-sidebar" class="hidden lg:block lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 lg:sticky lg:top-6">
                   <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
                     <div>
-                      <h2 class="font-display text-base font-extrabold text-slate-900">${isBingo ? "Called History" : "Game History"}</h2>
+                      <h2 class="font-display text-base font-extrabold text-slate-900">${isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</h2>
                       <p class="mt-0.5 text-xs text-slate-500 font-mono-tabular">
-                        ${isBingo
-                          ? `${bingoCalledNumbers.length} numbers called`
-                          : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
+                        ${isKallanPolice
+                          ? `${kpRoundHistory.length} rounds completed`
+                          : isBingo
+                            ? `${bingoCalledNumbers.length} numbers called`
+                            : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
                       </p>
                     </div>
                     <button type="button" data-action="export-podium-image" title="Export scoreboard as PNG"
@@ -8560,16 +10422,18 @@
               </div>
             </main>
             ${state.historyDrawerOpen ? `
-              <div id="podium-history-drawer" role="dialog" aria-modal="true" aria-label="${isBingo ? "Called Numbers History" : "Game History"}" class="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]">
+              <div id="podium-history-drawer" role="dialog" aria-modal="true" aria-label="${isKallanPolice ? "Round Log" : isBingo ? "Called Numbers History" : "Game History"}" class="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]">
                 <div data-action="close-history-drawer" class="flex-1"></div>
                 <div class="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
                   <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
                     <div>
-                      <h2 class="font-display text-base font-extrabold text-slate-900">${isBingo ? "Called History" : "Game History"}</h2>
+                      <h2 class="font-display text-base font-extrabold text-slate-900">${isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</h2>
                       <p class="mt-0.5 text-xs text-slate-500 font-mono-tabular">
-                        ${isBingo
-                          ? `${bingoCalledNumbers.length} numbers called`
-                          : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
+                        ${isKallanPolice
+                          ? `${kpRoundHistory.length} rounds completed`
+                          : isBingo
+                            ? `${bingoCalledNumbers.length} numbers called`
+                            : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
                       </p>
                     </div>
                     <div class="flex items-center gap-2">
@@ -8594,6 +10458,7 @@
         function renderRulesModal() {
           if (!state.rulesOpen) return "";
           const isBingo = state.gameType === "bingo";
+          const isKp = state.gameType === "kallan_police";
           return `
             <div id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title"
               class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
@@ -8601,8 +10466,8 @@
               <div class="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
                 <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 bg-slate-50/70">
                   <div>
-                    <p class="text-[11px] font-semibold text-emerald-700">${isBingo ? "ബിംഗോ നിയമങ്ങൾ · How to Play Bingo" : "നിയമങ്ങൾ · How to Play"}</p>
-                    <h2 id="rules-modal-title" class="font-display text-lg font-extrabold text-slate-900">${isBingo ? "Bingo Rules (5×5 · 7×7 · 10×10)" : "Game Rules &amp; Scoring"}</h2>
+                    <p class="text-[11px] font-semibold text-emerald-700">${isKp ? "കള്ളൻ പോലീസ് നിയമങ്ങൾ · How to Play" : isBingo ? "ബിംഗോ നിയമങ്ങൾ · How to Play Bingo" : "നിയമങ്ങൾ · How to Play"}</p>
+                    <h2 id="rules-modal-title" class="font-display text-lg font-extrabold text-slate-900">${isKp ? "Kallan Police Rules (4–8 Players)" : isBingo ? "Bingo Rules (5×5 · 7×7 · 10×10)" : "Game Rules &amp; Scoring"}</h2>
                   </div>
                   <button type="button" data-action="close-rules" aria-label="Close rules"
                     class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">
@@ -8610,7 +10475,23 @@
                   </button>
                 </div>
                 <div class="max-h-[75vh] overflow-y-auto p-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                  ${isBingo ? `
+                  ${isKp ? `
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">1. Dynamic Roles (4–8 Players)</h3>
+                      <p>Each round randomly shuffles secret chits: <strong>രാജാവ് / King (1000)</strong>, <strong>മന്ത്രി / Minister (800)</strong>, <strong>പോലീസ് / Police (500)</strong>, and <strong>കള്ളൻ / Kallan (0)</strong>. With 5–8 players, bonus roles join: <strong>പ്രജ / Citizen (400)</strong>, <strong>ഭടൻ / Guard (300)</strong>, <strong>വ്യാപാരി / Merchant (250)</strong>, and <strong>ചാരൻ / Spy (200)</strong>.</p>
+                    </div>
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">2. Flip Chit &amp; Police Investigation (35s)</h3>
+                      <p>Tap your folded paper chit to peek at your secret role. The <strong>Police</strong> is then publicly announced (and the <strong>King</strong> is also revealed in 5–8 player rooms). Police has <strong>35 seconds</strong> to pick who the Kallan is.</p>
+                    </div>
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">3. Catch vs Escape Scoring</h3>
+                      <ul class="list-disc pl-5 space-y-1">
+                        <li><strong class="text-emerald-700">Caught (പോലീസ് പിടിച്ചു):</strong> Police keeps <strong>500 pts</strong>, Kallan gets <strong>0 pts</strong>, everyone else keeps their role points.</li>
+                        <li><strong class="text-rose-700">Escaped / Time Up (കള്ളൻ രക്ഷപ്പെട്ടു):</strong> Kallan steals Police's <strong>500 pts</strong> (Kallan +500, Police 0), everyone else keeps their role points.</li>
+                      </ul>
+                    </div>
+                  ` : isBingo ? `
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">1. Choose Your Grid Size</h3>
                       <ul class="list-disc pl-5 space-y-1">
@@ -8977,6 +10858,7 @@
           else if (state.phase === "lobby") screenHtml = renderLobby();
           else if (state.phase === "bingo_setup") screenHtml = renderBingoSetup();
           else if (state.phase === "bingo_playing") screenHtml = renderBingoPlaying();
+          else if (state.phase === "kp_playing") screenHtml = renderKpPlaying();
           else if (state.phase === "handoff") screenHtml = renderHandoff();
           else if (state.phase === "playing") screenHtml = renderPlaying();
           else if (state.phase === "appeal") screenHtml = renderAppeal();
@@ -9171,11 +11053,42 @@
 
           if (act === "set-mode") { state.mode = btn.dataset.mode; state.onlineError = firebaseInitError; render(); }
           else if (act === "set-game-type") {
-            state.gameType = btn.dataset.game === "bingo" ? "bingo" : "npat";
-            if (state.gameType === "bingo" && state.mode === "pass_and_play") {
+            const g = btn.dataset.game;
+            state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : "npat";
+            if ((state.gameType === "bingo" || state.gameType === "kallan_police") && state.mode === "pass_and_play") {
               state.mode = "solo";
             }
             render();
+          }
+          else if (act === "set-kp-rounds") {
+            state.kpTotalRounds = normalizeKpTotalRounds(btn.dataset.rounds);
+            render();
+          }
+          else if (act === "lobby-kp-rounds") {
+            const rNum = normalizeKpTotalRounds(btn.dataset.rounds);
+            state.kpTotalRounds = rNum;
+            updateOnlineKpSettings({ kpTotalRounds: rNum });
+          }
+          else if (act === "start-online-kp") {
+            startOnlineKpMatch();
+          }
+          else if (act === "kp-flip-chit") {
+            kpFlipMyChit();
+          }
+          else if (act === "kp-continue-investigate") {
+            if (state.mode === "online" && state.room) {
+              if (state.room.hostId === localPlayerId) {
+                advanceOnlineKpToInvestigate(state.room.roomCode, state.room);
+              }
+            } else {
+              kpBeginLocalInvestigate();
+            }
+          }
+          else if (act === "kp-pick-suspect") {
+            kpSelectSuspect(btn.dataset.pid || "");
+          }
+          else if (act === "kp-next-round") {
+            kpAdvanceNextRound();
           }
           else if (act === "set-bingo-grid-size") {
             state.bingoGridSize = normalizeBingoGridSize(btn.dataset.size);
@@ -9483,11 +11396,28 @@
                   bingoWinnerIds: [],
                   bingoWinners: {},
                   bingoWinningCallCount: 0,
+                  kpRound: 0,
+                  kpStage: "flip",
+                  kpRoles: {},
+                  kpFlippedMap: {},
+                  kpFlipEndsAt: 0,
+                  kpPoliceId: "",
+                  kpKingId: "",
+                  kpKallanId: "",
+                  kpInvestigateEndsAt: 0,
+                  kpGuessedId: "",
+                  kpOutcome: "",
+                  kpRoundPoints: {},
+                  kpScores: {},
+                  kpRoundHistory: [],
+                  kpWinnerIds: [],
+                  kpWinners: {},
                 };
                 Object.keys(state.room.playersMap || {}).forEach((pid) => {
                   resetPayload[`playersMap.${pid}.ready`] = false;
                 });
                 state.bingo = createInitialBingoState();
+                state.kp = createInitialKpState(state.kpTotalRounds);
                 await updateOnlineRoomDoc(state.room.roomCode, resetPayload);
               } catch (err) {
                 state.onlineError = formatFirebaseError(err, "Failed to reset room.");
@@ -9570,7 +11500,8 @@
             phase === "appeal" ||
             phase === "results" ||
             phase === "bingo_setup" ||
-            phase === "bingo_playing"
+            phase === "bingo_playing" ||
+            phase === "kp_playing"
           );
         }
 
