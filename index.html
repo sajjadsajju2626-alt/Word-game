@@ -1310,6 +1310,13 @@
           return IMPOSTER_CAT_BY_ID[k] ? k : "all";
         }
 
+        const IMP_QUICK_REACTIONS = [
+          "😂 പൊളിച്ചു!",
+          "🕵️ നല്ല അഭിനയം!",
+          "😱 വിശ്വസിക്കാൻ പറ്റുന്നില്ല!",
+          "👏 സൂപ്പർ ക്ലൂ!",
+        ];
+
         function createInitialImpState(totalRounds = 3, category = "all") {
           return {
             totalRounds: normalizeImpTotalRounds(totalRounds),
@@ -1334,6 +1341,8 @@
             roundPoints: {}, // playerId -> number
             scores: {}, // playerId -> cumulative number
             roundHistory: [], // [{ round, secretWordId, secretCategory, imposterIds, imposterNames, votedOutId, votedOutName, wasTie, imposterCaught, lastChanceGuessId, lastChanceCorrect, cluesMap, votesMap, roundPoints }]
+            chatMessages: [], // [{ id, senderId, senderName, avatar, text, isAdmin, isBot, createdAt }]
+            seenChatMsgIds: [],
             winnerIds: [],
             winners: {},
             lastStageSfxKey: "",
@@ -1378,6 +1387,7 @@
           impBotCount: 3, // 3 | 4 (4 or 5 total players in Solo)
           imp: createInitialImpState(3, "all"),
           impClueDraft: "",
+          impChatDraft: "",
           impPeekHidden: false,
           // Active local session
           activePlayers: [],
@@ -1580,6 +1590,25 @@
           }
         }
 
+        function jumpToImpChatPanel() {
+          if (state.phase !== "imp_playing") return;
+          const card = document.getElementById("imp-round-chat-card");
+          const list = document.getElementById("imp-chat-list");
+          if (list) list.scrollTop = list.scrollHeight;
+          if (card) {
+            card.scrollIntoView({ behavior: "smooth", block: "center" });
+            card.classList.add("ring-2", "ring-emerald-500");
+            if (reviewChatHighlightTimer) clearTimeout(reviewChatHighlightTimer);
+            reviewChatHighlightTimer = setTimeout(() => {
+              card.classList.remove("ring-2", "ring-emerald-500");
+            }, 1200);
+          }
+          const input = document.getElementById("imp-chat-input");
+          if (input) {
+            try { input.focus({ preventScroll: true }); } catch { input.focus(); }
+          }
+        }
+
         function jumpToReviewCell(cellKey) {
           if (!cellKey) return;
           const parsed = parseAppealKey(cellKey);
@@ -1750,6 +1779,9 @@
           const isAdminSender = Boolean(msg.isAdmin);
           const isSelf = Boolean(opts.isSelf);
           const durationMs = opts.durationMs || 4800;
+          const chatLabel = opts.chatLabel || (isSelf ? "Sent to Review Chat" : "Review Chat");
+          const ctaText = opts.ctaText || "Tap to jump to Review Chat ↓";
+          const jumpAction = opts.jumpAction || "toast-jump-review-chat";
 
           const card = document.createElement("div");
           card.setAttribute("data-review-toast", msg.id || String(Date.now()));
@@ -1761,7 +1793,7 @@
               : "border-amber-300/90 bg-white/95 text-slate-900");
 
           card.innerHTML = `
-            <button type="button" data-action="toast-jump-review-chat"
+            <button type="button" data-action="${escapeHtml(jumpAction)}"
               class="flex min-w-0 flex-1 items-start gap-2.5 text-left focus:outline-none">
               <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
                 isSelf ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-amber-50 ring-1 ring-amber-200"
@@ -1770,10 +1802,10 @@
                 <span class="flex flex-wrap items-center gap-1.5">
                   <span class="truncate text-xs font-extrabold text-slate-900">${escapeHtml(senderName)}</span>
                   ${isAdminSender ? `<span class="rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">Admin</span>` : ""}
-                  <span class="text-[10px] font-semibold ${isSelf ? "text-emerald-700" : "text-amber-700"}">${isSelf ? "Sent to Review Chat" : "Review Chat"}</span>
+                  <span class="text-[10px] font-semibold ${isSelf ? "text-emerald-700" : "text-amber-700"}">${escapeHtml(chatLabel)}</span>
                 </span>
                 <span class="mt-0.5 block break-words text-xs font-medium text-slate-700 leading-snug line-clamp-2">${escapeHtml(msg.text)}</span>
-                <span class="mt-1 block text-[10px] font-semibold text-emerald-700">Tap to jump to Review Chat ↓</span>
+                <span class="mt-1 block text-[10px] font-semibold text-emerald-700">${escapeHtml(ctaText)}</span>
               </span>
             </button>
             <button type="button" data-action="dismiss-review-toast" aria-label="Dismiss review chat notification"
@@ -2564,16 +2596,46 @@
             state.imp.roundPoints = incoming.impRoundPoints && typeof incoming.impRoundPoints === "object" ? { ...incoming.impRoundPoints } : {};
             state.imp.scores = incoming.impScores && typeof incoming.impScores === "object" ? { ...incoming.impScores } : {};
             state.imp.roundHistory = Array.isArray(incoming.impRoundHistory) ? incoming.impRoundHistory : [];
+            const incomingImpChat = Array.isArray(incoming.impChatMessages) ? incoming.impChatMessages : [];
+            state.imp.chatMessages = incomingImpChat;
             state.imp.winnerIds = Array.isArray(incoming.impWinnerIds) ? incoming.impWinnerIds : [];
             state.imp.winners = incoming.impWinners && typeof incoming.impWinners === "object" ? incoming.impWinners : {};
 
             if (incoming.phase === "imp_playing") {
+              if (state.imp.stage === "round_result") {
+                if (prevImpStage !== "round_result" || prevImpRound !== state.imp.currentRound) {
+                  state.imp.seenChatMsgIds = incomingImpChat.map((m) => m && m.id).filter(Boolean);
+                  state.impChatDraft = "";
+                } else {
+                  if (!Array.isArray(state.imp.seenChatMsgIds)) state.imp.seenChatMsgIds = [];
+                  const unseen = incomingImpChat.filter((m) => m && m.id && !state.imp.seenChatMsgIds.includes(m.id));
+                  if (unseen.length > 0) {
+                    unseen.forEach((m) => {
+                      state.imp.seenChatMsgIds.push(m.id);
+                      if (m.senderId !== localPlayerId) {
+                        soundFx.playPop();
+                        showReviewChatToast(m, {
+                          chatLabel: "Round Chat · ചർച്ച",
+                          ctaText: "Tap to jump to Round Chat ↓",
+                          jumpAction: "toast-jump-imp-chat",
+                        });
+                      }
+                    });
+                  }
+                }
+              } else {
+                state.imp.seenChatMsgIds = [];
+                state.impChatDraft = "";
+              }
+
               const stageKey = `${roomCode}:R${state.imp.currentRound}:${state.imp.stage}`;
               if (state.imp.lastStageSfxKey !== stageKey) {
                 state.imp.lastStageSfxKey = stageKey;
                 if (state.imp.stage === "reveal_word") {
                   state.impClueDraft = "";
+                  state.impChatDraft = "";
                   state.impPeekHidden = false;
+                  clearReviewChatToasts();
                   soundFx.playImpReveal();
                 } else if (state.imp.stage === "clue") {
                   if (prevImpRound !== state.imp.currentRound || prevImpStage !== "clue") {
@@ -3159,6 +3221,7 @@
             impRoundPoints: {},
             impScores: {},
             impRoundHistory: [],
+            impChatMessages: [],
             impWinnerIds: [],
             impWinners: {},
             playersMap: {
@@ -3691,7 +3754,9 @@
           state.kp = createInitialKpState(state.kpTotalRounds);
           state.imp = createInitialImpState(state.impTotalRounds, state.impCategory);
           state.impClueDraft = "";
+          state.impChatDraft = "";
           state.impPeekHidden = false;
+          clearReviewChatToasts();
           state.submittedOnline = false;
           state.paused = false;
           state.readyCountdownEndsAt = 0;
@@ -5928,8 +5993,12 @@
           state.imp.lastChanceGuessId = "";
           state.imp.lastChanceCorrect = false;
           state.imp.roundPoints = {};
+          state.imp.chatMessages = [];
+          state.imp.seenChatMsgIds = [];
           state.impClueDraft = "";
+          state.impChatDraft = "";
           state.impPeekHidden = false;
+          clearReviewChatToasts();
 
           soundFx.playImpReveal();
           startImpTimerLoop();
@@ -6237,6 +6306,7 @@
               });
               await updateOnlineRoomDoc(state.room.roomCode, {
                 phase: "gameover",
+                impChatMessages: [],
                 impWinnerIds: winners.map((w) => w.playerId),
                 impWinners: winnersMap,
               });
@@ -6248,6 +6318,10 @@
             startLocalImpRound(state.imp.currentRound + 1);
           } else {
             stopImpTimers();
+            state.imp.chatMessages = [];
+            state.imp.seenChatMsgIds = [];
+            state.impChatDraft = "";
+            clearReviewChatToasts();
             const standings = buildImpStandingsList(state.imp.players, state.imp.scores, state.imp.roundHistory);
             const winners = standings.filter((s) => s.rank === 1);
             state.imp.winnerIds = winners.map((w) => w.playerId);
@@ -6260,6 +6334,158 @@
             triggerHaptic([40, 40, 80]);
             render();
           }
+        }
+
+        function maybeScheduleSoloImpBotBanter() {
+          if (state.mode === "online" || state.phase !== "imp_playing" || state.imp.stage !== "round_result") return;
+          const bots = (state.imp.players || []).filter((p) => p && p.isBot);
+          if (bots.length === 0) return;
+
+          const expectedRound = state.imp.currentRound;
+          const impSet = new Set(state.imp.imposterIds || []);
+          const caught = Boolean(state.imp.imposterCaught);
+          const rescued = caught && Boolean(state.imp.lastChanceCorrect);
+          const votesMap = state.imp.votesMap || {};
+
+          const impBots = bots.filter((b) => impSet.has(b.id));
+          const regBots = shuffleArray(bots.filter((b) => !impSet.has(b.id)));
+          const orderedPool = shuffleArray(impBots).concat(regBots);
+          const replyCount = orderedPool.length >= 2 && Math.random() < 0.72 ? 2 : 1;
+          const chosenBots = orderedPool.slice(0, replyCount);
+
+          const usedLines = new Set((state.imp.chatMessages || []).map((m) => String(m && m.text ? m.text : "")));
+
+          const pickBotLine = (bot) => {
+            const isImp = impSet.has(bot.id);
+            let pool;
+            if (isImp && !caught) {
+              pool = [
+                "ഹഹ, പിടിക്കാൻ പറ്റിയില്ലല്ലോ! 😎",
+                "കണ്ടോ എന്റെ അഭിനയം! Pure Oscar level 🎭🔥",
+                "ഈസി എസ്കേപ്പ്! Better luck next round 😂",
+                "ആരും എന്നെ സംശയിച്ചില്ലല്ലോ! 🕵️‍♂️✨",
+              ];
+            } else if (isImp && rescued) {
+              pool = [
+                "പിടിച്ചാലും രക്ഷയില്ല! വാക്ക് ഞാൻ കണ്ടുപിടിച്ചു ⚡😎",
+                "Last chance clutch! എങ്ങനെയുണ്ട് എന്റെ ഗെസ്സ്? 🎯",
+                "അവസാന നിമിഷം തിരിച്ചുപിടിച്ചു! 🔥",
+              ];
+            } else if (isImp && caught) {
+              pool = [
+                "അടുത്ത റൗണ്ടിൽ കാണാം! 👀",
+                "അയ്യോ, ക്ലൂ ഇത്തിരി കൈവിട്ടു പോയി 😅",
+                "സമ്മതിച്ചു, നിങ്ങൾ ശരിക്കും ഡിറ്റക്ടീവ് തന്നെ! 👏🕵️",
+                "ഒരു ചാൻസ് കൂടി കിട്ടിയിരുന്നെങ്കിൽ രക്ഷപ്പെട്ടേനെ 😂",
+              ];
+            } else {
+              const targetId = votesMap[bot.id] || "";
+              const votedCorrect = Boolean(targetId && impSet.has(targetId));
+              if (votedCorrect) {
+                pool = [
+                  "ഞാൻ ആദ്യമേ സംശയിച്ചതായിരുന്നു! 🎯🔥",
+                  "ക്ലൂ കേട്ടപ്പോൾ തന്നെ പിടി കിട്ടി! Sherlock vibes 🕵️",
+                  "പൊളിച്ചു! അടുത്ത റൗണ്ടിലും ഇങ്ങനെ വേണം 💪",
+                  "നല്ല ടീം വർക്ക്! ഒറ്റുകാരനെ കൃത്യമായി പൊക്കി 😂👏",
+                ];
+              } else {
+                pool = [
+                  "അയ്യോ, ആ ക്ലൂ എന്നെ തെറ്റിദ്ധരിപ്പിച്ചു! 😱",
+                  "എന്തൊരു അഭിനയം! ശരിക്കും പറ്റിപ്പോയി 😂",
+                  "ഇത് വിശ്വസിക്കാൻ പറ്റുന്നില്ല! Next round revenge 👀",
+                  "കൃത്യമായി പറ്റിച്ചു കളഞ്ഞു! നൈസ് ഗെയിം 👏",
+                ];
+              }
+            }
+            const fresh = pool.filter((line) => !usedLines.has(line));
+            const source = fresh.length > 0 ? fresh : pool;
+            const picked = source[Math.floor(Math.random() * source.length)];
+            usedLines.add(picked);
+            return picked;
+          };
+
+          chosenBots.forEach((bot, idx) => {
+            const line = pickBotLine(bot);
+            const delay = idx === 0
+              ? 1000 + Math.floor(Math.random() * 450)
+              : 1800 + Math.floor(Math.random() * 550);
+            const botIdx = state.imp.players.findIndex((p) => p.id === bot.id);
+            const botAvatar = getPlayerAvatar(bot, botIdx >= 0 ? botIdx : idx);
+            const tid = setTimeout(() => {
+              if (state.mode === "online" || state.phase !== "imp_playing" || state.imp.stage !== "round_result") return;
+              if (state.imp.currentRound !== expectedRound) return;
+              const msg = {
+                id: "imp_bot_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+                senderId: bot.id,
+                senderName: bot.name,
+                avatar: botAvatar,
+                text: line,
+                isAdmin: false,
+                isBot: true,
+                createdAt: Date.now(),
+              };
+              if (!Array.isArray(state.imp.chatMessages)) state.imp.chatMessages = [];
+              state.imp.chatMessages.push(msg);
+              soundFx.playPop();
+              showReviewChatToast(msg, {
+                chatLabel: "Round Chat · ചർച്ച",
+                ctaText: "Tap to jump to Round Chat ↓",
+                jumpAction: "toast-jump-imp-chat",
+              });
+              render();
+            }, delay);
+            impBotTimeouts.push(tid);
+          });
+        }
+
+        async function sendImpChatMessage(rawText) {
+          if (state.phase !== "imp_playing") return;
+          const isOnline = state.mode === "online" && state.room;
+          const stage = isOnline ? (state.room.impStage || "reveal_word") : state.imp.stage;
+          if (stage !== "round_result") return;
+          const cleaned = String(rawText || "").trim().slice(0, 180);
+          if (!cleaned) return;
+
+          const myId = getLocalImpPlayerId();
+          const players = isOnline ? getOrderedRoomPlayers(state.room) : (state.imp.players || []);
+          const myIdx = players.findIndex((p) => p && (p.id === myId || p.playerId === myId));
+          const me = myIdx >= 0 ? players[myIdx] : null;
+          const senderName = me ? me.name : (isOnline ? (state.onlineName || "Player") : (state.soloName || "Player 1"));
+          const avatar = getPlayerAvatar(me, myIdx >= 0 ? myIdx : 0);
+          const isAdmin = isOnline ? state.room.hostId === localPlayerId : true;
+
+          const msg = {
+            id: "imp_chat_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+            senderId: myId,
+            senderName,
+            avatar,
+            text: cleaned,
+            isAdmin,
+            isBot: false,
+            createdAt: Date.now(),
+          };
+
+          state.impChatDraft = "";
+          if (!Array.isArray(state.imp.chatMessages)) state.imp.chatMessages = [];
+          if (!Array.isArray(state.imp.seenChatMsgIds)) state.imp.seenChatMsgIds = [];
+          state.imp.seenChatMsgIds.push(msg.id);
+          soundFx.playPop();
+
+          if (isOnline) {
+            state.imp.chatMessages = [...state.imp.chatMessages, msg];
+            render();
+            try {
+              const unionVal = state.usingTabSync || !db
+                ? { __tabArrayUnion: [msg] }
+                : window.firebase.firestore.FieldValue.arrayUnion(msg);
+              await updateOnlineRoomDoc(state.room.roomCode, { impChatMessages: unionVal });
+            } catch {}
+            return;
+          }
+
+          state.imp.chatMessages.push(msg);
+          render();
+          maybeScheduleSoloImpBotBanter();
         }
 
         async function updateOnlineImpSettings(patch) {
@@ -6310,6 +6536,7 @@
               impRoundPoints: {},
               impScores: initScores,
               impRoundHistory: [],
+              impChatMessages: [],
               impWinnerIds: [],
               impWinners: {},
             });
@@ -6347,6 +6574,7 @@
               impLastChanceGuessId: "",
               impLastChanceCorrect: false,
               impRoundPoints: {},
+              impChatMessages: [],
             });
           } catch (err) {
             state.onlineError = formatFirebaseError(err, "Failed to start next round.");
@@ -8936,6 +9164,69 @@
                       Waiting for Room Admin to start ${currentRound < totalRounds ? `Round ${currentRound + 1}` : "Final Podium"}...
                     </div>`}
                 </div>
+
+                ${(() => {
+                  const impChatMsgs = isOnline
+                    ? (Array.isArray(state.room.impChatMessages) ? state.room.impChatMessages : [])
+                    : (Array.isArray(state.imp.chatMessages) ? state.imp.chatMessages : []);
+                  return `
+                    <div id="imp-round-chat-card" class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3 transition-shadow">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <span class="text-base leading-none" aria-hidden="true">💬</span>
+                          <h3 class="font-display text-sm sm:text-base font-extrabold text-slate-900 truncate">Round Chat · ചർച്ച</h3>
+                        </div>
+                        <span class="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono-tabular text-[11px] font-bold text-slate-600">
+                          ${impChatMsgs.length} ${impChatMsgs.length === 1 ? "msg" : "msgs"}
+                        </span>
+                      </div>
+
+                      <div id="imp-chat-list" class="max-h-48 overflow-y-auto space-y-2 rounded-xl border border-slate-100 bg-slate-50/75 p-2.5">
+                        ${impChatMsgs.length === 0 ? `
+                          <p class="py-4 text-center text-xs text-slate-500">
+                            No messages yet — tap a quick reaction or banter before the next round!
+                          </p>` : impChatMsgs.map((m) => {
+                            const isMine = m.senderId === myId;
+                            const msgAvatar = resolveReviewMessageAvatar(m);
+                            return `
+                              <div class="flex items-start gap-2 ${isMine ? "justify-end" : "justify-start"}">
+                                ${!isMine ? `<span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-slate-200 text-sm leading-none select-none" aria-hidden="true">${escapeHtml(msgAvatar)}</span>` : ""}
+                                <div class="max-w-[82%] rounded-xl border px-3 py-1.5 text-xs shadow-2xs ${
+                                  isMine
+                                    ? "border-emerald-200 bg-emerald-50 text-slate-900"
+                                    : "border-slate-200 bg-white text-slate-900"
+                                }">
+                                  <div class="flex items-center gap-1.5 mb-0.5">
+                                    <span class="font-bold text-[11px] ${isMine ? "text-emerald-800" : "text-slate-800"}">${escapeHtml(m.senderName || "Player")}${isMine ? " (You)" : ""}</span>
+                                    ${m.isBot ? `<span class="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-bold uppercase text-slate-500 leading-none">Bot</span>` : ""}
+                                  </div>
+                                  <p class="break-words text-xs sm:text-[13px] font-medium text-slate-800 leading-snug">${escapeHtml(m.text)}</p>
+                                </div>
+                                ${isMine ? `<span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 ring-1 ring-emerald-200 text-sm leading-none select-none" aria-hidden="true">${escapeHtml(msgAvatar)}</span>` : ""}
+                              </div>`;
+                          }).join("")}
+                      </div>
+
+                      <div class="flex flex-wrap gap-1.5">
+                        ${IMP_QUICK_REACTIONS.map((chip) => `
+                          <button type="button" data-action="imp-send-quick-chat" data-text="${escapeHtml(chip)}"
+                            class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-[0.98] transition-all">
+                            ${escapeHtml(chip)}
+                          </button>`).join("")}
+                      </div>
+
+                      <form id="imp-chat-form" class="flex items-center gap-2">
+                        <input id="imp-chat-input" type="text" maxlength="180" autocomplete="off"
+                          value="${escapeHtml(state.impChatDraft || "")}"
+                          placeholder="Chat with players · എന്തെങ്കിലും പറയൂ..."
+                          class="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                        <button type="submit"
+                          class="min-h-[42px] shrink-0 rounded-xl bg-emerald-700 px-4 py-2 text-xs sm:text-sm font-extrabold text-white shadow-sm hover:bg-emerald-800 whitespace-nowrap">
+                          Send
+                        </button>
+                      </form>
+                    </div>`;
+                })()}
               </section>`;
           }
 
@@ -13311,7 +13602,7 @@
         function render() {
           const activeEl = document.activeElement;
           const preservedInputId =
-            activeEl && (activeEl.id === "review-chat-input" || activeEl.id === "lobby-chat-input" || activeEl.id === "imp-clue-input")
+            activeEl && (activeEl.id === "review-chat-input" || activeEl.id === "lobby-chat-input" || activeEl.id === "imp-clue-input" || activeEl.id === "imp-chat-input")
               ? activeEl.id
               : "";
           const chatSelStart = preservedInputId ? activeEl.selectionStart : null;
@@ -13322,7 +13613,12 @@
             if (state.reviewChatOpen) state.reviewChatOpen = false;
             if (state.reviewCategoryFilter !== "all") state.reviewCategoryFilter = "all";
           }
-          if (state.phase !== "appeal" && state.phase !== "results") {
+          const isImpRoundResult = state.phase === "imp_playing" && (
+            state.mode === "online" && state.room
+              ? state.room.impStage === "round_result"
+              : state.imp.stage === "round_result"
+          );
+          if (state.phase !== "appeal" && state.phase !== "results" && !isImpRoundResult) {
             clearReviewChatToasts();
           }
           if (state.phase !== "title" && state.rulesOpen) {
@@ -13363,6 +13659,9 @@
               const listId = state.phase === "lobby" ? "lobby-chat-list" : "review-chat-list";
               const chatList = document.getElementById(listId);
               if (chatList) chatList.scrollTop = chatList.scrollHeight;
+            } else if (state.phase === "imp_playing") {
+              const impChatList = document.getElementById("imp-chat-list");
+              if (impChatList) impChatList.scrollTop = impChatList.scrollHeight;
             }
             if (preservedInputId) {
               const chatInput = document.getElementById(preservedInputId);
@@ -13417,6 +13716,10 @@
           }
           if (t.id === "imp-clue-input") {
             state.impClueDraft = t.value;
+            return;
+          }
+          if (t.id === "imp-chat-input") {
+            state.impChatDraft = t.value;
             return;
           }
           if (t.classList.contains("local-player-input")) {
@@ -13539,6 +13842,12 @@
             const text = input ? input.value : state.impClueDraft;
             if (!String(text || "").trim()) return;
             impSubmitMyClue(text);
+          } else if (e.target.id === "imp-chat-form") {
+            e.preventDefault();
+            const input = document.getElementById("imp-chat-input");
+            const text = input ? input.value : state.impChatDraft;
+            if (!String(text || "").trim()) return;
+            sendImpChatMessage(text);
           }
         });
 
@@ -13609,6 +13918,9 @@
           }
           else if (act === "imp-next-round") {
             impAdvanceNextRound();
+          }
+          else if (act === "imp-send-quick-chat") {
+            sendImpChatMessage(btn.dataset.text || "");
           }
           else if (act === "set-kp-rounds") {
             state.kpTotalRounds = normalizeKpTotalRounds(btn.dataset.rounds);
@@ -13842,6 +14154,11 @@
             if (toastNode) dismissReviewToastNode(toastNode);
             jumpToReviewChatPanel();
           }
+          else if (act === "toast-jump-imp-chat") {
+            const toastNode = btn.closest("[data-review-toast]");
+            if (toastNode) dismissReviewToastNode(toastNode);
+            jumpToImpChatPanel();
+          }
           else if (act === "toast-jump-review-cell") {
             const toastNode = btn.closest("[data-review-toast]");
             const cellKey = btn.dataset.cellKey || "";
@@ -13980,6 +14297,7 @@
                   impRoundPoints: {},
                   impScores: {},
                   impRoundHistory: [],
+                  impChatMessages: [],
                   impWinnerIds: [],
                   impWinners: {},
                 };
@@ -13990,7 +14308,9 @@
                 state.kp = createInitialKpState(state.kpTotalRounds);
                 state.imp = createInitialImpState(state.impTotalRounds, state.impCategory);
                 state.impClueDraft = "";
+                state.impChatDraft = "";
                 state.impPeekHidden = false;
+                clearReviewChatToasts();
                 await updateOnlineRoomDoc(state.room.roomCode, resetPayload);
               } catch (err) {
                 state.onlineError = formatFirebaseError(err, "Failed to reset room.");
