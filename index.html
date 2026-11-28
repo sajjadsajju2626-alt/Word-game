@@ -5733,21 +5733,34 @@
           return { counts, maxVotes, votedOutId, wasTie, imposterCaught };
         }
 
-        function computeImpRoundPoints(players, imposterIds, imposterCaught, votedOutId, lastChanceCorrect) {
+        function computeImpRoundPoints(players, imposterIds, imposterCaught, votedOutId, lastChanceCorrect, votesMap = {}) {
           const impSet = new Set(Array.isArray(imposterIds) ? imposterIds : []);
+          const vMap = votesMap && typeof votesMap === "object" ? votesMap : {};
           const roundPoints = {};
           players.forEach((p) => {
-            const isImp = impSet.has(p.id);
+            const pid = String(p.id || p.playerId || "");
+            const isImp = impSet.has(pid);
+            const myTarget = vMap[pid] ? String(vMap[pid]) : "";
+            const votedForImposter = Boolean(myTarget && impSet.has(myTarget));
+
             if (imposterCaught) {
               if (!isImp) {
-                roundPoints[p.id] = 500;
-              } else if (p.id === votedOutId && lastChanceCorrect) {
-                roundPoints[p.id] = 300;
+                roundPoints[pid] = votedForImposter ? 500 : -100;
+              } else if (pid === votedOutId && lastChanceCorrect) {
+                roundPoints[pid] = 300;
               } else {
-                roundPoints[p.id] = 0;
+                roundPoints[pid] = 0;
               }
             } else {
-              roundPoints[p.id] = isImp ? 1000 : 0;
+              if (isImp) {
+                roundPoints[pid] = 1000;
+              } else if (votedForImposter) {
+                roundPoints[pid] = 200;
+              } else if (myTarget) {
+                roundPoints[pid] = -200;
+              } else {
+                roundPoints[pid] = 0;
+              }
             }
           });
           return roundPoints;
@@ -5768,15 +5781,16 @@
                 timesImposter += 1;
                 if (!h.imposterCaught) imposterWins += 1;
                 if (h.imposterCaught && h.votedOutId === pid && h.lastChanceCorrect) lastChanceSaves += 1;
-              } else if (h.imposterCaught) {
-                catches += 1;
+              } else {
+                const votedTarget = h.votesMap && h.votesMap[pid] ? String(h.votesMap[pid]) : "";
+                if (votedTarget && impIds.includes(votedTarget)) catches += 1;
               }
             });
             return {
               playerId: pid,
               playerName: p.name || `Player ${idx + 1}`,
               avatar: getPlayerAvatar(p, idx),
-              totalScore: Number((scoresMap && scoresMap[pid]) || 0),
+              totalScore: Math.max(0, Number((scoresMap && scoresMap[pid]) || 0)),
               timesImposter,
               imposterWins,
               catches,
@@ -6070,10 +6084,17 @@
           const players = state.imp.players;
           const imposterCaught = Boolean(state.imp.imposterCaught);
           const correct = imposterCaught && Boolean(isCorrect);
-          const roundPoints = computeImpRoundPoints(players, state.imp.imposterIds, imposterCaught, state.imp.votedOutId, correct);
+          const roundPoints = computeImpRoundPoints(
+            players,
+            state.imp.imposterIds,
+            imposterCaught,
+            state.imp.votedOutId,
+            correct,
+            state.imp.votesMap || {}
+          );
 
           players.forEach((p) => {
-            state.imp.scores[p.id] = Number(state.imp.scores[p.id] || 0) + Number(roundPoints[p.id] || 0);
+            state.imp.scores[p.id] = Math.max(0, Number(state.imp.scores[p.id] || 0) + Number(roundPoints[p.id] || 0));
           });
 
           state.imp.stage = "round_result";
@@ -6386,10 +6407,17 @@
                 impStageEndsAt: Date.now() + IMP_LAST_CHANCE_SECONDS * 1000,
               });
             } else {
-              const roundPoints = computeImpRoundPoints(players, imposterIds, false, res.votedOutId, false);
+              const roundPoints = computeImpRoundPoints(
+                players,
+                imposterIds,
+                false,
+                res.votedOutId,
+                false,
+                roomDoc.impVotesMap || {}
+              );
               const nextScores = { ...(roomDoc.impScores || {}) };
               players.forEach((p) => {
-                nextScores[p.id] = Number(nextScores[p.id] || 0) + Number(roundPoints[p.id] || 0);
+                nextScores[p.id] = Math.max(0, Number(nextScores[p.id] || 0) + Number(roundPoints[p.id] || 0));
               });
               const impNames = imposterIds.map((id) => {
                 const p = players.find((x) => x.id === id);
@@ -6446,10 +6474,17 @@
             const imposterIds = Array.isArray(roomDoc.impImposterIds) ? roomDoc.impImposterIds : [];
             const votedOutId = roomDoc.impVotedOutId || "";
             const correct = Boolean(isCorrect);
-            const roundPoints = computeImpRoundPoints(players, imposterIds, true, votedOutId, correct);
+            const roundPoints = computeImpRoundPoints(
+              players,
+              imposterIds,
+              true,
+              votedOutId,
+              correct,
+              roomDoc.impVotesMap || {}
+            );
             const nextScores = { ...(roomDoc.impScores || {}) };
             players.forEach((p) => {
-              nextScores[p.id] = Number(nextScores[p.id] || 0) + Number(roundPoints[p.id] || 0);
+              nextScores[p.id] = Math.max(0, Number(nextScores[p.id] || 0) + Number(roundPoints[p.id] || 0));
             });
             const impNames = imposterIds.map((id) => {
               const p = players.find((x) => x.id === id);
@@ -6670,8 +6705,8 @@
                 </div>
 
                 <div class="space-y-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-600 leading-relaxed">
-                  <p><strong class="text-emerald-800">Caught:</strong> Regular players earn <strong class="font-mono-tabular">+500 pts</strong>. Caught Imposter gets a 10s <strong>Last Chance Guess</strong> (<strong class="font-mono-tabular">+300 pts</strong>).</p>
-                  <p><strong class="text-rose-700">Escaped / Tie:</strong> Imposter wins the round and earns <strong class="font-mono-tabular">+1000 pts</strong>!</p>
+                  <p><strong class="text-emerald-800">Caught:</strong> Correct voters earn <strong class="font-mono-tabular">+500 pts</strong> · Wrong/missed votes <strong class="font-mono-tabular text-rose-700">-100 pts</strong>. Caught Imposter gets 10s <strong>Last Chance</strong> (<strong class="font-mono-tabular">+300 pts</strong>).</p>
+                  <p><strong class="text-rose-700">Escaped / Tie:</strong> Imposter wins <strong class="font-mono-tabular">+1000 pts</strong> · Spotters earn <strong class="font-mono-tabular text-emerald-700">+200 pts</strong> · Wrong votes <strong class="font-mono-tabular text-rose-700">-200 pts</strong>.</p>
                 </div>
 
                 ${state.mode !== "online" ? `
@@ -8440,7 +8475,7 @@
           const votesMap = isOnline ? (state.room.impVotesMap || {}) : (state.imp.votesMap || {});
           const votedOutId = isOnline ? (state.room.impVotedOutId || "") : state.imp.votedOutId;
           const wasTie = isOnline ? Boolean(state.room.impWasTie) : Boolean(state.imp.wasTie);
-          const imposterCaught = isOnline ? Boolean(state.room.impCaught) : Boolean(state.imp.imposterCaught);
+          const imposterCaught = isOnline ? Boolean(state.room.impImposterCaught) : Boolean(state.imp.imposterCaught);
           const lastChanceOptions = isOnline
             ? (Array.isArray(state.room.impLastChanceOptions) ? state.room.impLastChanceOptions : [])
             : (Array.isArray(state.imp.lastChanceOptions) ? state.imp.lastChanceOptions : []);
@@ -8794,9 +8829,15 @@
               : "🕵️ Imposter Escaped! · ഒറ്റുകാരൻ രക്ഷപ്പെട്ടു!";
             const outcomeSub = imposterCaught
               ? (lastChanceCorrect
-                  ? `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} guessed "${wordObj.ml} (${wordObj.en})" (+300 rescue pts) · Regular players earned +500 pts!`
-                  : `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} was caught${guessWordObj ? ` (guessed ${guessWordObj.ml})` : " (time up)"} · Regular players earned +500 pts!`)
-              : `${wasTie ? "Votes ended in a tie!" : votedOutPlayer ? `${votedOutPlayer.name} was voted out — innocent!` : "No majority reached!"} Imposter${imposterPlayers.length > 1 ? "s" : ""} earned +1000 pts!`;
+                  ? `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} guessed "${wordObj.ml} (${wordObj.en})" (+300 rescue) · Correct voters +500 · Wrong/missed votes -100`
+                  : `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} was caught${guessWordObj ? ` (guessed ${guessWordObj.ml})` : " (time up)"} · Correct voters +500 · Wrong/missed votes -100`)
+              : `${wasTie ? "Votes ended in a tie!" : votedOutPlayer ? `${votedOutPlayer.name} was voted out — innocent!` : "No majority reached!"} Imposter${imposterPlayers.length > 1 ? "s" : ""} +1000 · Correct spotters +200 · Wrong votes -200`;
+
+            const playerById = {};
+            players.forEach((pl, i) => {
+              const id = String(pl.id || pl.playerId || "");
+              playerById[id] = { ...pl, id, avatar: getPlayerAvatar(pl, i) };
+            });
 
             stageBodyHtml = `
               <section class="space-y-4">
@@ -8821,27 +8862,63 @@
 
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3">
                   <h3 class="font-display text-base font-extrabold text-slate-900">Round ${currentRound} Clues &amp; Points</h3>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     ${players.map((p, idx) => {
-                      const pid = p.id || p.playerId;
+                      const pid = String(p.id || p.playerId || "");
                       const isImp = imposterIds.includes(pid);
                       const wasOut = pid === votedOutId;
                       const clueText = cluesMap[pid] || "—";
                       const pts = Number(roundPoints[pid] || 0);
+                      const ptsLabel = pts > 0 ? `+${pts}` : `${pts}`;
+                      const ptsBadgeClass = pts >= 1000
+                        ? "bg-rose-600 text-white"
+                        : pts > 0
+                          ? "bg-emerald-100 text-emerald-900"
+                          : pts < 0
+                            ? "bg-rose-100 text-rose-800 border border-rose-200"
+                            : "bg-slate-200 text-slate-600";
+
+                      const targetId = votesMap[pid] ? String(votesMap[pid]) : "";
+                      const targetPlayer = targetId ? playerById[targetId] : null;
+                      const votedForImp = Boolean(targetId && imposterIds.includes(targetId));
+                      const votersForMe = votersByTarget[pid] || [];
+
+                      const votedForHtml = targetPlayer
+                        ? (votedForImp
+                            ? `<p class="text-xs font-semibold text-emerald-700">Voted for: ${escapeHtml(targetPlayer.name)} ✓</p>`
+                            : `<p class="text-xs font-semibold text-rose-700">Voted for: ${escapeHtml(targetPlayer.name)} ✗</p>`)
+                        : `<p class="text-xs font-semibold ${isImp ? "text-slate-500" : "text-rose-600"}">Did not vote</p>`;
+
+                      const votedByHtml = votersForMe.length > 0
+                        ? `
+                          <div class="flex flex-wrap items-center gap-1 text-[11px] text-slate-600">
+                            <span class="font-semibold text-slate-500">Voted by:</span>
+                            ${votersForMe.map((vp) => {
+                              const vpId = String(vp.id || vp.playerId || "");
+                              const vpAv = playerById[vpId] ? playerById[vpId].avatar : (vp.avatar || "👤");
+                              return `<span class="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-semibold text-slate-700"><span aria-hidden="true">${escapeHtml(vpAv)}</span><span>${escapeHtml(vp.name)}</span></span>`;
+                            }).join("")}
+                          </div>`
+                        : `<p class="text-[11px] text-slate-400">Voted by: None</p>`;
+
                       return `
-                        <div class="rounded-xl border ${isImp ? "border-rose-300 bg-rose-50/60" : "border-slate-200 bg-slate-50/50"} p-3 flex items-center justify-between gap-3">
-                          <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                              <span class="text-lg leading-none">${escapeHtml(getPlayerAvatar(p, idx))}</span>
-                              <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(p.name)}${pid === myId ? ` <span class="text-[11px] text-emerald-700">(You)</span>` : ""}</span>
-                              ${isImp ? `<span class="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">🕵️ IMPOSTER</span>` : ""}
-                              ${wasOut ? `<span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-950">Voted Out</span>` : ""}
+                        <div class="imp-result-player-card rounded-xl border ${isImp ? "border-rose-300 bg-rose-50/60" : "border-slate-200 bg-slate-50/50"} p-3.5 flex flex-col justify-between gap-2.5">
+                          <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                              <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-lg leading-none">${escapeHtml(getPlayerAvatar(p, idx))}</span>
+                                <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(p.name)}${pid === myId ? ` <span class="text-[11px] text-emerald-700">(You)</span>` : ""}</span>
+                                ${isImp ? `<span class="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">🕵️ IMPOSTER</span>` : ""}
+                                ${wasOut ? `<span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-950">Voted Out</span>` : ""}
+                              </div>
+                              <p class="mt-1 text-xs text-slate-600">Clue: <strong class="text-slate-900">"${escapeHtml(clueText)}"</strong></p>
                             </div>
-                            <p class="mt-1 text-xs text-slate-600">Clue: <strong class="text-slate-900">"${escapeHtml(clueText)}"</strong></p>
+                            <span class="shrink-0 rounded-lg px-2.5 py-1 font-mono-tabular text-xs font-extrabold ${ptsBadgeClass}">${ptsLabel}</span>
                           </div>
-                          <span class="shrink-0 rounded-lg px-2.5 py-1 font-mono-tabular text-xs font-extrabold ${
-                            pts >= 1000 ? "bg-rose-600 text-white" : pts > 0 ? "bg-emerald-100 text-emerald-900" : "bg-slate-200 text-slate-600"
-                          }">+${pts}</span>
+                          <div class="border-t ${isImp ? "border-rose-200/70" : "border-slate-200/80"} pt-2 space-y-1.5">
+                            ${votedForHtml}
+                            ${votedByHtml}
+                          </div>
                         </div>`;
                     }).join("")}
                   </div>
@@ -8922,8 +8999,8 @@
                         <div class="flex items-center gap-2.5 shrink-0 font-mono-tabular">
                           ${delta !== null ? `
                             <span class="rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                              delta > 0 ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"
-                            }">+${delta}</span>` : ""}
+                              delta > 0 ? "bg-emerald-100 text-emerald-800" : delta < 0 ? "bg-rose-100 text-rose-800" : "bg-slate-100 text-slate-500"
+                            }">${delta > 0 ? `+${delta}` : `${delta}`}</span>` : ""}
                           <span class="text-sm sm:text-base font-extrabold text-emerald-800">${s.totalScore} pts</span>
                         </div>
                       </div>`;
@@ -12569,7 +12646,7 @@
                         </td>
                         ${impRoundHistory.map((rh) => {
                           const pts = Number((rh.roundPoints && rh.roundPoints[s.playerId]) || 0);
-                          return `<td class="px-2.5 py-3 text-right font-mono-tabular text-xs ${pts > 0 ? "text-slate-700" : "text-slate-400"}">${pts}</td>`;
+                          return `<td class="px-2.5 py-3 text-right font-mono-tabular text-xs ${pts > 0 ? "text-emerald-700 font-semibold" : pts < 0 ? "text-rose-700 font-semibold" : "text-slate-400"}">${pts > 0 ? `+${pts}` : pts}</td>`;
                         }).join("")}
                         <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold text-emerald-700">${s.totalScore}</td>
                       </tr>`;
@@ -12881,9 +12958,9 @@
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">3. Catch, Last Chance &amp; Escape Scoring</h3>
                       <ul class="list-disc pl-5 space-y-1">
-                        <li><strong class="text-emerald-700">Imposter Caught:</strong> All regular players earn <strong>+500 pts</strong>.</li>
+                        <li><strong class="text-emerald-700">Imposter Caught:</strong> Regular players who voted for the Imposter earn <strong>+500 pts</strong>. Wrong or missed votes lose <strong class="text-rose-700">-100 pts</strong>.</li>
                         <li><strong class="text-amber-700">Last Chance Guess (10s):</strong> The caught Imposter gets 4 words from the category — guessing the exact secret word rescues <strong>+300 pts</strong>!</li>
-                        <li><strong class="text-rose-700">Imposter Escapes / Tie:</strong> If an innocent player is voted out or votes tie, the Imposter(s) win <strong>+1000 pts</strong>!</li>
+                        <li><strong class="text-rose-700">Imposter Escapes / Tie:</strong> The Imposter(s) win <strong>+1000 pts</strong>. Regular players who still spotted the Imposter earn <strong class="text-emerald-700">+200 pts</strong>, while wrong votes lose <strong class="text-rose-700">-200 pts</strong> (minimum cumulative score is 0 pts).</li>
                       </ul>
                     </div>
                   ` : isKp ? `
@@ -13894,7 +13971,7 @@
                   impVotesMap: {},
                   impVotedOutId: "",
                   impWasTie: false,
-                  impCaught: false,
+                  impImposterCaught: false,
                   impLastChanceOptions: [],
                   impLastChanceGuessId: "",
                   impLastChanceCorrect: false,
