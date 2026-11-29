@@ -337,6 +337,17 @@
       .imp-last-chance-banner {
         animation: impVotePulse 1.7s ease-in-out infinite;
       }
+      @keyframes impClueGlow {
+        0%, 100% {
+          box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45), 0 10px 26px -8px rgba(5, 150, 105, 0.28);
+        }
+        50% {
+          box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.65), 0 14px 32px -6px rgba(5, 150, 105, 0.42);
+        }
+      }
+      .imp-clue-glow {
+        animation: impClueGlow 1.9s ease-in-out infinite;
+      }
       @media (prefers-reduced-motion: reduce) {
         .lobby-float-emoji {
           animation-duration: 0.9s;
@@ -353,7 +364,8 @@
         .kp-reveal-pop,
         .kp-police-active-banner,
         .imp-card-enter,
-        .imp-last-chance-banner {
+        .imp-last-chance-banner,
+        .imp-clue-glow {
           animation: none;
         }
         .kp-chit-card {
@@ -1297,7 +1309,7 @@
         const IMPOSTER_WORD_BY_ID = Object.fromEntries(IMPOSTER_WORD_BANK.map((w) => [w.id, w]));
 
         const IMP_REVEAL_SECONDS = 8;
-        const IMP_CLUE_SECONDS = 30;
+        const IMP_CLUE_SECONDS = 45;
         const IMP_VOTE_SECONDS = 45;
         const IMP_LAST_CHANCE_SECONDS = 10;
 
@@ -1389,6 +1401,7 @@
           impClueDraft: "",
           impChatDraft: "",
           impPeekHidden: false,
+          impShouldFocusClue: false,
           // Active local session
           activePlayers: [],
           currentRound: 1,
@@ -2583,10 +2596,32 @@
             state.imp.usedWordIds = Array.isArray(incoming.impUsedWordIds) ? incoming.impUsedWordIds : [];
             state.imp.secretWordId = incoming.impSecretWordId || "";
             state.imp.secretCategory = incoming.impSecretCategory || "places";
-            state.imp.imposterIds = Array.isArray(incoming.impImposterIds) ? incoming.impImposterIds : [];
+            state.imp.imposterIds = Array.isArray(incoming.impImposterIds)
+              ? incoming.impImposterIds.map((id) => String(id || "")).filter(Boolean)
+              : [];
             state.imp.stageEndsAt = Number(incoming.impStageEndsAt || 0);
-            state.imp.cluesMap = incoming.impCluesMap && typeof incoming.impCluesMap === "object" ? { ...incoming.impCluesMap } : {};
-            state.imp.votesMap = incoming.impVotesMap && typeof incoming.impVotesMap === "object" ? { ...incoming.impVotesMap } : {};
+            const mergedClues = incoming.impCluesMap && typeof incoming.impCluesMap === "object" ? { ...incoming.impCluesMap } : {};
+            if (impPendingLocalClue && impPendingLocalClue.round === state.imp.currentRound) {
+              if (typeof mergedClues[localPlayerId] === "string" && mergedClues[localPlayerId].trim()) {
+                impPendingLocalClue = null;
+              } else {
+                mergedClues[localPlayerId] = impPendingLocalClue.text;
+              }
+            } else {
+              impPendingLocalClue = null;
+            }
+            const mergedVotes = incoming.impVotesMap && typeof incoming.impVotesMap === "object" ? { ...incoming.impVotesMap } : {};
+            if (impPendingLocalVote && impPendingLocalVote.round === state.imp.currentRound) {
+              if (mergedVotes[localPlayerId]) {
+                impPendingLocalVote = null;
+              } else {
+                mergedVotes[localPlayerId] = impPendingLocalVote.targetId;
+              }
+            } else {
+              impPendingLocalVote = null;
+            }
+            state.imp.cluesMap = mergedClues;
+            state.imp.votesMap = mergedVotes;
             state.imp.votedOutId = incoming.impVotedOutId || "";
             state.imp.wasTie = Boolean(incoming.impWasTie);
             state.imp.imposterCaught = Boolean(incoming.impImposterCaught);
@@ -2635,20 +2670,28 @@
                   state.impClueDraft = "";
                   state.impChatDraft = "";
                   state.impPeekHidden = false;
+                  state.impShouldFocusClue = false;
+                  impPendingLocalClue = null;
+                  impPendingLocalVote = null;
+                  impAutoSubmittedRoundKey = "";
                   clearReviewChatToasts();
                   soundFx.playImpReveal();
                 } else if (state.imp.stage === "clue") {
                   if (prevImpRound !== state.imp.currentRound || prevImpStage !== "clue") {
-                    state.impClueDraft = state.imp.cluesMap[localPlayerId] || "";
+                    state.impClueDraft = mergedClues[localPlayerId] || "";
+                    state.impShouldFocusClue = true;
                   }
                   soundFx.playImpClue();
                 } else if (state.imp.stage === "vote") {
+                  state.impShouldFocusClue = false;
                   soundFx.playImpVote();
                   triggerHaptic([60, 40, 60]);
                 } else if (state.imp.stage === "last_chance") {
+                  state.impShouldFocusClue = false;
                   soundFx.playImpCaught();
                   triggerHaptic([120, 60, 120]);
                 } else if (state.imp.stage === "round_result") {
+                  state.impShouldFocusClue = false;
                   if (state.imp.imposterCaught && !state.imp.lastChanceCorrect) {
                     soundFx.playImpCaught();
                     triggerHaptic([30, 40, 60]);
@@ -5729,6 +5772,10 @@
           return arr;
         }
 
+        let impPendingLocalClue = null;
+        let impPendingLocalVote = null;
+        let impAutoSubmittedRoundKey = "";
+
         function stopImpTimers() {
           if (impTimerInterval) {
             clearInterval(impTimerInterval);
@@ -5768,7 +5815,8 @@
         function pickImpImposterIds(players) {
           const list = Array.isArray(players) ? players : [];
           const count = list.length >= 8 ? 2 : 1;
-          const shuffled = shuffleArray(list.map((p) => p.id));
+          const ids = list.map((p) => String(p.id || p.playerId || "")).filter(Boolean);
+          const shuffled = shuffleArray(ids);
           return shuffled.slice(0, Math.min(count, shuffled.length));
         }
 
@@ -5799,7 +5847,7 @@
         }
 
         function computeImpRoundPoints(players, imposterIds, imposterCaught, votedOutId, lastChanceCorrect, votesMap = {}) {
-          const impSet = new Set(Array.isArray(imposterIds) ? imposterIds : []);
+          const impSet = new Set((Array.isArray(imposterIds) ? imposterIds : []).map((id) => String(id || "")));
           const vMap = votesMap && typeof votesMap === "object" ? votesMap : {};
           const roundPoints = {};
           players.forEach((p) => {
@@ -5810,7 +5858,13 @@
 
             if (imposterCaught) {
               if (!isImp) {
-                roundPoints[pid] = votedForImposter ? 500 : -100;
+                if (votedForImposter) {
+                  roundPoints[pid] = 500;
+                } else if (myTarget) {
+                  roundPoints[pid] = -100;
+                } else {
+                  roundPoints[pid] = -200;
+                }
               } else if (pid === votedOutId && lastChanceCorrect) {
                 roundPoints[pid] = 300;
               } else {
@@ -5822,9 +5876,9 @@
               } else if (votedForImposter) {
                 roundPoints[pid] = 200;
               } else if (myTarget) {
-                roundPoints[pid] = -200;
+                roundPoints[pid] = -100;
               } else {
-                roundPoints[pid] = 0;
+                roundPoints[pid] = -200;
               }
             }
           });
@@ -5923,12 +5977,25 @@
 
             if (Date.now() >= endsAt) {
               impLastUrgentSecond = -1;
+              if (stage === "clue") {
+                const curRound = isOnline ? Number(state.room.impRound || 1) : state.imp.currentRound;
+                const autoKey = `${isOnline ? state.room.roomCode : "solo"}:R${curRound}`;
+                if (impAutoSubmittedRoundKey !== autoKey) {
+                  impAutoSubmittedRoundKey = autoKey;
+                  flushPendingImpClueDraft();
+                }
+              }
               if (isOnline) {
                 if (state.room.hostId === localPlayerId) {
-                  if (stage === "reveal_word") advanceOnlineImpToClue(state.room.roomCode, state.room);
-                  else if (stage === "clue") advanceOnlineImpToVote(state.room.roomCode, state.room);
-                  else if (stage === "vote") tallyOnlineImpVotes(state.room.roomCode, state.room);
-                  else if (stage === "last_chance") finalizeOnlineImpRound(state.room.roomCode, state.room, "", false);
+                  if (stage === "reveal_word") {
+                    advanceOnlineImpToClue(state.room.roomCode, state.room);
+                  } else if (stage === "clue" && Date.now() >= endsAt + 1400) {
+                    advanceOnlineImpToVote(state.room.roomCode, state.room);
+                  } else if (stage === "vote") {
+                    tallyOnlineImpVotes(state.room.roomCode, state.room);
+                  } else if (stage === "last_chance") {
+                    finalizeOnlineImpRound(state.room.roomCode, state.room, "", false);
+                  }
                 }
               } else {
                 if (stage === "reveal_word") impBeginLocalClue();
@@ -5938,6 +6005,24 @@
               }
             }
           }, 250);
+        }
+
+        function flushPendingImpClueDraft() {
+          if (state.phase !== "imp_playing") return false;
+          const isOnline = state.mode === "online" && state.room;
+          const stage = isOnline ? (state.room.impStage || "reveal_word") : state.imp.stage;
+          if (stage !== "clue") return false;
+          const myId = getLocalImpPlayerId();
+          const existingMap = isOnline ? (state.room.impCluesMap || state.imp.cluesMap || {}) : (state.imp.cluesMap || {});
+          if (typeof existingMap[myId] === "string" && existingMap[myId].trim().length > 0) {
+            return false;
+          }
+          const inputEl = document.getElementById("imp-clue-input");
+          const rawDraft = inputEl ? inputEl.value : state.impClueDraft;
+          const cleaned = String(rawDraft || "").trim().replace(/\s+/g, " ").slice(0, 28);
+          if (!cleaned) return false;
+          impSubmitMyClue(cleaned, { isAuto: true });
+          return true;
         }
 
         function startLocalImpGame() {
@@ -6011,6 +6096,8 @@
           state.imp.stageEndsAt = Date.now() + IMP_CLUE_SECONDS * 1000;
           state.imp.stageTimeLeft = IMP_CLUE_SECONDS;
           state.impClueDraft = "";
+          state.impShouldFocusClue = true;
+          impAutoSubmittedRoundKey = "";
           impLastUrgentSecond = -1;
           soundFx.playImpClue();
           render();
@@ -6050,6 +6137,16 @@
 
         function impBeginLocalVote() {
           if (state.phase !== "imp_playing" || state.imp.stage !== "clue") return;
+          const myId = getLocalImpPlayerId();
+          if (!state.imp.cluesMap[myId] || !String(state.imp.cluesMap[myId]).trim()) {
+            const inputEl = document.getElementById("imp-clue-input");
+            const rawDraft = inputEl ? inputEl.value : state.impClueDraft;
+            const cleaned = String(rawDraft || "").trim().replace(/\s+/g, " ").slice(0, 28);
+            if (cleaned) {
+              state.imp.cluesMap[myId] = cleaned;
+              state.impClueDraft = cleaned;
+            }
+          }
           state.imp.players.forEach((p) => {
             if (!state.imp.cluesMap[p.id] || !String(state.imp.cluesMap[p.id]).trim()) {
               state.imp.cluesMap[p.id] = "—";
@@ -6058,6 +6155,7 @@
           state.imp.stage = "vote";
           state.imp.stageEndsAt = Date.now() + IMP_VOTE_SECONDS * 1000;
           state.imp.stageTimeLeft = IMP_VOTE_SECONDS;
+          state.impShouldFocusClue = false;
           impLastUrgentSecond = -1;
           soundFx.playImpVote();
           triggerHaptic([60, 40, 60]);
@@ -6208,7 +6306,7 @@
           render();
         }
 
-        async function impSubmitMyClue(rawText) {
+        async function impSubmitMyClue(rawText, opts = {}) {
           if (state.phase !== "imp_playing") return;
           const isOnline = state.mode === "online" && state.room;
           const stage = isOnline ? (state.room.impStage || "reveal_word") : state.imp.stage;
@@ -6216,15 +6314,25 @@
           const cleaned = String(rawText || "").trim().replace(/\s+/g, " ").slice(0, 28);
           if (!cleaned) return;
           const myId = getLocalImpPlayerId();
+          const curRound = isOnline ? Number(state.room.impRound || 1) : state.imp.currentRound;
 
           state.impClueDraft = cleaned;
+          state.impShouldFocusClue = false;
           state.imp.cluesMap[myId] = cleaned;
-          soundFx.playImpClue();
-          triggerHaptic(18);
+          if (!opts.isAuto) {
+            soundFx.playImpClue();
+            triggerHaptic(18);
+          }
 
           if (isOnline) {
+            impPendingLocalClue = { round: curRound, text: cleaned };
+            state.room = {
+              ...state.room,
+              impCluesMap: { ...(state.room.impCluesMap || {}), [localPlayerId]: cleaned },
+            };
             render();
             try {
+              // Atomic per-player dot-notation update — never overwrites other players' clues
               await updateOnlineRoomDoc(state.room.roomCode, {
                 [`impCluesMap.${localPlayerId}`]: cleaned,
               });
@@ -6246,14 +6354,21 @@
           const stage = isOnline ? (state.room.impStage || "reveal_word") : state.imp.stage;
           const myId = getLocalImpPlayerId();
           if (stage !== "vote" || !targetPlayerId || targetPlayerId === myId) return;
+          const curRound = isOnline ? Number(state.room.impRound || 1) : state.imp.currentRound;
 
           state.imp.votesMap[myId] = targetPlayerId;
           soundFx.playImpVote();
           triggerHaptic(22);
 
           if (isOnline) {
+            impPendingLocalVote = { round: curRound, targetId: targetPlayerId };
+            state.room = {
+              ...state.room,
+              impVotesMap: { ...(state.room.impVotesMap || {}), [localPlayerId]: targetPlayerId },
+            };
             render();
             try {
+              // Atomic per-player dot-notation update — never overwrites other players' votes
               await updateOnlineRoomDoc(state.room.roomCode, {
                 [`impVotesMap.${localPlayerId}`]: targetPlayerId,
               });
@@ -6500,18 +6615,20 @@
 
         async function startOnlineImpMatch() {
           if (!state.room || state.room.hostId !== localPlayerId) return;
+          if (state.room.phase !== "lobby" || impOnlineActionLock) return;
           const players = getOrderedRoomPlayers(state.room);
           if (players.length < 4 || players.length > 12) {
             state.onlineError = "Imposter / Spy requires 4 to 12 players to start.";
             render();
             return;
           }
+          impOnlineActionLock = true;
           const totalR = normalizeImpTotalRounds(state.room.impTotalRounds || state.impTotalRounds);
           const category = normalizeImpCategory(state.room.impCategory || state.impCategory);
           const word = pickImpRoundWord(category, []);
           const imposterIds = pickImpImposterIds(players);
           const initScores = {};
-          players.forEach((p) => { initScores[p.id] = 0; });
+          players.forEach((p) => { initScores[String(p.id || p.playerId || "")] = 0; });
 
           try {
             await updateOnlineRoomDoc(state.room.roomCode, {
@@ -6519,6 +6636,7 @@
               impTotalRounds: totalR,
               impCategory: category,
               impRound: 1,
+              impRoundToken: `r1_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
               impStage: "reveal_word",
               impUsedWordIds: [word.id],
               impSecretWordId: word.id,
@@ -6543,13 +6661,17 @@
           } catch (err) {
             state.onlineError = formatFirebaseError(err, "Failed to start Imposter / Spy.");
             render();
+          } finally {
+            setTimeout(() => { impOnlineActionLock = false; }, 500);
           }
         }
 
         async function startOnlineImpRound(roundNum) {
           if (!state.room || state.room.hostId !== localPlayerId) return;
+          if (state.room.impStage !== "round_result" || Number(state.room.impRound || 0) >= roundNum || impOnlineActionLock) return;
           const players = getOrderedRoomPlayers(state.room);
           if (players.length < 4) return;
+          impOnlineActionLock = true;
           const category = normalizeImpCategory(state.room.impCategory || state.impCategory);
           const prevUsed = Array.isArray(state.room.impUsedWordIds) ? state.room.impUsedWordIds : [];
           const word = pickImpRoundWord(category, prevUsed);
@@ -6559,6 +6681,7 @@
             await updateOnlineRoomDoc(state.room.roomCode, {
               phase: "imp_playing",
               impRound: roundNum,
+              impRoundToken: `r${roundNum}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
               impStage: "reveal_word",
               impUsedWordIds: [...prevUsed, word.id],
               impSecretWordId: word.id,
@@ -6579,6 +6702,8 @@
           } catch (err) {
             state.onlineError = formatFirebaseError(err, "Failed to start next round.");
             render();
+          } finally {
+            setTimeout(() => { impOnlineActionLock = false; }, 500);
           }
         }
 
@@ -6599,16 +6724,9 @@
           if (!roomDoc || roomDoc.impStage !== "clue" || impOnlineActionLock) return;
           impOnlineActionLock = true;
           try {
-            const players = getOrderedRoomPlayers(roomDoc);
-            const filledClues = { ...(roomDoc.impCluesMap || {}) };
-            players.forEach((p) => {
-              if (!filledClues[p.id] || !String(filledClues[p.id]).trim()) {
-                filledClues[p.id] = "—";
-              }
-            });
+            // Never overwrite impCluesMap — each player's clue is written atomically via impCluesMap.<playerId>
             await updateOnlineRoomDoc(roomCode, {
               impStage: "vote",
-              impCluesMap: filledClues,
               impStageEndsAt: Date.now() + IMP_VOTE_SECONDS * 1000,
             });
           } catch {} finally {
@@ -6616,16 +6734,31 @@
           }
         }
 
+        async function readLatestOnlineRoomDoc(roomCode, fallbackDoc) {
+          if (state.usingTabSync || !db) {
+            return readTabSyncRoom(roomCode) || fallbackDoc;
+          }
+          try {
+            const snap = await db.collection("rooms").doc(roomCode).get();
+            if (snap.exists) return snap.data();
+          } catch {}
+          return fallbackDoc;
+        }
+
         async function tallyOnlineImpVotes(roomCode, roomDoc) {
           if (!roomDoc || roomDoc.impStage !== "vote" || impOnlineActionLock) return;
           impOnlineActionLock = true;
           try {
-            const players = getOrderedRoomPlayers(roomDoc);
-            const imposterIds = Array.isArray(roomDoc.impImposterIds) ? roomDoc.impImposterIds : [];
-            const res = tallyImpVotesPure(players, roomDoc.impVotesMap || {}, imposterIds);
+            const latestDoc = await readLatestOnlineRoomDoc(roomCode, roomDoc);
+            if (!latestDoc || latestDoc.impStage !== "vote") return;
+            const players = getOrderedRoomPlayers(latestDoc);
+            const imposterIds = Array.isArray(latestDoc.impImposterIds)
+              ? latestDoc.impImposterIds.map((id) => String(id || "")).filter(Boolean)
+              : [];
+            const res = tallyImpVotesPure(players, latestDoc.impVotesMap || {}, imposterIds);
 
             if (res.imposterCaught) {
-              const opts = buildImpLastChanceOptions(roomDoc.impSecretWordId || "", roomDoc.impSecretCategory || "places");
+              const opts = buildImpLastChanceOptions(latestDoc.impSecretWordId || "", latestDoc.impSecretCategory || "places");
               await updateOnlineRoomDoc(roomCode, {
                 impStage: "last_chance",
                 impVotedOutId: res.votedOutId,
@@ -6641,25 +6774,26 @@
                 false,
                 res.votedOutId,
                 false,
-                roomDoc.impVotesMap || {}
+                latestDoc.impVotesMap || {}
               );
-              const nextScores = { ...(roomDoc.impScores || {}) };
+              const nextScores = { ...(latestDoc.impScores || {}) };
               players.forEach((p) => {
-                nextScores[p.id] = Math.max(0, Number(nextScores[p.id] || 0) + Number(roundPoints[p.id] || 0));
+                const pid = String(p.id || p.playerId || "");
+                nextScores[pid] = Math.max(0, Number(nextScores[pid] || 0) + Number(roundPoints[pid] || 0));
               });
               const impNames = imposterIds.map((id) => {
-                const p = players.find((x) => x.id === id);
+                const p = players.find((x) => String(x.id || x.playerId || "") === id);
                 return p ? p.name : "Imposter";
               });
-              const votedOutP = players.find((x) => x.id === res.votedOutId);
-              const prevHist = Array.isArray(roomDoc.impRoundHistory) ? roomDoc.impRoundHistory : [];
-              const roundNum = Number(roomDoc.impRound || 1);
+              const votedOutP = players.find((x) => String(x.id || x.playerId || "") === res.votedOutId);
+              const prevHist = Array.isArray(latestDoc.impRoundHistory) ? latestDoc.impRoundHistory : [];
+              const roundNum = Number(latestDoc.impRound || 1);
               const nextHist = [
                 ...prevHist.filter((h) => Number(h.round) !== roundNum),
                 {
                   round: roundNum,
-                  secretWordId: roomDoc.impSecretWordId || "",
-                  secretCategory: roomDoc.impSecretCategory || "places",
+                  secretWordId: latestDoc.impSecretWordId || "",
+                  secretCategory: latestDoc.impSecretCategory || "places",
                   imposterIds: [...imposterIds],
                   imposterNames: impNames,
                   votedOutId: res.votedOutId || "",
@@ -6668,8 +6802,8 @@
                   imposterCaught: false,
                   lastChanceGuessId: "",
                   lastChanceCorrect: false,
-                  cluesMap: { ...(roomDoc.impCluesMap || {}) },
-                  votesMap: { ...(roomDoc.impVotesMap || {}) },
+                  cluesMap: { ...(latestDoc.impCluesMap || {}) },
+                  votesMap: { ...(latestDoc.impVotesMap || {}) },
                   roundPoints: { ...roundPoints },
                 },
               ];
@@ -6698,9 +6832,13 @@
           if (!roomDoc || roomDoc.impStage !== "last_chance" || impOnlineActionLock) return;
           impOnlineActionLock = true;
           try {
-            const players = getOrderedRoomPlayers(roomDoc);
-            const imposterIds = Array.isArray(roomDoc.impImposterIds) ? roomDoc.impImposterIds : [];
-            const votedOutId = roomDoc.impVotedOutId || "";
+            const latestDoc = await readLatestOnlineRoomDoc(roomCode, roomDoc);
+            if (!latestDoc || latestDoc.impStage !== "last_chance") return;
+            const players = getOrderedRoomPlayers(latestDoc);
+            const imposterIds = Array.isArray(latestDoc.impImposterIds)
+              ? latestDoc.impImposterIds.map((id) => String(id || "")).filter(Boolean)
+              : [];
+            const votedOutId = latestDoc.impVotedOutId || "";
             const correct = Boolean(isCorrect);
             const roundPoints = computeImpRoundPoints(
               players,
@@ -6708,25 +6846,26 @@
               true,
               votedOutId,
               correct,
-              roomDoc.impVotesMap || {}
+              latestDoc.impVotesMap || {}
             );
-            const nextScores = { ...(roomDoc.impScores || {}) };
+            const nextScores = { ...(latestDoc.impScores || {}) };
             players.forEach((p) => {
-              nextScores[p.id] = Math.max(0, Number(nextScores[p.id] || 0) + Number(roundPoints[p.id] || 0));
+              const pid = String(p.id || p.playerId || "");
+              nextScores[pid] = Math.max(0, Number(nextScores[pid] || 0) + Number(roundPoints[pid] || 0));
             });
             const impNames = imposterIds.map((id) => {
-              const p = players.find((x) => x.id === id);
+              const p = players.find((x) => String(x.id || x.playerId || "") === id);
               return p ? p.name : "Imposter";
             });
-            const votedOutP = players.find((x) => x.id === votedOutId);
-            const prevHist = Array.isArray(roomDoc.impRoundHistory) ? roomDoc.impRoundHistory : [];
-            const roundNum = Number(roomDoc.impRound || 1);
+            const votedOutP = players.find((x) => String(x.id || x.playerId || "") === votedOutId);
+            const prevHist = Array.isArray(latestDoc.impRoundHistory) ? latestDoc.impRoundHistory : [];
+            const roundNum = Number(latestDoc.impRound || 1);
             const nextHist = [
               ...prevHist.filter((h) => Number(h.round) !== roundNum),
               {
                 round: roundNum,
-                secretWordId: roomDoc.impSecretWordId || "",
-                secretCategory: roomDoc.impSecretCategory || "places",
+                secretWordId: latestDoc.impSecretWordId || "",
+                secretCategory: latestDoc.impSecretCategory || "places",
                 imposterIds: [...imposterIds],
                 imposterNames: impNames,
                 votedOutId,
@@ -6735,8 +6874,8 @@
                 imposterCaught: true,
                 lastChanceGuessId: guessId || "",
                 lastChanceCorrect: correct,
-                cluesMap: { ...(roomDoc.impCluesMap || {}) },
-                votesMap: { ...(roomDoc.impVotesMap || {}) },
+                cluesMap: { ...(latestDoc.impCluesMap || {}) },
+                votesMap: { ...(latestDoc.impVotesMap || {}) },
                 roundPoints: { ...roundPoints },
               },
             ];
@@ -6933,8 +7072,8 @@
                 </div>
 
                 <div class="space-y-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-600 leading-relaxed">
-                  <p><strong class="text-emerald-800">Caught:</strong> Correct voters earn <strong class="font-mono-tabular">+500 pts</strong> · Wrong/missed votes <strong class="font-mono-tabular text-rose-700">-100 pts</strong>. Caught Imposter gets 10s <strong>Last Chance</strong> (<strong class="font-mono-tabular">+300 pts</strong>).</p>
-                  <p><strong class="text-rose-700">Escaped / Tie:</strong> Imposter wins <strong class="font-mono-tabular">+1000 pts</strong> · Spotters earn <strong class="font-mono-tabular text-emerald-700">+200 pts</strong> · Wrong votes <strong class="font-mono-tabular text-rose-700">-200 pts</strong>.</p>
+                  <p><strong class="text-emerald-800">Caught:</strong> Correct voters <strong class="font-mono-tabular">+500 pts</strong> · Wrong vote <strong class="font-mono-tabular text-rose-700">-100 pts</strong> · Did not vote <strong class="font-mono-tabular text-red-900">-200 pts</strong>. Caught Imposter gets 10s <strong>Last Chance</strong> (<strong class="font-mono-tabular">+300 pts</strong>).</p>
+                  <p><strong class="text-rose-700">Escaped / Tie:</strong> Imposter wins <strong class="font-mono-tabular">+1000 pts</strong> · Correct spotters <strong class="font-mono-tabular text-emerald-700">+200 pts</strong> · Wrong vote <strong class="font-mono-tabular text-rose-700">-100 pts</strong> · Did not vote <strong class="font-mono-tabular text-red-900">-200 pts</strong>.</p>
                 </div>
 
                 ${state.mode !== "online" ? `
@@ -8695,12 +8834,13 @@
           const stage = isOnline ? (state.room.impStage || "reveal_word") : state.imp.stage;
           const secretWordId = isOnline ? (state.room.impSecretWordId || "") : state.imp.secretWordId;
           const secretCategory = isOnline ? (state.room.impSecretCategory || "places") : state.imp.secretCategory;
-          const imposterIds = isOnline
+          const imposterIds = (isOnline
             ? (Array.isArray(state.room.impImposterIds) ? state.room.impImposterIds : [])
-            : (Array.isArray(state.imp.imposterIds) ? state.imp.imposterIds : []);
+            : (Array.isArray(state.imp.imposterIds) ? state.imp.imposterIds : [])
+          ).map((id) => String(id || "")).filter(Boolean);
           const stageEndsAt = isOnline ? Number(state.room.impStageEndsAt || 0) : Number(state.imp.stageEndsAt || 0);
-          const cluesMap = isOnline ? (state.room.impCluesMap || {}) : (state.imp.cluesMap || {});
-          const votesMap = isOnline ? (state.room.impVotesMap || {}) : (state.imp.votesMap || {});
+          const cluesMap = isOnline ? (state.imp.cluesMap || state.room.impCluesMap || {}) : (state.imp.cluesMap || {});
+          const votesMap = isOnline ? (state.imp.votesMap || state.room.impVotesMap || {}) : (state.imp.votesMap || {});
           const votedOutId = isOnline ? (state.room.impVotedOutId || "") : state.imp.votedOutId;
           const wasTie = isOnline ? Boolean(state.room.impWasTie) : Boolean(state.imp.wasTie);
           const imposterCaught = isOnline ? Boolean(state.room.impImposterCaught) : Boolean(state.imp.imposterCaught);
@@ -8717,10 +8857,10 @@
 
           const wordObj = IMPOSTER_WORD_BY_ID[secretWordId] || IMPOSTER_WORD_BANK[0];
           const catObj = IMPOSTER_CAT_BY_ID[secretCategory] || IMPOSTER_CATEGORIES[1];
-          const amImposter = imposterIds.includes(myId);
+          const amImposter = imposterIds.includes(String(myId));
           const imposterCount = Math.max(1, imposterIds.length);
-          const imposterPlayers = players.filter((p) => imposterIds.includes(p.id || p.playerId));
-          const otherImposters = imposterPlayers.filter((p) => (p.id || p.playerId) !== myId);
+          const imposterPlayers = players.filter((p) => imposterIds.includes(String(p.id || p.playerId || "")));
+          const otherImposters = imposterPlayers.filter((p) => String(p.id || p.playerId || "") !== String(myId));
           const votedOutPlayer = players.find((p) => (p.id || p.playerId) === votedOutId) || null;
           const isMyLastChance = stage === "last_chance" && Boolean(votedOutId) && votedOutId === myId;
 
@@ -8860,41 +9000,43 @@
           } else if (stage === "clue") {
             stageBodyHtml = `
               <section class="space-y-4">
-                ${renderSecretDossierHtml(true)}
-
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 class="font-display text-lg font-extrabold text-slate-900">Submit Your 1–2 Word Clue</h2>
-                      <p class="text-xs text-slate-500">All clues stay hidden until everyone submits or the 30s timer ends.</p>
+                <div id="imp-clue-hero-card" class="${myClue ? "border-emerald-300 bg-white" : "imp-clue-glow border-emerald-500 bg-gradient-to-b from-emerald-50/90 via-white to-white"} imp-card-enter rounded-2xl border-2 p-5 sm:p-6 shadow-md space-y-4">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="space-y-1">
+                      <h2 class="font-display text-lg sm:text-xl font-extrabold text-emerald-950 leading-snug">
+                        ✍️ നിങ്ങളുടെ സൂചന ഇവിടെ എഴുതുക · Type your clue below
+                      </h2>
+                      <p class="text-xs sm:text-sm text-slate-600">
+                        All clues stay hidden until everyone submits or the 45s timer ends. Typed text auto-submits at 0s!
+                      </p>
                     </div>
-                    <span class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 font-mono-tabular text-xs font-bold text-sky-900">
+                    <span class="shrink-0 rounded-lg border border-emerald-200 bg-emerald-100/80 px-3 py-1 font-mono-tabular text-xs font-extrabold text-emerald-900">
                       ${submittedCount}/${players.length} Ready
                     </span>
                   </div>
 
                   ${myClue ? `
-                    <div class="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 text-center space-y-1">
-                      <p class="text-xs font-bold uppercase tracking-wide text-emerald-700">✓ Clue Locked In</p>
-                      <p class="font-display text-xl font-extrabold text-emerald-950">"${escapeHtml(myClue)}"</p>
+                    <div class="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-4 text-center space-y-1">
+                      <p class="text-xs font-extrabold uppercase tracking-wide text-emerald-700">✓ Clue Locked In · സൂചന സമർപ്പിച്ചു</p>
+                      <p class="font-display text-2xl font-extrabold text-emerald-950">"${escapeHtml(myClue)}"</p>
                       <p class="text-xs text-emerald-800">Waiting for remaining players to submit...</p>
                     </div>` : `
-                    <form id="imp-clue-form" class="flex flex-col sm:flex-row gap-2.5">
+                    <form id="imp-clue-form" class="space-y-3">
                       <input id="imp-clue-input" type="text" maxlength="28" autocomplete="off"
                         value="${escapeHtml(state.impClueDraft)}"
                         placeholder="${amImposter ? "Blend in with a smart 1–2 word clue..." : "Type a short 1–2 word clue (Malayalam / English)..."}"
-                        class="flex-1 min-h-[46px] rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm sm:text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                        class="w-full min-h-[56px] rounded-xl border-2 border-emerald-500/80 bg-white px-4 py-3.5 text-[1.1rem] leading-snug font-bold text-slate-900 placeholder:text-slate-400 shadow-xs focus:border-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/25" />
                       <button type="submit"
-                        class="min-h-[46px] rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 whitespace-nowrap">
-                        Submit Clue →
+                        class="w-full min-h-[52px] rounded-xl bg-emerald-700 px-6 py-3.5 text-base font-extrabold text-white shadow-md hover:bg-emerald-800 active:scale-[0.99] transition-all">
+                        Submit Clue · സമർപ്പിക്കുക
                       </button>
                     </form>`}
 
-                  <div class="pt-1">
+                  <div class="pt-1 border-t border-slate-100">
                     <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">Submission Status</p>
                     <div class="flex flex-wrap gap-2">
                       ${players.map((p, idx) => {
-                        const pid = p.id || p.playerId;
+                        const pid = String(p.id || p.playerId || "");
                         const done = typeof cluesMap[pid] === "string" && cluesMap[pid].trim().length > 0;
                         return `
                           <span class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
@@ -8908,6 +9050,8 @@
                     </div>
                   </div>
                 </div>
+
+                ${renderSecretDossierHtml(true)}
               </section>`;
           } else if (stage === "vote") {
             stageBodyHtml = `
@@ -9057,9 +9201,9 @@
               : "🕵️ Imposter Escaped! · ഒറ്റുകാരൻ രക്ഷപ്പെട്ടു!";
             const outcomeSub = imposterCaught
               ? (lastChanceCorrect
-                  ? `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} guessed "${wordObj.ml} (${wordObj.en})" (+300 rescue) · Correct voters +500 · Wrong/missed votes -100`
-                  : `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} was caught${guessWordObj ? ` (guessed ${guessWordObj.ml})` : " (time up)"} · Correct voters +500 · Wrong/missed votes -100`)
-              : `${wasTie ? "Votes ended in a tie!" : votedOutPlayer ? `${votedOutPlayer.name} was voted out — innocent!` : "No majority reached!"} Imposter${imposterPlayers.length > 1 ? "s" : ""} +1000 · Correct spotters +200 · Wrong votes -200`;
+                  ? `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} guessed "${wordObj.ml} (${wordObj.en})" (+300 rescue) · Correct +500 · Wrong vote -100 · No vote -200`
+                  : `${votedOutPlayer ? votedOutPlayer.name : "Imposter"} was caught${guessWordObj ? ` (guessed ${guessWordObj.ml})` : " (time up)"} · Correct +500 · Wrong vote -100 · No vote -200`)
+              : `${wasTie ? "Votes ended in a tie!" : votedOutPlayer ? `${votedOutPlayer.name} was voted out — innocent!` : "No majority reached!"} Imposter${imposterPlayers.length > 1 ? "s" : ""} +1000 · Correct spotters +200 · Wrong vote -100 · No vote -200`;
 
             const playerById = {};
             players.forEach((pl, i) => {
@@ -9095,16 +9239,18 @@
                       const pid = String(p.id || p.playerId || "");
                       const isImp = imposterIds.includes(pid);
                       const wasOut = pid === votedOutId;
-                      const clueText = cluesMap[pid] || "—";
+                      const clueText = (typeof cluesMap[pid] === "string" && cluesMap[pid].trim()) ? cluesMap[pid].trim() : "—";
                       const pts = Number(roundPoints[pid] || 0);
                       const ptsLabel = pts > 0 ? `+${pts}` : `${pts}`;
                       const ptsBadgeClass = pts >= 1000
                         ? "bg-rose-600 text-white"
                         : pts > 0
                           ? "bg-emerald-100 text-emerald-900"
-                          : pts < 0
-                            ? "bg-rose-100 text-rose-800 border border-rose-200"
-                            : "bg-slate-200 text-slate-600";
+                          : pts <= -200
+                            ? "bg-red-900 text-white border border-red-950"
+                            : pts < 0
+                              ? "bg-rose-100 text-rose-700 border border-rose-200"
+                              : "bg-slate-200 text-slate-600";
 
                       const targetId = votesMap[pid] ? String(votesMap[pid]) : "";
                       const targetPlayer = targetId ? playerById[targetId] : null;
@@ -9117,7 +9263,9 @@
                             : votedForImp
                               ? `<p class="text-xs font-semibold text-emerald-700">Voted for: ${escapeHtml(targetPlayer.name)} ✓</p>`
                               : `<p class="text-xs font-semibold text-rose-700">Voted for: ${escapeHtml(targetPlayer.name)} ✗</p>`)
-                        : `<p class="text-xs font-semibold ${isImp ? "text-slate-500" : "text-rose-600"}">Did not vote</p>`;
+                        : (isImp
+                            ? `<p class="text-xs font-semibold text-slate-500">Did not vote</p>`
+                            : `<p class="text-xs font-extrabold text-red-900">Did not vote (-200)</p>`);
 
                       const votedByHtml = votersForMe.length > 0
                         ? `
@@ -9292,7 +9440,7 @@
                         <div class="flex items-center gap-2.5 shrink-0 font-mono-tabular">
                           ${delta !== null ? `
                             <span class="rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                              delta > 0 ? "bg-emerald-100 text-emerald-800" : delta < 0 ? "bg-rose-100 text-rose-800" : "bg-slate-100 text-slate-500"
+                              delta > 0 ? "bg-emerald-100 text-emerald-800" : delta <= -200 ? "bg-red-900 text-white" : delta < 0 ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-500"
                             }">${delta > 0 ? `+${delta}` : `${delta}`}</span>` : ""}
                           <span class="text-sm sm:text-base font-extrabold text-emerald-800">${s.totalScore} pts</span>
                         </div>
@@ -13245,15 +13393,16 @@
                       <p>1 Imposter is secretly picked in 4–7 player rooms (<strong>2 Imposters</strong> in 8–12 player rooms). Regular players receive the Category and the bilingual <strong>Secret Word</strong>; the Imposter only sees the Category and must blend in.</p>
                     </div>
                     <div class="space-y-1">
-                      <h3 class="font-bold text-slate-900">2. Clue Phase (30s) &amp; Live Voting (45s)</h3>
-                      <p>Every player submits a subtle 1–2 word clue in Malayalam or English. Once all clues are in, they reveal side-by-side and everyone votes on who the Imposter is.</p>
+                      <h3 class="font-bold text-slate-900">2. Clue Phase (45s) &amp; Live Voting (45s)</h3>
+                      <p>Every player submits a subtle 1–2 word clue in Malayalam or English (any typed text auto-submits at 0s). Once all clues are in, they reveal side-by-side and everyone votes on who the Imposter is.</p>
                     </div>
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">3. Catch, Last Chance &amp; Escape Scoring</h3>
                       <ul class="list-disc pl-5 space-y-1">
-                        <li><strong class="text-emerald-700">Imposter Caught:</strong> Regular players who voted for the Imposter earn <strong>+500 pts</strong>. Wrong or missed votes lose <strong class="text-rose-700">-100 pts</strong>.</li>
+                        <li><strong class="text-emerald-700">Imposter Caught:</strong> Regular players who voted for the Imposter earn <strong>+500 pts</strong>.</li>
                         <li><strong class="text-amber-700">Last Chance Guess (10s):</strong> The caught Imposter gets 4 words from the category — guessing the exact secret word rescues <strong>+300 pts</strong>!</li>
-                        <li><strong class="text-rose-700">Imposter Escapes / Tie:</strong> The Imposter(s) win <strong>+1000 pts</strong>. Regular players who still spotted the Imposter earn <strong class="text-emerald-700">+200 pts</strong>, while wrong votes lose <strong class="text-rose-700">-200 pts</strong> (minimum cumulative score is 0 pts).</li>
+                        <li><strong class="text-rose-700">Imposter Escapes / Tie:</strong> The Imposter(s) win <strong>+1000 pts</strong>, while regular players who still spotted the Imposter earn <strong class="text-emerald-700">+200 pts</strong>.</li>
+                        <li><strong class="text-red-900">Voting Penalties:</strong> Regular players who vote for an innocent player lose <strong class="text-rose-700">-100 pts</strong>; abstaining / not voting loses <strong class="text-red-900">-200 pts</strong> (minimum cumulative score is 0 pts).</li>
                       </ul>
                     </div>
                   ` : isKp ? `
@@ -13692,6 +13841,13 @@
             const first = document.getElementById("cat-name");
             if (first && document.activeElement === document.body) {
               try { first.focus({ preventScroll: true }); } catch { first.focus(); }
+            }
+          }
+          if (state.phase === "imp_playing" && state.impShouldFocusClue && !state.backConfirmOpen) {
+            const clueInput = document.getElementById("imp-clue-input");
+            if (clueInput) {
+              state.impShouldFocusClue = false;
+              try { clueInput.focus({ preventScroll: true }); } catch { clueInput.focus(); }
             }
           }
         }
