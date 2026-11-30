@@ -348,6 +348,68 @@
       .imp-clue-glow {
         animation: impClueGlow 1.9s ease-in-out infinite;
       }
+      /* Imposter Secret Dossier 3D Flip Reveal */
+      .imp-dossier-scene {
+        perspective: 1200px;
+      }
+      .imp-dossier-card {
+        display: grid;
+        position: relative;
+        transform-style: preserve-3d;
+        transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform;
+      }
+      .imp-dossier-card.imp-dossier-flipped {
+        transform: rotateY(180deg);
+      }
+      .imp-dossier-face {
+        grid-area: 1 / 1;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+      }
+      .imp-dossier-front {
+        transform: rotateY(0deg);
+      }
+      .imp-dossier-back {
+        transform: rotateY(180deg);
+        position: relative;
+        overflow: hidden;
+      }
+      .imp-dossier-card:not(.imp-dossier-flipped) .imp-dossier-back {
+        pointer-events: none;
+      }
+      .imp-dossier-card.imp-dossier-flipped .imp-dossier-front {
+        pointer-events: none;
+      }
+      @keyframes impSealPulse {
+        0%, 100% {
+          transform: scale(1);
+          box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45);
+        }
+        50% {
+          transform: scale(1.06);
+          box-shadow: 0 0 0 12px rgba(251, 191, 36, 0);
+        }
+      }
+      .imp-seal-pulse {
+        animation: impSealPulse 1.5s ease-in-out infinite;
+      }
+      @keyframes impShineSweep {
+        0% {
+          transform: translateX(-140%) skewX(-22deg);
+          opacity: 0;
+        }
+        30% {
+          opacity: 0.4;
+        }
+        100% {
+          transform: translateX(240%) skewX(-22deg);
+          opacity: 0;
+        }
+      }
+      .imp-dossier-card.imp-dossier-flipped .imp-dossier-shine {
+        animation: impShineSweep 0.95s 0.35s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+      }
       @media (prefers-reduced-motion: reduce) {
         .lobby-float-emoji {
           animation-duration: 0.9s;
@@ -365,10 +427,13 @@
         .kp-police-active-banner,
         .imp-card-enter,
         .imp-last-chance-banner,
-        .imp-clue-glow {
+        .imp-clue-glow,
+        .imp-seal-pulse,
+        .imp-dossier-shine {
           animation: none;
         }
-        .kp-chit-card {
+        .kp-chit-card,
+        .imp-dossier-card {
           transition-duration: 0.15s;
         }
       }
@@ -1401,6 +1466,7 @@
           impClueDraft: "",
           impChatDraft: "",
           impPeekHidden: false,
+          impRevealFlipped: false,
           impShouldFocusClue: false,
           // Active local session
           activePlayers: [],
@@ -2670,13 +2736,15 @@
                   state.impClueDraft = "";
                   state.impChatDraft = "";
                   state.impPeekHidden = false;
+                  state.impRevealFlipped = false;
                   state.impShouldFocusClue = false;
                   impPendingLocalClue = null;
                   impPendingLocalVote = null;
                   impAutoSubmittedRoundKey = "";
                   clearReviewChatToasts();
-                  soundFx.playImpReveal();
+                  scheduleImpRevealFlip(state.imp.currentRound);
                 } else if (state.imp.stage === "clue") {
+                  state.impRevealFlipped = true;
                   if (prevImpRound !== state.imp.currentRound || prevImpStage !== "clue") {
                     state.impClueDraft = mergedClues[localPlayerId] || "";
                     state.impShouldFocusClue = true;
@@ -5775,17 +5843,77 @@
         let impPendingLocalClue = null;
         let impPendingLocalVote = null;
         let impAutoSubmittedRoundKey = "";
+        let impRevealFlipTimeout = null;
 
         function stopImpTimers() {
           if (impTimerInterval) {
             clearInterval(impTimerInterval);
             impTimerInterval = null;
           }
+          if (impRevealFlipTimeout) {
+            clearTimeout(impRevealFlipTimeout);
+            impRevealFlipTimeout = null;
+          }
           if (impBotTimeouts.length > 0) {
             impBotTimeouts.forEach((tid) => clearTimeout(tid));
             impBotTimeouts = [];
           }
           impLastUrgentSecond = -1;
+        }
+
+        function scheduleImpRevealFlip(expectedRound) {
+          if (impRevealFlipTimeout) {
+            clearTimeout(impRevealFlipTimeout);
+            impRevealFlipTimeout = null;
+          }
+          impRevealFlipTimeout = setTimeout(() => {
+            impRevealFlipTimeout = null;
+            if (state.phase !== "imp_playing") return;
+            const isOnline = state.mode === "online" && state.room;
+            const stage = isOnline ? (state.room.impStage || "reveal_word") : state.imp.stage;
+            const curRound = isOnline ? Number(state.room.impRound || 1) : state.imp.currentRound;
+            if (stage !== "reveal_word" || curRound !== expectedRound || state.impRevealFlipped) return;
+
+            state.impRevealFlipped = true;
+            state.impPeekHidden = false;
+            const cardEl = document.getElementById("imp-dossier-card");
+            if (cardEl) {
+              cardEl.classList.add("imp-dossier-flipped");
+              cardEl.setAttribute("data-revealed", "true");
+            } else {
+              render();
+            }
+            soundFx.playKpChitFlip();
+            soundFx.playImpReveal();
+            triggerHaptic([25, 45, 35]);
+          }, 650);
+        }
+
+        function impToggleDossierFlip() {
+          if (state.phase !== "imp_playing") return;
+          if (impRevealFlipTimeout) {
+            clearTimeout(impRevealFlipTimeout);
+            impRevealFlipTimeout = null;
+          }
+          const isOnline = state.mode === "online" && state.room;
+          const stage = isOnline ? (state.room.impStage || "reveal_word") : state.imp.stage;
+          const currentlyRevealed = (stage === "reveal_word" ? state.impRevealFlipped : true) && !state.impPeekHidden;
+          if (currentlyRevealed) {
+            state.impPeekHidden = true;
+          } else {
+            state.impRevealFlipped = true;
+            state.impPeekHidden = false;
+          }
+          const nextRevealed = !currentlyRevealed;
+          soundFx.playKpChitFlip();
+          triggerHaptic(18);
+          const cardEl = document.getElementById("imp-dossier-card");
+          if (cardEl) {
+            cardEl.classList.toggle("imp-dossier-flipped", nextRevealed);
+            cardEl.setAttribute("data-revealed", nextRevealed ? "true" : "false");
+          } else {
+            render();
+          }
         }
 
         function getLocalImpPlayerId() {
@@ -5909,7 +6037,7 @@
               playerId: pid,
               playerName: p.name || `Player ${idx + 1}`,
               avatar: getPlayerAvatar(p, idx),
-              totalScore: Math.max(0, Number((scoresMap && scoresMap[pid]) || 0)),
+              totalScore: Number((scoresMap && scoresMap[pid]) || 0),
               timesImposter,
               imposterWins,
               catches,
@@ -6083,19 +6211,25 @@
           state.impClueDraft = "";
           state.impChatDraft = "";
           state.impPeekHidden = false;
+          state.impRevealFlipped = false;
           clearReviewChatToasts();
 
-          soundFx.playImpReveal();
           startImpTimerLoop();
           render();
+          scheduleImpRevealFlip(roundNum);
         }
 
         function impBeginLocalClue() {
           if (state.phase !== "imp_playing" || state.imp.stage !== "reveal_word") return;
+          if (impRevealFlipTimeout) {
+            clearTimeout(impRevealFlipTimeout);
+            impRevealFlipTimeout = null;
+          }
           state.imp.stage = "clue";
           state.imp.stageEndsAt = Date.now() + IMP_CLUE_SECONDS * 1000;
           state.imp.stageTimeLeft = IMP_CLUE_SECONDS;
           state.impClueDraft = "";
+          state.impRevealFlipped = true;
           state.impShouldFocusClue = true;
           impAutoSubmittedRoundKey = "";
           impLastUrgentSecond = -1;
@@ -6261,7 +6395,7 @@
           );
 
           players.forEach((p) => {
-            state.imp.scores[p.id] = Math.max(0, Number(state.imp.scores[p.id] || 0) + Number(roundPoints[p.id] || 0));
+            state.imp.scores[p.id] = Number(state.imp.scores[p.id] || 0) + Number(roundPoints[p.id] || 0);
           });
 
           state.imp.stage = "round_result";
@@ -6779,7 +6913,7 @@
               const nextScores = { ...(latestDoc.impScores || {}) };
               players.forEach((p) => {
                 const pid = String(p.id || p.playerId || "");
-                nextScores[pid] = Math.max(0, Number(nextScores[pid] || 0) + Number(roundPoints[pid] || 0));
+                nextScores[pid] = Number(nextScores[pid] || 0) + Number(roundPoints[pid] || 0);
               });
               const impNames = imposterIds.map((id) => {
                 const p = players.find((x) => String(x.id || x.playerId || "") === id);
@@ -6851,7 +6985,7 @@
             const nextScores = { ...(latestDoc.impScores || {}) };
             players.forEach((p) => {
               const pid = String(p.id || p.playerId || "");
-              nextScores[pid] = Math.max(0, Number(nextScores[pid] || 0) + Number(roundPoints[pid] || 0));
+              nextScores[pid] = Number(nextScores[pid] || 0) + Number(roundPoints[pid] || 0);
             });
             const impNames = imposterIds.map((id) => {
               const p = players.find((x) => String(x.id || x.playerId || "") === id);
@@ -8904,24 +9038,36 @@
           const standings = buildImpStandingsList(players, scoresMap, roundHistory);
 
           const renderSecretDossierHtml = (compact = false) => {
-            if (state.impPeekHidden) {
-              return `
-                <button type="button" id="imp-peek-toggle" data-action="imp-toggle-peek"
-                  class="w-full rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 ${compact ? "px-4 py-3" : "px-5 py-8"} text-center transition-colors hover:border-emerald-400 hover:bg-emerald-50/40">
-                  <p class="text-xs font-bold uppercase tracking-wider text-slate-500">🔒 Secret Hidden</p>
-                  <p class="mt-1 font-display ${compact ? "text-sm" : "text-lg"} font-extrabold text-slate-800">
-                    ടാപ്പ് ചെയ്ത് കാണുക · Tap to Peek
+            const isRevealed = (stage === "reveal_word" ? state.impRevealFlipped : true) && !state.impPeekHidden;
+            const frontCoverHtml = `
+              <button type="button" id="imp-peek-toggle" data-action="imp-toggle-peek"
+                class="imp-dossier-face imp-dossier-front w-full rounded-2xl border-2 border-amber-400/55 bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 ${compact ? "px-4 py-4" : "px-5 py-9 sm:py-11"} text-center text-white shadow-lg flex flex-col items-center justify-center gap-2.5 cursor-pointer hover:border-amber-300 transition-colors">
+                <div class="imp-seal-pulse inline-flex ${compact ? "h-10 w-10 text-xl" : "h-16 w-16 text-3xl"} items-center justify-center rounded-full border-2 border-amber-300/70 bg-amber-400/15 shadow-md" aria-hidden="true">
+                  ${state.impPeekHidden ? "🔒" : "🕵️"}
+                </div>
+                <div class="space-y-1">
+                  <p class="text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                    ${state.impPeekHidden ? "🔒 Secret Hidden · രഹസ്യം മറച്ചു" : `CLASSIFIED DOSSIER · ROUND ${currentRound}`}
                   </p>
-                </button>`;
-            }
-            if (amImposter) {
-              return `
-                <div class="imp-card-enter rounded-2xl border-2 border-rose-300 bg-gradient-to-br from-rose-950 via-rose-900 to-slate-900 ${compact ? "p-3.5 sm:p-4" : "p-5 sm:p-7"} text-white shadow-md">
+                  <p class="font-display ${compact ? "text-base" : "text-xl sm:text-2xl"} font-extrabold text-white">
+                    ${state.impPeekHidden ? "ടാപ്പ് ചെയ്ത് കാണുക · Tap to Peek" : "നിങ്ങളുടെ രഹസ്യ റോൾ തുറക്കുന്നു..."}
+                  </p>
+                  ${!compact ? `
+                    <p class="text-xs font-semibold text-emerald-200/85">
+                      ${state.impPeekHidden ? "Flip card to inspect your secret word or role" : "Uncovering your secret card · Tap to flip now"}
+                    </p>` : ""}
+                </div>
+              </button>`;
+
+            const backRevealHtml = amImposter
+              ? `
+                <div class="imp-dossier-face imp-dossier-back rounded-2xl border-2 border-rose-300 bg-gradient-to-br from-rose-950 via-rose-900 to-slate-900 ${compact ? "p-3.5 sm:p-4" : "p-5 sm:p-7"} text-white shadow-md">
+                  <span class="imp-dossier-shine pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent" aria-hidden="true"></span>
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/25 border border-rose-400/40 px-2.5 py-1 text-xs font-extrabold text-rose-100">
                       🕵️ IMPOSTER · ഒറ്റുകാരൻ
                     </span>
-                    <button type="button" id="imp-peek-toggle" data-action="imp-toggle-peek"
+                    <button type="button" id="imp-peek-hide" data-action="imp-toggle-peek"
                       class="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/20 whitespace-nowrap">
                       🙈 Hide Screen
                     </button>
@@ -8935,7 +9081,7 @@
                     </div>
                     <div class="${compact ? "" : "pt-2"}">
                       <span class="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-400/15 px-3 py-1.5 text-xs sm:text-sm font-bold text-amber-200">
-                        <span>Category: ${escapeHtml(catObj.icon)} ${escapeHtml(catObj.ml)} (${escapeHtml(catObj.en)})</span>
+                        <span>Category: ${escapeHtml(catObj.emoji || "")} ${escapeHtml(catObj.ml)} (${escapeHtml(catObj.en)})</span>
                       </span>
                     </div>
                   </div>
@@ -8948,33 +9094,41 @@
                     <p class="mt-2.5 text-center text-xs font-semibold text-amber-200">
                       🤝 Fellow Imposter: ${otherImposters.map((p) => `${escapeHtml(p.avatar || "🕵️")} ${escapeHtml(p.name)}`).join(", ")}
                     </p>` : ""}
+                </div>`
+              : `
+                <div class="imp-dossier-face imp-dossier-back rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-800 ${compact ? "p-3.5 sm:p-4" : "p-5 sm:p-7"} text-white shadow-md">
+                  <span class="imp-dossier-shine pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent" aria-hidden="true"></span>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 rounded-lg bg-white/15 border border-white/25 px-2.5 py-1 text-xs font-bold text-emerald-100">
+                      ${escapeHtml(catObj.emoji || "")} ${escapeHtml(catObj.ml)} (${escapeHtml(catObj.en)})
+                    </span>
+                    <button type="button" id="imp-peek-hide" data-action="imp-toggle-peek"
+                      class="rounded-lg border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/20 whitespace-nowrap">
+                      🙈 Hide Screen
+                    </button>
+                  </div>
+                  <div class="${compact ? "mt-2 flex flex-wrap items-baseline gap-2" : "mt-4 text-center space-y-1.5"}">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200">${compact ? "Secret Word:" : "രഹസ്യ വാക്ക് · Secret Word"}</p>
+                    <p class="font-display ${compact ? "text-xl sm:text-2xl" : "text-3xl sm:text-5xl"} font-extrabold tracking-tight text-white">
+                      ${escapeHtml(wordObj.ml)}
+                    </p>
+                    <p class="${compact ? "text-sm sm:text-base" : "text-base sm:text-xl"} font-bold text-amber-300">
+                      (${escapeHtml(wordObj.en)})
+                    </p>
+                  </div>
+                  ${!compact ? `
+                    <p class="mt-4 rounded-xl bg-black/20 px-3.5 py-2.5 text-center text-xs sm:text-sm text-emerald-100 leading-relaxed">
+                      വാക്ക് നേരിട്ട് പറയാതെ ഒരു ചെറിയ 1–2 വാക്കുള്ള സൂചന നൽകുക · ഒറ്റുകാരനെ കണ്ടെത്തുക!
+                      <span class="block text-[11px] text-emerald-200/90 mt-0.5">Give a subtle 1–2 word clue that proves you know the word without making it obvious to the Imposter.</span>
+                    </p>` : ""}
                 </div>`;
-            }
+
             return `
-              <div class="imp-card-enter rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-800 ${compact ? "p-3.5 sm:p-4" : "p-5 sm:p-7"} text-white shadow-md">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="inline-flex items-center gap-1.5 rounded-lg bg-white/15 border border-white/25 px-2.5 py-1 text-xs font-bold text-emerald-100">
-                    ${escapeHtml(catObj.icon)} ${escapeHtml(catObj.ml)} (${escapeHtml(catObj.en)})
-                  </span>
-                  <button type="button" id="imp-peek-toggle" data-action="imp-toggle-peek"
-                    class="rounded-lg border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/20 whitespace-nowrap">
-                    🙈 Hide Screen
-                  </button>
+              <div id="imp-dossier-scene" class="imp-dossier-scene">
+                <div id="imp-dossier-card" data-revealed="${isRevealed ? "true" : "false"}" class="imp-dossier-card ${isRevealed ? "imp-dossier-flipped" : ""}">
+                  ${frontCoverHtml}
+                  ${backRevealHtml}
                 </div>
-                <div class="${compact ? "mt-2 flex flex-wrap items-baseline gap-2" : "mt-4 text-center space-y-1.5"}">
-                  <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200">${compact ? "Secret Word:" : "രഹസ്യ വാക്ക് · Secret Word"}</p>
-                  <p class="font-display ${compact ? "text-xl sm:text-2xl" : "text-3xl sm:text-5xl"} font-extrabold tracking-tight text-white">
-                    ${escapeHtml(wordObj.ml)}
-                  </p>
-                  <p class="${compact ? "text-sm sm:text-base" : "text-base sm:text-xl"} font-bold text-amber-300">
-                    (${escapeHtml(wordObj.en)})
-                  </p>
-                </div>
-                ${!compact ? `
-                  <p class="mt-4 rounded-xl bg-black/20 px-3.5 py-2.5 text-center text-xs sm:text-sm text-emerald-100 leading-relaxed">
-                    വാക്ക് നേരിട്ട് പറയാതെ ഒരു ചെറിയ 1–2 വാക്കുള്ള സൂചന നൽകുക · ഒറ്റുകാരനെ കണ്ടെത്തുക!
-                    <span class="block text-[11px] text-emerald-200/90 mt-0.5">Give a subtle 1–2 word clue that proves you know the word without making it obvious to the Imposter.</span>
-                  </p>` : ""}
               </div>`;
           };
 
@@ -9442,7 +9596,7 @@
                             <span class="rounded px-1.5 py-0.5 text-[11px] font-bold ${
                               delta > 0 ? "bg-emerald-100 text-emerald-800" : delta <= -200 ? "bg-red-900 text-white" : delta < 0 ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-500"
                             }">${delta > 0 ? `+${delta}` : `${delta}`}</span>` : ""}
-                          <span class="text-sm sm:text-base font-extrabold text-emerald-800">${s.totalScore} pts</span>
+                          <span class="text-sm sm:text-base font-extrabold ${s.totalScore < 0 ? "text-rose-700" : "text-emerald-800"}">${s.totalScore} pts</span>
                         </div>
                       </div>`;
                   }).join("")}
@@ -11819,7 +11973,7 @@
             ctx.fillText(`${s.catches || 0} Catches · ${s.imposterWins || 0} Spy Wins`, CONTENT_X + CONTENT_W - 220, midY);
 
             ctx.textAlign = "right";
-            ctx.fillStyle = "#047857";
+            ctx.fillStyle = s.totalScore < 0 ? "#BE123C" : "#047857";
             ctx.font = `800 16px ${FONT_MONO}`;
             ctx.fillText(`${s.totalScore} pts`, CONTENT_X + CONTENT_W - 20, midY);
           });
@@ -12307,7 +12461,7 @@
                 <line x1="72" y1="${ry}" x2="1008" y2="${ry}" stroke="#E2E8F0"></line>
                 <text x="92" y="${ry + 28}" font-family="monospace" font-size="14" font-weight="700" fill="#334155">${formatRankOrdinal(s.rank)}</text>
                 <text x="164" y="${ry + 28}" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#0F172A">${safe(`${s.avatar || ""} ${s.playerName}`.trim())}</text>
-                <text x="988" y="${ry + 28}" text-anchor="end" font-family="monospace" font-size="16" font-weight="800" fill="#047857">${s.totalScore} pts</text>`;
+                <text x="988" y="${ry + 28}" text-anchor="end" font-family="monospace" font-size="16" font-weight="800" fill="${s.totalScore < 0 ? "#BE123C" : "#047857"}">${s.totalScore} pts</text>`;
             }).join("");
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
               <rect width="${W}" height="${H}" fill="#F1F5F9"></rect>
@@ -13089,7 +13243,7 @@
                           const pts = Number((rh.roundPoints && rh.roundPoints[s.playerId]) || 0);
                           return `<td class="px-2.5 py-3 text-right font-mono-tabular text-xs ${pts > 0 ? "text-emerald-700 font-semibold" : pts < 0 ? "text-rose-700 font-semibold" : "text-slate-400"}">${pts > 0 ? `+${pts}` : pts}</td>`;
                         }).join("")}
-                        <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold text-emerald-700">${s.totalScore}</td>
+                        <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold ${s.totalScore < 0 ? "text-rose-700" : "text-emerald-700"}">${s.totalScore}</td>
                       </tr>`;
                     }).join("")}
                   </tbody>
@@ -13402,7 +13556,7 @@
                         <li><strong class="text-emerald-700">Imposter Caught:</strong> Regular players who voted for the Imposter earn <strong>+500 pts</strong>.</li>
                         <li><strong class="text-amber-700">Last Chance Guess (10s):</strong> The caught Imposter gets 4 words from the category — guessing the exact secret word rescues <strong>+300 pts</strong>!</li>
                         <li><strong class="text-rose-700">Imposter Escapes / Tie:</strong> The Imposter(s) win <strong>+1000 pts</strong>, while regular players who still spotted the Imposter earn <strong class="text-emerald-700">+200 pts</strong>.</li>
-                        <li><strong class="text-red-900">Voting Penalties:</strong> Regular players who vote for an innocent player lose <strong class="text-rose-700">-100 pts</strong>; abstaining / not voting loses <strong class="text-red-900">-200 pts</strong> (minimum cumulative score is 0 pts).</li>
+                        <li><strong class="text-red-900">Voting Penalties:</strong> Regular players who vote for an innocent player lose <strong class="text-rose-700">-100 pts</strong>; abstaining / not voting loses <strong class="text-red-900">-200 pts</strong> (cumulative scores can go negative).</li>
                       </ul>
                     </div>
                   ` : isKp ? `
@@ -14054,8 +14208,7 @@
             startOnlineImpMatch();
           }
           else if (act === "imp-toggle-peek") {
-            state.impPeekHidden = !state.impPeekHidden;
-            render();
+            impToggleDossierFlip();
           }
           else if (act === "imp-skip-to-clue") {
             if (state.mode === "online" && state.room) {
