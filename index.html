@@ -411,6 +411,22 @@
       .imp-dossier-card.imp-dossier-flipped .imp-dossier-shine {
         animation: impShineSweep 0.95s 0.35s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
       }
+      @keyframes screenEnter {
+        0% {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .screen-enter {
+        animation: screenEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .hub-game-card {
+        transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+      }
       @media (prefers-reduced-motion: reduce) {
         .lobby-float-emoji {
           animation-duration: 0.9s;
@@ -430,7 +446,8 @@
         .imp-last-chance-banner,
         .imp-clue-glow,
         .imp-seal-pulse,
-        .imp-dossier-shine {
+        .imp-dossier-shine,
+        .screen-enter {
           animation: none;
         }
         .kp-chit-card,
@@ -1602,8 +1619,30 @@
           };
         }
 
+        const LOBBY_AVATARS = ["🦁", "🐯", "🐘", "🦊", "🐼", "🦉", "🦚", "🐬", "🚀", "👑", "⚡", "🌟", "🎯", "🧠"];
+        const PLAYER_AVATAR_KEY = "akshara_player_avatar_v1";
+        let initialSavedAvatar = LOBBY_AVATARS[0];
+        try {
+          const storedAv = localStorage.getItem(PLAYER_AVATAR_KEY);
+          if (storedAv && LOBBY_AVATARS.includes(storedAv)) initialSavedAvatar = storedAv;
+        } catch {}
+
+        function setPreferredPlayerAvatar(avatar) {
+          const valid = LOBBY_AVATARS.includes(avatar) ? avatar : LOBBY_AVATARS[0];
+          state.playerAvatar = valid;
+          try {
+            localStorage.setItem(PLAYER_AVATAR_KEY, valid);
+          } catch {}
+        }
+
+        function getBotAvatars(count) {
+          const pool = LOBBY_AVATARS.filter((av) => av !== state.playerAvatar);
+          return Array.from({ length: count }, (_, i) => pool[i % pool.length]);
+        }
+
         const state = {
           localPlayerId,
+          view: "hub", // hub | setup (within title phase)
           gameType: "npat", // npat | bingo | kallan_police | imposter
           phase: "title", // title | lobby | handoff | playing | appeal | results | gameover | bingo_setup | bingo_playing | kp_playing | imp_playing
           mode: initialJoinCode ? "online" : "solo", // solo | pass_and_play | online
@@ -1613,6 +1652,7 @@
           letterMode: "random",
           manualLetter: "K / Q",
           soloName: "Player 1",
+          playerAvatar: initialSavedAvatar,
           botCount: 1,
           botDifficulty: "casual",
           localPlayers: [
@@ -1621,6 +1661,7 @@
           ],
           onlineName: "Player 1",
           joinCode: initialJoinCode,
+          joinModalOpen: Boolean(initialJoinCode),
           onlineError: firebaseInitError,
           onlineBusy: false,
           usingTabSync: false,
@@ -1664,6 +1705,7 @@
           reviewChatSeenKey: "",
           reviewMenuOpen: false,
           rulesOpen: false,
+          rulesTab: "npat",
           historyDrawerOpen: false,
           shareModalOpen: false,
           shareImageDataUrl: "",
@@ -1682,7 +1724,6 @@
           onlineTimeLeft: 60,
         };
 
-        const LOBBY_AVATARS = ["🦁", "🐯", "🐘", "🦊", "🐼", "🦉", "🦚", "🐬", "🚀", "👑", "⚡", "🌟", "🎯", "🧠"];
         const LOBBY_REACTIONS = ["🔥", "😂", "🚀", "👏", "😎"];
         const LOBBY_QUICK_CHATS = [
           "Ready! 🚀",
@@ -2221,6 +2262,7 @@
               letterMode: state.letterMode,
               manualLetter: state.manualLetter,
               soloName: state.soloName,
+              playerAvatar: state.playerAvatar,
               botCount: state.botCount,
               botDifficulty: state.botDifficulty,
               localPlayers: state.localPlayers,
@@ -2335,11 +2377,15 @@
             state.manualLetter = normalizeTargetLetter(saved.manualLetter);
           }
           if (typeof saved.soloName === "string") state.soloName = saved.soloName;
+          if (typeof saved.playerAvatar === "string" && LOBBY_AVATARS.includes(saved.playerAvatar)) {
+            state.playerAvatar = saved.playerAvatar;
+          }
           if (typeof saved.botCount === "number" && saved.botCount >= 1 && saved.botCount <= 3) state.botCount = saved.botCount;
           if (["casual", "sharp"].includes(saved.botDifficulty)) state.botDifficulty = saved.botDifficulty;
           if (Array.isArray(saved.localPlayers) && saved.localPlayers.length >= 2) state.localPlayers = saved.localPlayers;
           if (typeof saved.onlineName === "string") state.onlineName = saved.onlineName;
           if (typeof saved.joinCode === "string") state.joinCode = saved.joinCode;
+          state.joinModalOpen = false;
           if ([5, 7, 10].includes(Number(saved.bingoGridSize))) state.bingoGridSize = normalizeBingoGridSize(saved.bingoGridSize);
           if (["classic", "party"].includes(saved.bingoSubMode)) state.bingoSubMode = saved.bingoSubMode;
           if ([15, 30].includes(Number(saved.bingoTurnSeconds))) state.bingoTurnSeconds = Number(saved.bingoTurnSeconds);
@@ -3483,6 +3529,8 @@
               clearSavedGameState();
               state.room = null;
               state.phase = "title";
+              state.view = "setup";
+              state.mode = "online";
               state.onlineError = `Room "${cleanCode}" was closed or does not exist.`;
               render();
               return;
@@ -3525,6 +3573,8 @@
                   clearSavedGameState();
                   state.room = null;
                   state.phase = "title";
+                  state.view = "setup";
+                  state.mode = "online";
                   state.onlineError = `Room "${cleanCode}" was closed or does not exist.`;
                   render();
                   return;
@@ -3652,7 +3702,7 @@
                 id: localPlayerId,
                 playerId: localPlayerId,
                 name,
-                avatar: LOBBY_AVATARS[0],
+                avatar: state.playerAvatar || LOBBY_AVATARS[0],
                 ready: false,
                 joinedAt: Date.now(),
               },
@@ -3777,7 +3827,7 @@
                 const assignedAvatar =
                   existingPlayer && existingPlayer.avatar
                     ? existingPlayer.avatar
-                    : LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length];
+                    : (state.playerAvatar || LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length]);
                 await roomRef.update({
                   [`playersMap.${localPlayerId}`]: {
                     id: localPlayerId,
@@ -3790,6 +3840,8 @@
                 });
                 state.onlineBusy = false;
                 state.usingTabSync = false;
+                state.joinModalOpen = false;
+                state.mode = "online";
                 state.lobbyChatDraft = "";
                 state.lobbyRiddleShowAnswer = false;
                 subscribeToRoom(code, false);
@@ -3823,7 +3875,7 @@
             const assignedAvatar =
               existingPlayer && existingPlayer.avatar
                 ? existingPlayer.avatar
-                : LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length];
+                : (state.playerAvatar || LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length]);
             const nextRoom = applyDottedPatch(localTabRoom, {
               [`playersMap.${localPlayerId}`]: {
                 id: localPlayerId,
@@ -3837,6 +3889,8 @@
             writeTabSyncRoom(code, nextRoom);
             state.onlineBusy = false;
             state.usingTabSync = true;
+            state.joinModalOpen = false;
+            state.mode = "online";
             state.lobbyChatDraft = "";
             state.lobbyRiddleShowAnswer = false;
             subscribeToRoom(code, true);
@@ -3920,6 +3974,7 @@
           const current = getPlayerAvatar(r.playersMap[myClientId], myIdx);
           const currPos = LOBBY_AVATARS.indexOf(current);
           const nextAvatar = LOBBY_AVATARS[(currPos + 1 + LOBBY_AVATARS.length) % LOBBY_AVATARS.length];
+          setPreferredPlayerAvatar(nextAvatar);
 
           r.playersMap[myClientId] = { ...r.playersMap[myClientId], avatar: nextAvatar };
           render();
@@ -4172,7 +4227,9 @@
           state.shareImageStatus = "";
           state.shareImageBusy = false;
           state.backConfirmOpen = false;
+          state.joinModalOpen = false;
           state.phase = "title";
+          state.view = "hub";
           render();
 
           if (r && r.phase === "lobby" && r.hostId !== myClientId) {
@@ -4229,6 +4286,7 @@
           state.reviewChatDraft = "";
           state.reviewMenuOpen = false;
           state.rulesOpen = false;
+          state.joinModalOpen = false;
           state.historyDrawerOpen = false;
           state.shareModalOpen = false;
           state.shareImageDataUrl = "";
@@ -4237,6 +4295,7 @@
           state.backConfirmOpen = false;
           state.onlineError = firebaseInitError;
           state.phase = "title";
+          state.view = "hub";
           render();
 
           if (r && r.phase === "lobby" && r.hostId !== myClientId) {
@@ -4273,19 +4332,22 @@
             startLocalImpGame();
             return;
           }
+          const botAvatars = getBotAvatars(state.botCount);
           const roster =
             state.mode === "solo"
               ? [
-                  { id: "human_1", name: state.soloName.trim() || "Player 1" },
+                  { id: "human_1", name: state.soloName.trim() || "Player 1", avatar: state.playerAvatar || LOBBY_AVATARS[0] },
                   ...Array.from({ length: state.botCount }, (_, i) => ({
                     id: "bot_" + (i + 1),
                     name: BOT_NAMES[i] || "Bot " + (i + 1),
+                    avatar: botAvatars[i],
                     isBot: true,
                   })),
                 ]
               : state.localPlayers.map((p, idx) => ({
                   id: p.id,
                   name: p.name.trim() || "Player " + (idx + 1),
+                  avatar: idx === 0 ? (state.playerAvatar || LOBBY_AVATARS[0]) : LOBBY_AVATARS[idx % LOBBY_AVATARS.length],
                 }));
 
           state.activePlayers = roster;
@@ -4781,12 +4843,13 @@
           const gridSize = normalizeBingoGridSize(state.bingoGridSize);
           const totalCells = gridSize * gridSize;
 
+          const botAvatars = getBotAvatars(state.botCount);
           const roster = [
-            { id: "human_1", name: state.soloName.trim() || "Player 1", avatar: LOBBY_AVATARS[0], isBot: false },
+            { id: "human_1", name: state.soloName.trim() || "Player 1", avatar: state.playerAvatar || LOBBY_AVATARS[0], isBot: false },
             ...Array.from({ length: state.botCount }, (_, i) => ({
               id: "bot_" + (i + 1),
               name: BOT_NAMES[i] || "Bot " + (i + 1),
-              avatar: LOBBY_AVATARS[(i + 1) % LOBBY_AVATARS.length],
+              avatar: botAvatars[i],
               isBot: true,
             })),
           ];
@@ -5769,11 +5832,12 @@
           const totalRounds = normalizeKpTotalRounds(state.kpTotalRounds);
           state.kpTotalRounds = totalRounds;
           const humanName = state.soloName.trim() || "Player 1";
+          const botAvatars = getBotAvatars(3);
           const roster = [
-            { id: "human_1", playerId: "human_1", name: humanName, avatar: LOBBY_AVATARS[0], isBot: false },
-            { id: "bot_1", playerId: "bot_1", name: BOT_NAMES[0] || "Kuttappan Bot", avatar: LOBBY_AVATARS[1], isBot: true },
-            { id: "bot_2", playerId: "bot_2", name: BOT_NAMES[1] || "Minnu Bot", avatar: LOBBY_AVATARS[2], isBot: true },
-            { id: "bot_3", playerId: "bot_3", name: BOT_NAMES[2] || "Appu Bot", avatar: LOBBY_AVATARS[3], isBot: true },
+            { id: "human_1", playerId: "human_1", name: humanName, avatar: state.playerAvatar || LOBBY_AVATARS[0], isBot: false },
+            { id: "bot_1", playerId: "bot_1", name: BOT_NAMES[0] || "Kuttappan Bot", avatar: botAvatars[0], isBot: true },
+            { id: "bot_2", playerId: "bot_2", name: BOT_NAMES[1] || "Minnu Bot", avatar: botAvatars[1], isBot: true },
+            { id: "bot_3", playerId: "bot_3", name: BOT_NAMES[2] || "Appu Bot", avatar: botAvatars[2], isBot: true },
           ];
 
           state.activePlayers = roster;
@@ -6508,13 +6572,14 @@
           const category = normalizeImpCategory(state.impCategory);
           const botTotal = state.impBotCount === 4 ? 4 : 3;
           const impBotNames = ["Appu Bot", "Minnu Bot", "Kuttappan Bot", "Ammu Bot"];
+          const botAvatars = getBotAvatars(botTotal);
           const roster = [
-            { id: "human_1", playerId: "human_1", name: state.soloName.trim() || "Player 1", avatar: LOBBY_AVATARS[0], isBot: false },
+            { id: "human_1", playerId: "human_1", name: state.soloName.trim() || "Player 1", avatar: state.playerAvatar || LOBBY_AVATARS[0], isBot: false },
             ...Array.from({ length: botTotal }, (_, i) => ({
               id: `bot_${i + 1}`,
               playerId: `bot_${i + 1}`,
               name: impBotNames[i] || `Bot ${i + 1}`,
-              avatar: LOBBY_AVATARS[(i + 1) % LOBBY_AVATARS.length],
+              avatar: botAvatars[i],
               isBot: true,
             })),
           ];
@@ -7413,13 +7478,241 @@
         // =====================================================================
         // 7. VIEW RENDERERS
         // =====================================================================
-        function renderTitle() {
+        function renderGameEmblem(gameType, sizeCls = "h-12 w-12") {
+          if (gameType === "imposter") {
+            return `
+              <svg viewBox="0 0 64 64" class="${sizeCls} shrink-0" aria-hidden="true">
+                <rect x="4" y="6" width="56" height="52" rx="14" fill="#9F1239"></rect>
+                <rect x="9" y="11" width="46" height="42" rx="9" fill="#FFF1F2"></rect>
+                <circle cx="29" cy="29" r="10.5" fill="none" stroke="#9F1239" stroke-width="3.2"></circle>
+                <line x1="36.8" y1="36.8" x2="46" y2="46" stroke="#9F1239" stroke-width="4" stroke-linecap="round"></line>
+                <circle cx="29" cy="29" r="3.6" fill="#F43F5E"></circle>
+              </svg>`;
+          }
+          if (gameType === "kallan_police") {
+            return `
+              <svg viewBox="0 0 64 64" class="${sizeCls} shrink-0" aria-hidden="true">
+                <rect x="4" y="6" width="56" height="52" rx="14" fill="#1E3A8A"></rect>
+                <rect x="9" y="11" width="46" height="42" rx="9" fill="#EFF6FF"></rect>
+                <path d="M17 31L23.5 20L32 26.5L40.5 20L47 31H17Z" fill="#F59E0B" stroke="#B45309" stroke-width="2" stroke-linejoin="round"></path>
+                <rect x="19" y="35" width="26" height="4.5" rx="2.25" fill="#1D4ED8"></rect>
+                <rect x="24" y="42.5" width="16" height="4" rx="2" fill="#3B82F6"></rect>
+              </svg>`;
+          }
+          if (gameType === "bingo") {
+            return `
+              <svg viewBox="0 0 64 64" class="${sizeCls} shrink-0" aria-hidden="true">
+                <rect x="4" y="6" width="56" height="52" rx="14" fill="#B45309"></rect>
+                <rect x="9" y="11" width="46" height="42" rx="9" fill="#FFFBEB"></rect>
+                <rect x="14" y="16" width="10" height="10" rx="2.5" fill="#D97706"></rect>
+                <rect x="27" y="16" width="10" height="10" rx="2.5" fill="#FEF3C7"></rect>
+                <rect x="40" y="16" width="10" height="10" rx="2.5" fill="#059669"></rect>
+                <rect x="14" y="29" width="10" height="10" rx="2.5" fill="#FEF3C7"></rect>
+                <rect x="27" y="29" width="10" height="10" rx="2.5" fill="#D97706"></rect>
+                <rect x="40" y="29" width="10" height="10" rx="2.5" fill="#FEF3C7"></rect>
+                <rect x="14" y="42" width="10" height="6" rx="2" fill="#FEF3C7"></rect>
+                <rect x="27" y="42" width="10" height="6" rx="2" fill="#FEF3C7"></rect>
+                <rect x="40" y="42" width="10" height="6" rx="2" fill="#D97706"></rect>
+              </svg>`;
+          }
+          if (gameType === "brand") {
+            return `
+              <svg viewBox="0 0 64 64" class="${sizeCls} shrink-0" aria-hidden="true">
+                <rect x="4" y="4" width="56" height="56" rx="15" fill="#065F46"></rect>
+                <rect x="9" y="9" width="46" height="46" rx="10" fill="#ECFDF5"></rect>
+                <text x="32" y="39" text-anchor="middle" fill="#065F46" font-size="26" font-weight="800" font-family="Noto Sans Malayalam, sans-serif">അ</text>
+                <circle cx="48" cy="48" r="7" fill="#10B981" stroke="#FFFFFF" stroke-width="2.5"></circle>
+              </svg>`;
+          }
+          return `
+            <svg viewBox="0 0 64 64" class="${sizeCls} shrink-0" aria-hidden="true">
+              <rect x="4" y="6" width="56" height="52" rx="14" fill="#065F46"></rect>
+              <rect x="9" y="11" width="46" height="42" rx="9" fill="#FFFFFF"></rect>
+              <line x1="16" y1="24" x2="48" y2="24" stroke="#E2E8F0" stroke-width="2"></line>
+              <line x1="16" y1="34" x2="48" y2="34" stroke="#E2E8F0" stroke-width="2"></line>
+              <line x1="16" y1="44" x2="38" y2="44" stroke="#E2E8F0" stroke-width="2"></line>
+              <circle cx="45" cy="43" r="10" fill="#059669" stroke="#FFFFFF" stroke-width="2.5"></circle>
+              <text x="45" y="47" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800">അ</text>
+              <text x="32" y="21" text-anchor="middle" fill="#0F172A" font-size="10" font-weight="800">A–Z</text>
+            </svg>`;
+        }
+
+        function renderLanguageToggle() {
+          return `
+            <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Display language">
+              ${[
+                { id: "bilingual", label: "ML+EN" },
+                { id: "english", label: "English" },
+                { id: "malayalam", label: "മലയാളം" },
+              ].map((l) => `
+                <button type="button" data-action="set-lang" data-lang="${l.id}"
+                  aria-pressed="${state.language === l.id}"
+                  class="rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    state.language === l.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                  }">${l.label}</button>`).join("")}
+            </div>`;
+        }
+
+        function renderAvatarSelector(compact = false) {
+          const currentAvatar = state.playerAvatar || LOBBY_AVATARS[0];
+          return `
+            <div class="${compact ? "space-y-2" : "space-y-2.5"}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="block text-xs font-semibold text-slate-700">Your Avatar · അവതാർ</span>
+                <span class="text-xs font-medium text-slate-500">Selected: <span class="text-base leading-none align-middle">${escapeHtml(currentAvatar)}</span></span>
+              </div>
+              <div class="grid ${compact ? "grid-cols-7 gap-1.5" : "grid-cols-7 gap-1.5 sm:gap-2"}" role="group" aria-label="Choose your avatar">
+                ${LOBBY_AVATARS.map((av) => {
+                  const isSel = currentAvatar === av;
+                  return `
+                    <button type="button" data-action="set-player-avatar" data-avatar="${escapeHtml(av)}"
+                      aria-pressed="${isSel}"
+                      aria-label="Select avatar ${escapeHtml(av)}"
+                      class="flex ${compact ? "h-9" : "h-10"} items-center justify-center rounded-lg border text-lg leading-none transition-all select-none ${
+                        isSel
+                          ? "border-emerald-600 bg-emerald-50 ring-2 ring-emerald-600/25 shadow-xs scale-[1.03]"
+                          : "border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white"
+                      }">
+                      ${escapeHtml(av)}
+                    </button>`;
+                }).join("")}
+              </div>
+            </div>`;
+        }
+
+        function renderHub() {
+          const hubGames = [
+            {
+              id: "npat",
+              kicker: "Word Game · വേഡ് ഗെയിം",
+              kickerCls: "text-emerald-700",
+              hoverBorder: "hover:border-emerald-500/70 focus-visible:outline-emerald-600",
+              ctaCls: "text-emerald-700 group-hover:text-emerald-800",
+              title: "പേര് സാധനം മൃഗം സ്ഥലം",
+              subtitle: "Name, Place, Animal, Thing · 5 Categories",
+              meta: "Solo vs Bot · Pass & Play · Online",
+            },
+            {
+              id: "bingo",
+              kicker: "Number Grid · നമ്പർ ഗ്രിഡ്",
+              kickerCls: "text-amber-700",
+              hoverBorder: "hover:border-amber-500/70 focus-visible:outline-amber-600",
+              ctaCls: "text-amber-700 group-hover:text-amber-800",
+              title: "ബിംഗോ (Bingo)",
+              subtitle: "5x5 · 7x7 · 10x10 Grids · Classic & Party Mode",
+              meta: "Solo vs Bot · Online (2–50+ Players)",
+            },
+            {
+              id: "kallan_police",
+              kicker: "Raja Mantri Chor Sipahi · പേപ്പർ ചിറ്റ്",
+              kickerCls: "text-blue-700",
+              hoverBorder: "hover:border-blue-500/70 focus-visible:outline-blue-600",
+              ctaCls: "text-blue-700 group-hover:text-blue-800",
+              title: "കള്ളൻ പോലീസ് (Kallan Police)",
+              subtitle: "രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് · 4–8 Players",
+              meta: "Solo (4P) · Online (4–8 Players)",
+            },
+            {
+              id: "imposter",
+              kicker: "Social Deduction · സ്പൈ ഗെയിം",
+              kickerCls: "text-rose-700",
+              hoverBorder: "hover:border-rose-500/70 focus-visible:outline-rose-600",
+              ctaCls: "text-rose-700 group-hover:text-rose-800",
+              title: "ഒറ്റുകാരൻ (Imposter / Spy)",
+              subtitle: "സൂചന നൽകുക, ഒറ്റുകാരനെ കണ്ടെത്തുക · 4–12 Players",
+              meta: "Solo (4–5P) · Online (4–12 Players)",
+            },
+          ];
+
+          return `
+            <main class="screen-enter mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-4 py-5 sm:px-8 sm:py-8">
+              <div class="space-y-6 sm:space-y-8">
+                <!-- Clean App Header -->
+                <header class="flex flex-col gap-3.5 border-b border-slate-200 pb-5 md:flex-row md:items-center md:justify-between">
+                  <div class="flex items-center gap-3 min-w-0">
+                    ${renderGameEmblem("brand", "h-11 w-11")}
+                    <div class="min-w-0">
+                      <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
+                        അക്ഷര · Akshara
+                      </h1>
+                      <p class="text-xs text-slate-500 truncate">
+                        Malayalam &amp; English Party Games
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                    ${renderLanguageToggle()}
+                    <button type="button" data-action="open-rules"
+                      class="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0 transition-colors">
+                      Rules
+                    </button>
+                    <button type="button" data-action="open-join-modal"
+                      class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 whitespace-nowrap shrink-0 transition-colors">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6.5L17 10m0 0l-3.5 3.5M17 10H7m4-6H5a2 2 0 00-2 2v8a2 2 0 002 2h6"></path>
+                      </svg>
+                      <span>Join Room by Code</span>
+                    </button>
+                  </div>
+                </header>
+
+                <!-- Game Selection Intro -->
+                <section aria-labelledby="hub-heading" class="space-y-4 sm:space-y-5">
+                  <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <h2 id="hub-heading" class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900" style="text-wrap: balance;">
+                        Choose a Game · ഗെയിം തിരഞ്ഞെടുക്കുക
+                      </h2>
+                      <p class="mt-1 text-sm text-slate-600">
+                        Tap any game to configure rules, play Solo vs Smart Bots, or host an Online Room.
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Sleek Mobile-First 4-Game Card Grid -->
+                  <div id="game-type-hub" class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5">
+                    ${hubGames.map((g) => `
+                      <button type="button" data-action="select-hub-game" data-game="${g.id}"
+                        class="hub-game-card group relative flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 text-left shadow-xs hover:shadow-md active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 ${g.hoverBorder}">
+                        <div class="flex items-start gap-4">
+                          ${renderGameEmblem(g.id, "h-14 w-14")}
+                          <div class="min-w-0 flex-1">
+                            <p class="text-xs font-semibold ${g.kickerCls}">${g.kicker}</p>
+                            <h3 class="mt-1 font-display text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-snug">
+                              ${g.title}
+                            </h3>
+                            <p class="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                              ${g.subtitle}
+                            </p>
+                          </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5 text-xs">
+                          <span class="text-slate-500 truncate">${g.meta}</span>
+                          <span class="inline-flex items-center gap-1 font-bold whitespace-nowrap shrink-0 ${g.ctaCls}">
+                            <span>Play</span>
+                            <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+                          </span>
+                        </div>
+                      </button>
+                    `).join("")}
+                  </div>
+                </section>
+              </div>
+
+              <footer class="mt-10 pt-4 text-center text-xs text-slate-500">
+                Real-time multiplayer sync across phones &amp; laptops · Works in English &amp; മലയാളം
+              </footer>
+            </main>`;
+        }
+
+        function renderSetup() {
           const isBingo = state.gameType === "bingo";
           const isKp = state.gameType === "kallan_police";
           const isImp = state.gameType === "imposter";
           const modeTab = (id, label) => `
             <button type="button" data-action="set-mode" data-mode="${id}"
-              class="flex items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+              class="flex min-h-[42px] items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
                 state.mode === id ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
               }">${label}</button>`;
 
@@ -7432,8 +7725,9 @@
                   <input id="solo-name" type="text" maxlength="24" value="${escapeHtml(state.soloName)}"
                     class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
                 </div>
+                ${renderAvatarSelector(false)}
                 ${isImp ? `
-                  <div class="space-y-3">
+                  <div class="space-y-3 border-t border-slate-100 pt-4">
                     <div>
                       <span class="block text-sm font-semibold text-slate-800">AI Bots at the Table</span>
                       <div class="mt-1.5 grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1">
@@ -7453,7 +7747,7 @@
                     <p class="font-bold">4-Player Table Ready · 3 Smart Bots</p>
                     <p class="text-[11px] text-amber-900/90">You + <strong>${escapeHtml(BOT_NAMES[0])}</strong>, <strong>${escapeHtml(BOT_NAMES[1])}</strong> &amp; <strong>${escapeHtml(BOT_NAMES[2])}</strong> play for King (1000), Minister (800), Police (500) &amp; Kallan (0).</p>
                   </div>` : `
-                  <div class="grid gap-4 sm:grid-cols-2">
+                  <div class="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
                     <div>
                       <span class="block text-sm font-semibold text-slate-800">Bot Opponents</span>
                       <div class="mt-1.5 flex gap-1.5 rounded-lg bg-slate-100 p-1">
@@ -7505,17 +7799,18 @@
                   <input id="online-name" type="text" maxlength="24" value="${escapeHtml(state.onlineName)}"
                     class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
                 </div>
+                ${renderAvatarSelector(false)}
                 ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
-                <div class="grid gap-3 sm:grid-cols-2">
+                <div class="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
                   <button type="button" data-action="create-online-room" ${state.onlineBusy ? "disabled" : ""}
-                    class="rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                    class="min-h-[44px] rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors">
                     ${state.onlineBusy ? "Connecting..." : (isBingo ? "Create Bingo Room" : isKp ? "Create Kallan Police Room" : isImp ? "Create Imposter Room" : "Create Online Room")}
                   </button>
                   <div class="flex gap-2">
                     <input id="join-code" type="text" maxlength="6" placeholder="CODE" value="${escapeHtml(state.joinCode)}"
                       class="w-28 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center font-mono-tabular text-sm font-bold uppercase tracking-widest focus:border-emerald-600 focus:outline-none" />
                     <button type="button" data-action="join-online-room" ${state.onlineBusy ? "disabled" : ""}
-                      class="flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+                      class="flex-1 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 transition-colors">
                       Join
                     </button>
                   </div>
@@ -7539,9 +7834,9 @@
 
           const rulesCardHtml = isImp
             ? `
-              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
                 <div>
-                  <h2 class="text-sm font-bold text-slate-900">2. Imposter / Spy Rules · ഒറ്റുകാരൻ</h2>
+                  <h2 class="text-sm font-bold text-slate-900">2. Imposter / Spy Rules &amp; Settings</h2>
                   <p class="mt-0.5 text-xs text-slate-500">Give 1–2 word clues · Vote out the Spy · 70 bilingual words</p>
                 </div>
 
@@ -7592,15 +7887,15 @@
 
                 ${state.mode !== "online" ? `
                   <button type="button" data-action="start-local"
-                    class="w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
+                    class="min-h-[46px] w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                     Start Imposter · ഒറ്റുകാരൻ തുടങ്ങുക
                   </button>` : ""}
               </section>`
             : isKp
             ? `
-              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
                 <div>
-                  <h2 class="text-sm font-bold text-slate-900">2. Kallan Police Rules · കള്ളൻ പോലീസ്</h2>
+                  <h2 class="text-sm font-bold text-slate-900">2. Kallan Police Rules &amp; Settings</h2>
                   <p class="mt-0.5 text-xs text-slate-500">Flip your secret chit · Police catches Kallan in 35s · 4–8 Players</p>
                 </div>
 
@@ -7637,15 +7932,15 @@
 
                 ${state.mode !== "online" ? `
                   <button type="button" data-action="start-local"
-                    class="w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
+                    class="min-h-[46px] w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                     Start Kallan Police · കള്ളൻ പോലീസ് തുടങ്ങുക
                   </button>` : ""}
               </section>`
             : isBingo
             ? `
-              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
                 <div>
-                  <h2 class="text-sm font-bold text-slate-900">2. Bingo Match Rules · ബിംഗോ</h2>
+                  <h2 class="text-sm font-bold text-slate-900">2. Bingo Rules &amp; Settings</h2>
                   <p class="mt-0.5 text-xs text-slate-500">${activeBingoCfg.title} (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win</p>
                 </div>
 
@@ -7729,13 +8024,16 @@
 
                 ${state.mode !== "online" ? `
                   <button type="button" data-action="start-local"
-                    class="w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
+                    class="min-h-[46px] w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                     Start ${activeBingoSize}×${activeBingoSize} Bingo · ബിംഗോ തുടങ്ങുക
                   </button>` : ""}
               </section>`
             : `
-              <section class="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
-                <h2 class="text-sm font-bold text-slate-900">2. Round &amp; Letter Rules</h2>
+              <section class="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900">2. Word Game Rules &amp; Settings</h2>
+                  <p class="mt-0.5 text-xs text-slate-500">Rounds, timer &amp; starting letter mode</p>
+                </div>
                 <div class="grid grid-cols-2 gap-4">
                   <div>
                     <span class="block text-xs font-semibold text-slate-600">Rounds</span>
@@ -7773,196 +8071,62 @@
 
                 ${state.mode !== "online" ? `
                   <button type="button" data-action="start-local"
-                    class="w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
+                    class="min-h-[46px] w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                     Start Game
                   </button>` : ""}
               </section>`;
 
           return `
-            <main class="mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-4 py-6 sm:px-8 sm:py-10">
-              <div class="space-y-6 sm:space-y-8">
-                <section class="flex flex-col gap-5 border-b border-slate-200 pb-6 md:flex-row md:items-center md:justify-between">
-                  <div class="flex items-start gap-4">
-                    ${isImp ? `
-                      <svg viewBox="0 0 64 64" class="h-12 w-12 shrink-0" aria-hidden="true">
-                        <rect x="6" y="8" width="52" height="48" rx="10" fill="#881337"></rect>
-                        <rect x="10" y="12" width="44" height="40" rx="6" fill="#FFF1F2"></rect>
-                        <circle cx="29" cy="29" r="10" fill="none" stroke="#9F1239" stroke-width="3.2"></circle>
-                        <line x1="36.5" y1="36.5" x2="45" y2="45" stroke="#9F1239" stroke-width="3.8" stroke-linecap="round"></line>
-                        <circle cx="29" cy="29" r="3.5" fill="#F43F5E"></circle>
-                      </svg>` : isKp ? `
-                      <svg viewBox="0 0 64 64" class="h-12 w-12 shrink-0" aria-hidden="true">
-                        <rect x="6" y="8" width="52" height="48" rx="10" fill="#065F46"></rect>
-                        <rect x="10" y="12" width="44" height="40" rx="6" fill="#FFFBEB"></rect>
-                        <path d="M18 30L24 20L32 26L40 20L46 30H18Z" fill="#F59E0B" stroke="#B45309" stroke-width="2" stroke-linejoin="round"></path>
-                        <rect x="20" y="34" width="24" height="4" rx="2" fill="#065F46"></rect>
-                        <rect x="24" y="41" width="16" height="4" rx="2" fill="#059669"></rect>
-                      </svg>` : isBingo ? `
-                      <svg viewBox="0 0 64 64" class="h-12 w-12 shrink-0" aria-hidden="true">
-                        <rect x="6" y="8" width="52" height="48" rx="10" fill="#065F46"></rect>
-                        <rect x="10" y="12" width="44" height="40" rx="6" fill="#FFFFFF"></rect>
-                        <rect x="14" y="16" width="10" height="10" rx="2" fill="#059669"></rect>
-                        <rect x="27" y="16" width="10" height="10" rx="2" fill="#F1F5F9"></rect>
-                        <rect x="40" y="16" width="10" height="10" rx="2" fill="#F59E0B"></rect>
-                        <rect x="14" y="29" width="10" height="10" rx="2" fill="#F1F5F9"></rect>
-                        <rect x="27" y="29" width="10" height="10" rx="2" fill="#059669"></rect>
-                        <rect x="40" y="29" width="10" height="10" rx="2" fill="#F1F5F9"></rect>
-                        <rect x="14" y="42" width="10" height="6" rx="1.5" fill="#F1F5F9"></rect>
-                        <rect x="27" y="42" width="10" height="6" rx="1.5" fill="#F1F5F9"></rect>
-                        <rect x="40" y="42" width="10" height="6" rx="1.5" fill="#059669"></rect>
-                      </svg>` : `
-                      <svg viewBox="0 0 64 64" class="h-12 w-12 shrink-0" aria-hidden="true">
-                        <rect x="6" y="8" width="52" height="48" rx="10" fill="#065F46"></rect>
-                        <rect x="10" y="12" width="44" height="40" rx="6" fill="#FFFFFF"></rect>
-                        <line x1="16" y1="24" x2="48" y2="24" stroke="#E2E8F0" stroke-width="2"></line>
-                        <line x1="16" y1="34" x2="48" y2="34" stroke="#E2E8F0" stroke-width="2"></line>
-                        <line x1="16" y1="44" x2="38" y2="44" stroke="#E2E8F0" stroke-width="2"></line>
-                        <circle cx="45" cy="43" r="10" fill="#059669" stroke="#FFFFFF" stroke-width="2.5"></circle>
-                        <text x="45" y="47" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800">അ</text>
-                        <text x="32" y="21" text-anchor="middle" fill="#0F172A" font-size="10" font-weight="800">A–Z</text>
-                      </svg>`}
-                    <div>
-                      <p class="text-xs font-semibold tracking-wide ${isImp ? "text-rose-700" : "text-emerald-700"}">
-                        ${isImp
-                          ? "സൂചന നൽകുക, ഒറ്റുകാരനെ കണ്ടെത്തുക (4–12 Players)"
-                          : isKp
-                            ? "രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് (4–8 Players)"
-                            : isBingo
-                              ? `ബിംഗോ · ${activeBingoCfg.mlTitle} (${activeBingoCfg.range}) · Classic & Party`
-                              : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
-                      </p>
-                      <h1 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-                        ${isImp ? "ഒറ്റുകാരൻ · Imposter / Spy" : isKp ? "Kallan Police · കള്ളൻ പോലീസ്" : isBingo ? "Bingo · ബിംഗോ" : "Name, Place, Animal, Thing"}
-                      </h1>
-                      <p class="mt-1 text-sm text-slate-600">
-                        ${isImp
-                          ? `${activeImpRounds} Rounds · ${activeImpCatObj.en} · +500 pts catch · +1000 pts spy escape`
-                          : isKp
-                            ? `${activeKpRounds} Rounds · Secret chit flip · Catch the Kallan or lose 500 pts!`
-                            : isBingo
-                              ? `${activeBingoCfg.title} grid (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win`
-                              : "10 pts unique word · 5 pts shared word · 0 pts blank or wrong letter"}
-                      </p>
-                    </div>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-2 self-start">
-                    <div class="inline-flex rounded-lg bg-slate-100 p-1">
-                      ${[
-                        { id: "bilingual", label: "ML + EN" },
-                        { id: "english", label: "English" },
-                        { id: "malayalam", label: "മലയാളം" },
-                      ].map((l) => `
-                        <button type="button" data-action="set-lang" data-lang="${l.id}"
-                          class="rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
-                            state.language === l.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-                          }">${l.label}</button>`).join("")}
-                    </div>
+            <main class="screen-enter mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-4 py-5 sm:px-8 sm:py-8">
+              <div class="space-y-6">
+                <!-- Dedicated Top Back Bar -->
+                <header class="flex flex-wrap items-center justify-between gap-3">
+                  <button type="button" data-action="back-to-hub"
+                    class="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-slate-800 shadow-xs hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] whitespace-nowrap shrink-0 transition-all">
+                    <span aria-hidden="true">←</span>
+                    <span>All Games · ഗെയിമുകൾ</span>
+                  </button>
+
+                  <div class="flex flex-wrap items-center gap-2">
+                    ${renderLanguageToggle()}
                     <button type="button" data-action="open-rules"
-                      class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 whitespace-nowrap">
+                      class="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors">
                       Rules
                     </button>
                   </div>
-                </section>
+                </header>
 
-                <!-- 4-Game Hub Selector -->
-                <section id="game-type-hub" aria-label="Choose Game">
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-3.5">
-                    <button type="button" data-action="set-game-type" data-game="npat"
-                      aria-pressed="${!isBingo && !isKp && !isImp}"
-                      class="group relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
-                        !isBingo && !isKp && !isImp
-                          ? "border-emerald-600 bg-white ring-2 ring-emerald-600/20 shadow-sm"
-                          : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
-                      }">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <p class="text-[11px] font-semibold text-emerald-700">Word Game · വേഡ് ഗെയിം</p>
-                          <h2 class="mt-0.5 font-display text-sm sm:text-[15px] font-extrabold text-slate-900 leading-snug">
-                            പേര് സാധനം മൃഗം സ്ഥലം
-                          </h2>
-                          <p class="mt-1 text-[11px] text-slate-500">
-                            Name, Place, Animal, Thing · 5 categories
-                          </p>
-                        </div>
-                        <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
-                          !isBingo && !isKp && !isImp ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-slate-50 text-transparent"
-                        }" aria-hidden="true">✓</span>
-                      </div>
-                    </button>
-
-                    <button type="button" data-action="set-game-type" data-game="bingo"
-                      aria-pressed="${isBingo}"
-                      class="group relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
-                        isBingo
-                          ? "border-emerald-600 bg-white ring-2 ring-emerald-600/20 shadow-sm"
-                          : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
-                      }">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <p class="text-[11px] font-semibold text-amber-700">5×5 · 7×7 · 10×10 Grids</p>
-                          <h2 class="mt-0.5 font-display text-sm sm:text-[15px] font-extrabold text-slate-900 leading-snug">
-                            ബിംഗോ (Bingo)
-                          </h2>
-                          <p class="mt-1 text-[11px] text-slate-500">
-                            Classic Turn-Based &amp; Auto-Caller Party
-                          </p>
-                        </div>
-                        <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
-                          isBingo ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-slate-50 text-transparent"
-                        }" aria-hidden="true">✓</span>
-                      </div>
-                    </button>
-
-                    <button type="button" data-action="set-game-type" data-game="kallan_police"
-                      aria-pressed="${isKp}"
-                      class="group relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
-                        isKp
-                          ? "border-emerald-600 bg-white ring-2 ring-emerald-600/20 shadow-sm"
-                          : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
-                      }">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <p class="text-[11px] font-semibold text-sky-700">Raja Mantri Chor Sipahi</p>
-                          <h2 class="mt-0.5 font-display text-sm sm:text-[15px] font-extrabold text-slate-900 leading-snug">
-                            കള്ളൻ പോലീസ് (Kallan Police)
-                          </h2>
-                          <p class="mt-1 text-[11px] text-slate-500">
-                            രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് (4–8 Players)
-                          </p>
-                        </div>
-                        <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
-                          isKp ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-slate-50 text-transparent"
-                        }" aria-hidden="true">✓</span>
-                      </div>
-                    </button>
-
-                    <button type="button" data-action="set-game-type" data-game="imposter"
-                      aria-pressed="${isImp}"
-                      class="group relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
-                        isImp
-                          ? "border-emerald-600 bg-white ring-2 ring-emerald-600/20 shadow-sm"
-                          : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
-                      }">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <p class="text-[11px] font-semibold text-rose-700">Social Deduction · സ്പൈ</p>
-                          <h2 class="mt-0.5 font-display text-sm sm:text-[15px] font-extrabold text-slate-900 leading-snug">
-                            ഒറ്റുകാരൻ (Imposter / Spy)
-                          </h2>
-                          <p class="mt-1 text-[11px] text-slate-500">
-                            സൂചന നൽകുക, ഒറ്റുകാരനെ കണ്ടെത്തുക (4–12 Players)
-                          </p>
-                        </div>
-                        <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
-                          isImp ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-slate-50 text-transparent"
-                        }" aria-hidden="true">✓</span>
-                      </div>
-                    </button>
+                <!-- Selected Game Banner / Title -->
+                <section class="flex items-start gap-4 border-b border-slate-200 pb-5">
+                  ${renderGameEmblem(state.gameType, "h-12 w-12 sm:h-14 sm:w-14")}
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold tracking-wide ${isImp ? "text-rose-700" : isKp ? "text-blue-700" : isBingo ? "text-amber-700" : "text-emerald-700"}">
+                      ${isImp
+                        ? "സൂചന നൽകുക, ഒറ്റുകാരനെ കണ്ടെത്തുക · 4–12 Players"
+                        : isKp
+                          ? "രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് · 4–8 Players"
+                          : isBingo
+                            ? `ബിംഗോ · ${activeBingoCfg.mlTitle} (${activeBingoCfg.range}) · Classic & Party`
+                            : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
+                    </p>
+                    <h1 class="mt-0.5 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                      ${isImp ? "ഒറ്റുകാരൻ · Imposter / Spy" : isKp ? "കള്ളൻ പോലീസ് · Kallan Police" : isBingo ? "ബിംഗോ · Bingo" : "പേര് സാധനം മൃഗം സ്ഥലം"}
+                    </h1>
+                    <p class="mt-1 text-xs sm:text-sm text-slate-600">
+                      ${isImp
+                        ? `${activeImpRounds} Rounds · ${activeImpCatObj.en} · +500 pts catch · +1000 pts spy escape`
+                        : isKp
+                          ? `${activeKpRounds} Rounds · Secret chit flip · Catch the Kallan or lose 500 pts!`
+                          : isBingo
+                            ? `${activeBingoCfg.title} grid (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win`
+                            : "Name, Place, Animal, Thing · 10 pts unique · 5 pts shared · 0 pts blank"}
+                    </p>
                   </div>
                 </section>
 
-                <div class="grid gap-8 lg:grid-cols-12 items-start">
-                  <section class="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+                <!-- 2-Column Dedicated Setup Grid -->
+                <div class="grid gap-6 sm:gap-8 lg:grid-cols-12 items-start">
+                  <section class="space-y-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs lg:col-span-7">
                     <div>
                       <h2 class="text-sm font-bold text-slate-900">1. Choose Play Mode</h2>
                       <div class="mt-3 grid ${isBingo || isKp || isImp ? "grid-cols-2" : "grid-cols-3"} gap-1 rounded-lg bg-slate-100 p-1">
@@ -7977,6 +8141,7 @@
                   ${rulesCardHtml}
                 </div>
               </div>
+
               <p class="mt-8 pt-2 text-center text-xs text-slate-500">
                 ${isImp
                   ? "Give clever 1–2 word clues without giving away the secret word · Vote out the Spy · Works across Solo (4–5P) & Online (4–12P)"
@@ -7987,6 +8152,60 @@
                       : "Enter to jump between categories · Esc to pause · Works with English or Malayalam input"}
               </p>
             </main>`;
+        }
+
+        function renderJoinRoomModal() {
+          if (!state.joinModalOpen) return "";
+          return `
+            <div id="join-room-modal" role="dialog" aria-modal="true" aria-labelledby="join-modal-title"
+              class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
+              <div data-action="close-join-modal" class="absolute inset-0"></div>
+              <div class="screen-enter relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+                <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 bg-slate-50/70">
+                  <div>
+                    <p class="text-[11px] font-semibold text-emerald-700">ഓൺലൈൻ റൂം · Quick Join</p>
+                    <h2 id="join-modal-title" class="font-display text-lg font-extrabold text-slate-900">Join Room by Code</h2>
+                  </div>
+                  <button type="button" data-action="close-join-modal" aria-label="Close join room modal"
+                    class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">
+                    ✕
+                  </button>
+                </div>
+
+                <form id="quick-join-form" class="p-5 space-y-4">
+                  <p class="text-xs text-slate-600">
+                    Enter any room code — you will automatically join the host's game (Word Game, Bingo, Kallan Police, or Imposter).
+                  </p>
+
+                  <div>
+                    <label for="quick-join-code" class="block text-xs font-semibold text-slate-700">Room Code · റൂം കോഡ്</label>
+                    <input id="quick-join-code" type="text" maxlength="6" autocomplete="off" placeholder="ABCD" value="${escapeHtml(state.joinCode)}"
+                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-center font-mono-tabular text-lg font-bold uppercase tracking-[0.25em] text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                  </div>
+
+                  <div>
+                    <label for="quick-join-name" class="block text-xs font-semibold text-slate-700">Your Display Name · നിങ്ങളുടെ പേര്</label>
+                    <input id="quick-join-name" type="text" maxlength="24" placeholder="Enter your name" value="${escapeHtml(state.onlineName)}"
+                      class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                  </div>
+
+                  ${renderAvatarSelector(true)}
+
+                  ${state.onlineError ? `<p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
+
+                  <div class="flex items-center justify-end gap-2.5 pt-2">
+                    <button type="button" data-action="close-join-modal"
+                      class="min-h-[42px] rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                      Cancel
+                    </button>
+                    <button type="submit" ${state.onlineBusy ? "disabled" : ""}
+                      class="min-h-[42px] flex-1 sm:flex-none rounded-lg bg-emerald-700 px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors">
+                      ${state.onlineBusy ? "Joining..." : "Join Room"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>`;
         }
 
         function renderLobby() {
@@ -13914,14 +14133,23 @@
 
         function renderRulesModal() {
           if (!state.rulesOpen) return "";
-          const isBingo = state.gameType === "bingo";
-          const isKp = state.gameType === "kallan_police";
-          const isImp = state.gameType === "imposter";
+          const activeTab = ["npat", "bingo", "kallan_police", "imposter"].includes(state.rulesTab)
+            ? state.rulesTab
+            : state.gameType;
+          const isBingo = activeTab === "bingo";
+          const isKp = activeTab === "kallan_police";
+          const isImp = activeTab === "imposter";
+          const ruleTabs = [
+            { id: "npat", label: "Word Game" },
+            { id: "bingo", label: "Bingo" },
+            { id: "kallan_police", label: "Kallan Police" },
+            { id: "imposter", label: "Imposter" },
+          ];
           return `
             <div id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title"
               class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
               <div data-action="close-rules" class="absolute inset-0"></div>
-              <div class="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+              <div class="screen-enter relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
                 <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 bg-slate-50/70">
                   <div>
                     <p class="text-[11px] font-semibold text-emerald-700">${isImp ? "ഒറ്റുകാരൻ നിയമങ്ങൾ · How to Play" : isKp ? "കള്ളൻ പോലീസ് നിയമങ്ങൾ · How to Play" : isBingo ? "ബിംഗോ നിയമങ്ങൾ · How to Play Bingo" : "നിയമങ്ങൾ · How to Play"}</p>
@@ -13932,7 +14160,17 @@
                     ✕
                   </button>
                 </div>
-                <div class="max-h-[75vh] overflow-y-auto p-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                <div class="border-b border-slate-200 bg-slate-50/40 px-4 py-2.5">
+                  <div class="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Select game rules">
+                    ${ruleTabs.map((tab) => `
+                      <button type="button" role="tab" aria-selected="${activeTab === tab.id}"
+                        data-action="set-rules-tab" data-tab="${tab.id}"
+                        class="rounded-md px-2 py-1.5 text-[11px] sm:text-xs font-semibold truncate transition-colors ${
+                          activeTab === tab.id ? "bg-white text-emerald-800 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                        }">${tab.label}</button>`).join("")}
+                  </div>
+                </div>
+                <div class="max-h-[68vh] overflow-y-auto p-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
                   ${isImp ? `
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">1. Secret Word &amp; Imposter Role (4–12 Players)</h3>
@@ -14319,6 +14557,9 @@
           if (state.phase !== "title" && state.rulesOpen) {
             state.rulesOpen = false;
           }
+          if (state.phase !== "title" && state.joinModalOpen) {
+            state.joinModalOpen = false;
+          }
           if (state.phase !== "gameover" && state.historyDrawerOpen) {
             state.historyDrawerOpen = false;
           }
@@ -14333,9 +14574,12 @@
           }
 
           document.body.dataset.state = state.paused && state.phase === "playing" ? "paused" : state.phase;
+          document.body.dataset.view = state.phase === "title" ? state.view : "";
           const root = document.getElementById("app");
           let screenHtml = "";
-          if (state.phase === "title") screenHtml = renderTitle() + renderRulesModal();
+          if (state.phase === "title") {
+            screenHtml = (state.view === "setup" ? renderSetup() : renderHub()) + renderJoinRoomModal() + renderRulesModal();
+          }
           else if (state.phase === "lobby") screenHtml = renderLobby();
           else if (state.phase === "bingo_setup") screenHtml = renderBingoSetup();
           else if (state.phase === "bingo_playing") screenHtml = renderBingoPlaying();
@@ -14403,9 +14647,19 @@
         // =====================================================================
         document.addEventListener("input", (e) => {
           const t = e.target;
-          if (t.id === "solo-name") { state.soloName = t.value; return; }
-          if (t.id === "online-name") { state.onlineName = t.value; return; }
-          if (t.id === "join-code") { state.joinCode = t.value.toUpperCase(); return; }
+          if (t.id === "solo-name") {
+            const prevSolo = state.soloName;
+            state.soloName = t.value;
+            if (state.onlineName === "Player 1" || state.onlineName === prevSolo) state.onlineName = t.value;
+            return;
+          }
+          if (t.id === "online-name" || t.id === "quick-join-name") {
+            const prevOnline = state.onlineName;
+            state.onlineName = t.value;
+            if (state.soloName === "Player 1" || state.soloName === prevOnline) state.soloName = t.value;
+            return;
+          }
+          if (t.id === "join-code" || t.id === "quick-join-code") { state.joinCode = t.value.toUpperCase(); return; }
           if (t.id === "review-chat-input") {
             state.reviewChatDraft = t.value;
             const counter = t.closest("form")?.querySelector(".font-mono-tabular");
@@ -14487,6 +14741,12 @@
               render();
               return;
             }
+            if (state.joinModalOpen) {
+              state.joinModalOpen = false;
+              state.onlineError = firebaseInitError;
+              render();
+              return;
+            }
             if (state.rulesOpen) {
               state.rulesOpen = false;
               render();
@@ -14551,6 +14811,10 @@
             const text = input ? input.value : state.impChatDraft;
             if (!String(text || "").trim()) return;
             sendImpChatMessage(text);
+          } else if (e.target.id === "quick-join-form") {
+            e.preventDefault();
+            state.mode = "online";
+            joinOnlineRoom();
           }
         });
 
@@ -14567,6 +14831,41 @@
           const act = btn.dataset.action;
 
           if (act === "set-mode") { state.mode = btn.dataset.mode; state.onlineError = firebaseInitError; render(); }
+          else if (act === "select-hub-game") {
+            const g = btn.dataset.game;
+            state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : g === "imposter" ? "imposter" : "npat";
+            if ((state.gameType === "bingo" || state.gameType === "kallan_police" || state.gameType === "imposter") && state.mode === "pass_and_play") {
+              state.mode = "solo";
+            }
+            state.onlineError = firebaseInitError;
+            state.view = "setup";
+            window.scrollTo({ top: 0, behavior: "instant" });
+            render();
+          }
+          else if (act === "back-to-hub") {
+            state.view = "hub";
+            state.onlineError = firebaseInitError;
+            window.scrollTo({ top: 0, behavior: "instant" });
+            render();
+          }
+          else if (act === "open-join-modal") {
+            state.onlineError = firebaseInitError;
+            state.joinModalOpen = true;
+            render();
+            const codeInput = document.getElementById("quick-join-code");
+            if (codeInput) {
+              try { codeInput.focus({ preventScroll: true }); } catch { codeInput.focus(); }
+            }
+          }
+          else if (act === "close-join-modal") {
+            state.joinModalOpen = false;
+            state.onlineError = firebaseInitError;
+            render();
+          }
+          else if (act === "set-player-avatar") {
+            setPreferredPlayerAvatar(btn.dataset.avatar || LOBBY_AVATARS[0]);
+            render();
+          }
           else if (act === "set-game-type") {
             const g = btn.dataset.game;
             state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : g === "imposter" ? "imposter" : "npat";
@@ -14769,8 +15068,16 @@
             startTimer();
           }
           else if (act === "open-rules") {
+            state.rulesTab = state.view === "setup" ? state.gameType : (state.rulesTab || "npat");
             state.rulesOpen = true;
             render();
+          }
+          else if (act === "set-rules-tab") {
+            const tab = btn.dataset.tab || "npat";
+            if (["npat", "bingo", "kallan_police", "imposter"].includes(tab)) {
+              state.rulesTab = tab;
+              render();
+            }
           }
           else if (act === "close-rules") {
             state.rulesOpen = false;
@@ -15107,6 +15414,7 @@
         let pendingProgrammaticBacks = 0;
         let currentHistoryKey = "";
         let historyInitialized = false;
+        let pushedSetupFromHub = false;
 
         function isProtectedActivePhase(phase) {
           return (
@@ -15122,25 +15430,30 @@
         }
 
         function getNavigationSnapshot() {
+          const screen = state.phase === "title" ? `title:${state.view}` : state.phase;
           const overlay = state.backConfirmOpen
             ? "confirm-exit"
-            : state.rulesOpen
-              ? "rules"
-              : state.reviewMenuOpen
-                ? "review-menu"
-                : state.reviewChatOpen
-                  ? "review-chat"
-                  : state.shareModalOpen
-                    ? "share-image"
-                    : state.historyDrawerOpen
-                      ? "history-drawer"
-                      : state.phase === "playing" && state.paused
-                        ? "pause"
-                        : "";
+            : state.joinModalOpen
+              ? "join-modal"
+              : state.rulesOpen
+                ? "rules"
+                : state.reviewMenuOpen
+                  ? "review-menu"
+                  : state.reviewChatOpen
+                    ? "review-chat"
+                    : state.shareModalOpen
+                      ? "share-image"
+                      : state.historyDrawerOpen
+                        ? "history-drawer"
+                        : state.phase === "playing" && state.paused
+                          ? "pause"
+                          : "";
           return {
             phase: state.phase,
+            view: state.view,
+            screen,
             overlay,
-            key: `${state.phase}|${overlay}`,
+            key: `${screen}|${overlay}`,
           };
         }
 
@@ -15149,11 +15462,19 @@
           historyInitialized = true;
           const snap = getNavigationSnapshot();
           try {
-            window.history.replaceState({ npat: true, phase: "title", overlay: "", key: "title|" }, "", window.location.href);
-            currentHistoryKey = "title|";
-            if (snap.key !== "title|") {
+            window.history.replaceState(
+              { npat: true, phase: "title", view: "hub", screen: "title:hub", overlay: "", key: "title:hub|" },
+              "",
+              window.location.href
+            );
+            currentHistoryKey = "title:hub|";
+            pushedSetupFromHub = false;
+            if (snap.key !== "title:hub|") {
               window.history.pushState({ npat: true, ...snap }, "", window.location.href);
               currentHistoryKey = snap.key;
+              if (snap.screen === "title:setup" && !snap.overlay) {
+                pushedSetupFromHub = true;
+              }
             }
           } catch {
             currentHistoryKey = snap.key;
@@ -15169,35 +15490,55 @@
           const snap = getNavigationSnapshot();
           if (snap.key === currentHistoryKey) return;
 
-          const [prevPhase, prevOverlay] = currentHistoryKey.split("|");
-          const nextPhase = snap.phase;
+          const [prevScreen, prevOverlay] = currentHistoryKey.split("|");
+          const nextScreen = snap.screen;
           const nextOverlay = snap.overlay;
 
           try {
             // Dismissing the leave-confirmation modal ("Stay") keeps the active game guard entry in place
-            if (prevOverlay === "confirm-exit" && !nextOverlay && nextPhase === prevPhase) {
+            if (prevOverlay === "confirm-exit" && !nextOverlay && nextScreen === prevScreen) {
               window.history.replaceState({ npat: true, ...snap }, "", window.location.href);
               currentHistoryKey = snap.key;
               return;
             }
 
             // Closing an overlay/drawer via UI button on the same screen pops its pushed history state cleanly
-            if (prevPhase === nextPhase && prevOverlay && !nextOverlay) {
+            if (prevScreen === nextScreen && prevOverlay && !nextOverlay) {
               currentHistoryKey = snap.key;
               pendingProgrammaticBacks += 1;
               window.history.back();
               return;
             }
 
-            // Returning cleanly to root Title screen without overlays
-            if (nextPhase === "title" && !nextOverlay) {
+            // Returning from Game Setup to Game Hub via "← All Games" pops the pushed setup entry cleanly
+            if (prevScreen === "title:setup" && !prevOverlay && nextScreen === "title:hub" && !nextOverlay) {
+              if (pushedSetupFromHub) {
+                pushedSetupFromHub = false;
+                currentHistoryKey = snap.key;
+                pendingProgrammaticBacks += 1;
+                window.history.back();
+              } else {
+                window.history.replaceState({ npat: true, ...snap }, "", window.location.href);
+                currentHistoryKey = snap.key;
+              }
+              return;
+            }
+
+            // Returning cleanly to root Game Hub without overlays from any other screen
+            if (nextScreen === "title:hub" && !nextOverlay) {
+              pushedSetupFromHub = false;
               window.history.replaceState({ npat: true, ...snap }, "", window.location.href);
               currentHistoryKey = snap.key;
               return;
             }
 
-            // Navigating to a new screen or opening an overlay/drawer pushes a fresh history state
+            // Navigating to a new screen (e.g., Hub -> Setup) or opening an overlay/drawer pushes a fresh history state
             window.history.pushState({ npat: true, ...snap }, "", window.location.href);
+            if (prevScreen === "title:hub" && nextScreen === "title:setup") {
+              pushedSetupFromHub = true;
+            } else if (nextScreen !== "title:setup") {
+              pushedSetupFromHub = false;
+            }
             currentHistoryKey = snap.key;
           } catch {
             currentHistoryKey = snap.key;
@@ -15210,10 +15551,12 @@
             return;
           }
 
+          const currentScreen = state.phase === "title" ? `title:${state.view}` : state.phase;
+
           // 1. If leave confirmation modal is open, Back dismisses it ("Stay") and keeps the guard armed
           if (state.backConfirmOpen) {
             state.backConfirmOpen = false;
-            const guardSnap = { npat: true, phase: state.phase, overlay: "", key: `${state.phase}|` };
+            const guardSnap = { npat: true, phase: state.phase, view: state.view, screen: currentScreen, overlay: "", key: `${currentScreen}|` };
             try {
               window.history.pushState(guardSnap, "", window.location.href);
             } catch {}
@@ -15223,64 +15566,86 @@
           }
 
           // 2. Close open overlays/drawers first instead of leaving the screen
+          if (state.joinModalOpen) {
+            state.joinModalOpen = false;
+            state.onlineError = firebaseInitError;
+            currentHistoryKey = `${currentScreen}|`;
+            render();
+            return;
+          }
           if (state.rulesOpen) {
             state.rulesOpen = false;
-            currentHistoryKey = `${state.phase}|`;
+            currentHistoryKey = `${currentScreen}|`;
             render();
             return;
           }
           if (state.reviewMenuOpen) {
             state.reviewMenuOpen = false;
-            currentHistoryKey = `${state.phase}|`;
+            currentHistoryKey = `${currentScreen}|`;
             render();
             return;
           }
           if (state.reviewChatOpen) {
             state.reviewChatOpen = false;
-            currentHistoryKey = `${state.phase}|`;
+            currentHistoryKey = `${currentScreen}|`;
             render();
             return;
           }
           if (state.shareModalOpen) {
             state.shareModalOpen = false;
             state.shareImageStatus = "";
-            currentHistoryKey = `${state.phase}|`;
+            currentHistoryKey = `${currentScreen}|`;
             render();
             return;
           }
           if (state.historyDrawerOpen) {
             state.historyDrawerOpen = false;
-            currentHistoryKey = `${state.phase}|`;
+            currentHistoryKey = `${currentScreen}|`;
             render();
             return;
           }
           if (state.phase === "playing" && state.paused) {
             state.paused = false;
-            currentHistoryKey = `${state.phase}|`;
+            currentHistoryKey = `${currentScreen}|`;
             render();
             return;
           }
 
-          // 3. Secondary screens navigate cleanly back inside the app without exiting browser tab
+          // 3. Dedicated Game Setup returns cleanly to the Game Hub instead of exiting the app
+          if (state.phase === "title" && state.view === "setup") {
+            state.view = "hub";
+            state.onlineError = firebaseInitError;
+            pushedSetupFromHub = false;
+            currentHistoryKey = "title:hub|";
+            window.scrollTo({ top: 0, behavior: "instant" });
+            render();
+            return;
+          }
+
+          // 4. Secondary screens navigate cleanly back inside the app without exiting browser tab
           if (state.phase === "lobby") {
-            currentHistoryKey = "title|";
+            pushedSetupFromHub = false;
+            currentHistoryKey = "title:hub|";
             leaveOnlineRoom();
             return;
           }
           if (state.phase === "gameover") {
-            currentHistoryKey = "title|";
+            pushedSetupFromHub = false;
+            currentHistoryKey = "title:hub|";
             resetGameToMenu();
             return;
           }
 
-          // 4. Protect active gameplay & review sessions from accidental back-exit
+          // 5. Protect active gameplay & review sessions from accidental back-exit
           if (isProtectedActivePhase(state.phase)) {
             state.backConfirmOpen = true;
             const confirmSnap = {
               npat: true,
               phase: state.phase,
+              view: state.view,
+              screen: currentScreen,
               overlay: "confirm-exit",
-              key: `${state.phase}|confirm-exit`,
+              key: `${currentScreen}|confirm-exit`,
             };
             try {
               window.history.pushState(confirmSnap, "", window.location.href);
