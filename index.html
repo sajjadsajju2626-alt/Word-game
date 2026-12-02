@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>പേര് · സ്ഥലം · മൃഗം · സാധനം — Name Place Animal Thing</title>
     <meta
       name="description"
@@ -29,12 +29,20 @@
       html, body {
         overscroll-behavior: none;
         overscroll-behavior-y: none;
+        touch-action: manipulation;
+        -webkit-text-size-adjust: 100%;
       }
       body {
         font-family: "Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif;
         background-color: #f8fafc;
         color: #0f172a;
         -webkit-overflow-scrolling: touch;
+      }
+      input, textarea, select {
+        font-size: 16px !important;
+      }
+      button, a, [role="button"], label, .hub-game-card, .bingo-board-grid button {
+        touch-action: manipulation;
       }
       h1, h2, h3, .font-display {
         font-family: "Bricolage Grotesque", "Noto Sans Malayalam", system-ui, sans-serif;
@@ -1758,95 +1766,293 @@
           return v === "english" || v === "malayalam" ? v : "bilingual";
         }
 
-        // 86 curated easy-to-draw everyday objects (Malayalam + English + helpful aliases)
+        // 215 curated easy-to-draw everyday objects (Malayalam + English + Manglish + aliases)
         const PICTIONARY_WORD_BANK = [
-          { id: "pic_umbrella", ml: "കുട", en: "Umbrella", aliases: ["kuda"], doodle: "umbrella" },
-          { id: "pic_coconut_tree", ml: "തെങ്ങ്", en: "Coconut Tree", aliases: ["thengu", "coconut", "palm tree", "തെങ്ങു"], doodle: "coconut_tree" },
-          { id: "pic_bicycle", ml: "സൈക്കിൾ", en: "Bicycle", aliases: ["cycle", "bike", "സൈക്കിള്"], doodle: "bicycle" },
-          { id: "pic_fish", ml: "മത്സ്യം", en: "Fish", aliases: ["meen", "മീൻ", "മീന്"], doodle: "fish" },
-          { id: "pic_house", ml: "വീട്", en: "House", aliases: ["home", "veedu", "വീടു"], doodle: "house" },
-          { id: "pic_elephant", ml: "ആന", en: "Elephant", aliases: ["aana", "ana"], doodle: "elephant" },
-          { id: "pic_sun", ml: "സൂര്യൻ", en: "Sun", aliases: ["sooryan", "suryan", "സൂര്യന്"], doodle: "sun" },
-          { id: "pic_ship", ml: "കപ്പൽ", en: "Ship", aliases: ["kappal", "കപ്പല്"], doodle: "ship" },
-          { id: "pic_ice_cream", ml: "ഐസ്ക്രീം", en: "Ice Cream", aliases: ["icecream", "cone", "ഐസ് ക്രീം"], doodle: "ice_cream" },
-          { id: "pic_kite", ml: "പട്ടം", en: "Kite", aliases: ["pattam"], doodle: "kite" },
-          { id: "pic_eye", ml: "കണ്ണ്", en: "Eye", aliases: ["kannu", "കണ്ണു"], doodle: "eye" },
-          { id: "pic_tree", ml: "മരം", en: "Tree", aliases: ["maram"], doodle: "tree" },
-          { id: "pic_car", ml: "കാറ്", en: "Car", aliases: ["കാർ", "കാര്", "auto"], doodle: "car" },
-          { id: "pic_flower", ml: "പൂവ്", en: "Flower", aliases: ["poovu", "പൂ", "പൂവു"], doodle: "flower" },
-          { id: "pic_tea", ml: "ചായ", en: "Tea", aliases: ["chaya", "chai", "tea cup", "ചായക്കപ്പ്"], doodle: "tea" },
-          { id: "pic_moon", ml: "ചന്ദ്രൻ", en: "Moon", aliases: ["chandran", "അമ്പിളി", "ചന്ദ്രന്"], doodle: "moon" },
-          { id: "pic_star", ml: "നക്ഷത്രം", en: "Star", aliases: ["nakshathram", "nakshatram"], doodle: "star" },
-          { id: "pic_boat", ml: "വള്ളം", en: "Boat", aliases: ["vallam", "തോണി", "ബോട്ട്"], doodle: "boat" },
-          { id: "pic_bus", ml: "ബസ്", en: "Bus", aliases: ["ബസ്സ്"], doodle: "bus" },
-          { id: "pic_train", ml: "ട്രെയിൻ", en: "Train", aliases: ["തീവണ്ടി", "theevandi", "ട്രെയിന്"], doodle: "train" },
-          { id: "pic_aeroplane", ml: "വിമാനം", en: "Aeroplane", aliases: ["airplane", "plane", "vimanam", "flight"], doodle: "aeroplane" },
-          { id: "pic_rocket", ml: "റോക്കറ്റ്", en: "Rocket", aliases: ["റോക്കറ്റു"], doodle: "rocket" },
-          { id: "pic_apple", ml: "ആപ്പിൾ", en: "Apple", aliases: ["ആപ്പിള്"], doodle: "apple" },
-          { id: "pic_mango", ml: "മാങ്ങ", en: "Mango", aliases: ["manga", "മാമ്പഴം"], doodle: "mango" },
-          { id: "pic_banana", ml: "വാഴപ്പഴം", en: "Banana", aliases: ["pazham", "പഴം", "ഏത്തപ്പഴം"], doodle: "banana" },
-          { id: "pic_grapes", ml: "മുന്തിരി", en: "Grapes", aliases: ["grape", "munthiri"], doodle: "grapes" },
-          { id: "pic_watermelon", ml: "തണ്ണിമത്തൻ", en: "Watermelon", aliases: ["thannimathan", "melon", "തണ്ണിമത്തന്"], doodle: "watermelon" },
-          { id: "pic_pineapple", ml: "കൈതച്ചക്ക", en: "Pineapple", aliases: ["പൈനാപ്പിൾ", "kaithachakka"], doodle: "pineapple" },
-          { id: "pic_cake", ml: "കേക്ക്", en: "Cake", aliases: ["birthday cake", "കേക്കു"], doodle: "cake" },
-          { id: "pic_pizza", ml: "പിസ്സ", en: "Pizza", aliases: ["പീസ"], doodle: "pizza" },
-          { id: "pic_burger", ml: "ബർഗർ", en: "Burger", aliases: ["hamburger", "ബര്ഗര്"], doodle: "burger" },
-          { id: "pic_lollipop", ml: "ലോലിപോപ്പ്", en: "Lollipop", aliases: ["candy", "മിഠായി", "ലോലിപോപ്"], doodle: "lollipop" },
-          { id: "pic_cup", ml: "കപ്പ്", en: "Cup", aliases: ["mug", "ഗ്ലാസ്", "കപ്പു"], doodle: "tea" },
-          { id: "pic_bottle", ml: "കുപ്പി", en: "Bottle", aliases: ["kuppi", "water bottle"], doodle: "bottle" },
-          { id: "pic_spoon", ml: "സ്പൂൺ", en: "Spoon", aliases: ["സ്പൂണ്", "കയിലു"], doodle: "spoon" },
-          { id: "pic_chair", ml: "കസേര", en: "Chair", aliases: ["kasera"], doodle: "chair" },
-          { id: "pic_table", ml: "മേശ", en: "Table", aliases: ["mesha", "desk"], doodle: "table" },
-          { id: "pic_bed", ml: "കട്ടിൽ", en: "Bed", aliases: ["kattil", "കട്ടില്"], doodle: "bed" },
-          { id: "pic_clock", ml: "ക്ലോക്ക്", en: "Clock", aliases: ["watch", "വാച്ച്", "ഘടികാരം", "ക്ലോക്കു"], doodle: "clock" },
-          { id: "pic_key", ml: "താക്കോൽ", en: "Key", aliases: ["thakkol", "താക്കോല്"], doodle: "key" },
-          { id: "pic_lock", ml: "പൂട്ട്", en: "Lock", aliases: ["padlock", "poottu", "പൂട്ടു"], doodle: "lock" },
-          { id: "pic_book", ml: "പുസ്തകം", en: "Book", aliases: ["pusthakam", "ബുക്ക്"], doodle: "book" },
-          { id: "pic_pencil", ml: "പെൻസിൽ", en: "Pencil", aliases: ["pen", "പേന", "പെന്സില്"], doodle: "pencil" },
-          { id: "pic_glasses", ml: "കണ്ണട", en: "Glasses", aliases: ["spectacles", "kannada", "sunglasses"], doodle: "glasses" },
-          { id: "pic_hat", ml: "തൊപ്പി", en: "Hat", aliases: ["cap", "thoppi"], doodle: "hat" },
-          { id: "pic_crown", ml: "കിരീടം", en: "Crown", aliases: ["kireedam"], doodle: "crown" },
-          { id: "pic_shoe", ml: "ഷൂ", en: "Shoe", aliases: ["ചെരുപ്പ്", "cheruppu", "shoes"], doodle: "shoe" },
-          { id: "pic_shirt", ml: "ഷർട്ട്", en: "Shirt", aliases: ["tshirt", "t-shirt", "കുപ്പായം"], doodle: "shirt" },
-          { id: "pic_bag", ml: "ബാഗ്", en: "Bag", aliases: ["backpack", "സഞ്ചി", "ബാഗു"], doodle: "bag" },
-          { id: "pic_camera", ml: "ക്യാമറ", en: "Camera", aliases: ["photo"], doodle: "camera" },
-          { id: "pic_phone", ml: "ഫോൺ", en: "Phone", aliases: ["mobile", "മൊബൈൽ", "ഫോണ്"], doodle: "phone" },
-          { id: "pic_tv", ml: "ടിവി", en: "TV", aliases: ["television", "ടെലിവിഷൻ"], doodle: "tv" },
-          { id: "pic_laptop", ml: "ലാപ്ടോപ്പ്", en: "Laptop", aliases: ["computer", "കമ്പ്യൂട്ടർ"], doodle: "laptop" },
-          { id: "pic_guitar", ml: "ഗിറ്റാർ", en: "Guitar", aliases: ["ഗിറ്റാര്"], doodle: "guitar" },
-          { id: "pic_drum", ml: "ചെണ്ട", en: "Drum", aliases: ["chenda", "ഡ്രം"], doodle: "drum" },
-          { id: "pic_balloon", ml: "ബലൂൺ", en: "Balloon", aliases: ["ബലൂണ്"], doodle: "balloon" },
-          { id: "pic_candle", ml: "മെഴുകുതിരി", en: "Candle", aliases: ["mezhukuthiri"], doodle: "candle" },
-          { id: "pic_lamp", ml: "വിളക്ക്", en: "Lamp", aliases: ["vilakku", "നിലവിളക്ക്", "ബൾബ്", "bulb"], doodle: "lamp" },
-          { id: "pic_fan", ml: "ഫാൻ", en: "Fan", aliases: ["ഫാന്", "വിശറി"], doodle: "fan" },
-          { id: "pic_bridge", ml: "പാലം", en: "Bridge", aliases: ["paalam", "palam"], doodle: "bridge" },
-          { id: "pic_mountain", ml: "മല", en: "Mountain", aliases: ["mala", "hill", "കുന്ന്"], doodle: "mountain" },
-          { id: "pic_rainbow", ml: "മഴവില്ല്", en: "Rainbow", aliases: ["mazhavillu", "മഴവില്ലു"], doodle: "rainbow" },
-          { id: "pic_cloud", ml: "മേഘം", en: "Cloud", aliases: ["megham"], doodle: "cloud" },
-          { id: "pic_rain", ml: "മഴ", en: "Rain", aliases: ["mazha"], doodle: "rain" },
-          { id: "pic_fire", ml: "തീ", en: "Fire", aliases: ["thee", "flame"], doodle: "fire" },
-          { id: "pic_heart", ml: "ഹൃദയം", en: "Heart", aliases: ["love", "hridayam"], doodle: "heart" },
-          { id: "pic_butterfly", ml: "പൂമ്പാറ്റ", en: "Butterfly", aliases: ["poombatta", "ചിത്രശലഭം"], doodle: "butterfly" },
-          { id: "pic_bird", ml: "പക്ഷി", en: "Bird", aliases: ["pakshi", "കിളി", "kili"], doodle: "bird" },
-          { id: "pic_cat", ml: "പൂച്ച", en: "Cat", aliases: ["poocha"], doodle: "cat" },
-          { id: "pic_dog", ml: "നായ", en: "Dog", aliases: ["naaya", "പട്ടി", "patti"], doodle: "dog" },
-          { id: "pic_duck", ml: "താറാവ്", en: "Duck", aliases: ["thaaravu", "താറാവു"], doodle: "duck" },
-          { id: "pic_snake", ml: "പാമ്പ്", en: "Snake", aliases: ["paambu", "pambu", "പാമ്പു"], doodle: "snake" },
-          { id: "pic_spider", ml: "ചിലന്തി", en: "Spider", aliases: ["chilanthi", "എട്ടുകാലി"], doodle: "spider" },
-          { id: "pic_turtle", ml: "ആമ", en: "Turtle", aliases: ["aama", "tortoise"], doodle: "turtle" },
-          { id: "pic_snail", ml: "ഒച്ച്", en: "Snail", aliases: ["ochu", "ഒച്ചു"], doodle: "snail" },
-          { id: "pic_octopus", ml: "നീരാളി", en: "Octopus", aliases: ["neerali"], doodle: "octopus" },
-          { id: "pic_cactus", ml: "കള്ളിച്ചെടി", en: "Cactus", aliases: ["kallichedi"], doodle: "cactus" },
-          { id: "pic_leaf", ml: "ഇല", en: "Leaf", aliases: ["ila"], doodle: "leaf" },
-          { id: "pic_mushroom", ml: "കൂൺ", en: "Mushroom", aliases: ["koon", "കൂണ്"], doodle: "mushroom" },
-          { id: "pic_trophy", ml: "ട്രോഫി", en: "Trophy", aliases: ["cup", "award"], doodle: "trophy" },
-          { id: "pic_anchor", ml: "നങ്കൂരം", en: "Anchor", aliases: ["nankooram"], doodle: "anchor" },
-          { id: "pic_scissors", ml: "കത്രിക", en: "Scissors", aliases: ["kathrika", "scissor"], doodle: "scissors" },
-          { id: "pic_ladder", ml: "ഏണി", en: "Ladder", aliases: ["eni", "aeni"], doodle: "ladder" },
-          { id: "pic_tent", ml: "കൂടാരം", en: "Tent", aliases: ["koodaram", "camp"], doodle: "tent" },
-          { id: "pic_snowman", ml: "മഞ്ഞുമനുഷ്യൻ", en: "Snowman", aliases: ["snow"], doodle: "snowman" },
-          { id: "pic_robot", ml: "റോബോട്ട്", en: "Robot", aliases: ["റോബോട്ടു"], doodle: "robot" },
-          { id: "pic_diamond", ml: "വജ്രം", en: "Diamond", aliases: ["vajram", "gem"], doodle: "diamond" },
+          // --- Core Everyday & Requested Classics ---
+          { id: "pic_umbrella", ml: "കുട", en: "Umbrella", manglish: ["kuda", "kuta", "kudaa"], aliases: [], doodle: "umbrella" },
+          { id: "pic_coconut_tree", ml: "തെങ്ങ്", en: "Coconut Tree", manglish: ["thengu", "theng", "tengu", "thengin"], aliases: ["palm tree", "തെങ്ങു"], doodle: "coconut_tree" },
+          { id: "pic_bicycle", ml: "സൈക്കിൾ", en: "Bicycle", manglish: ["saikkil", "saikil", "cycle"], aliases: ["cycle", "bike", "സൈക്കിള്"], doodle: "bicycle" },
+          { id: "pic_fish", ml: "മത്സ്യം", en: "Fish", manglish: ["matsyam", "malsyam", "meen", "min"], aliases: ["മീൻ", "മീന്"], doodle: "fish" },
+          { id: "pic_house", ml: "വീട്", en: "House", manglish: ["veedu", "veed", "vidu", "veet"], aliases: ["home", "വീടു"], doodle: "house" },
+          { id: "pic_elephant", ml: "ആന", en: "Elephant", manglish: ["aana", "ana"], aliases: [], doodle: "elephant" },
+          { id: "pic_sun", ml: "സൂര്യൻ", en: "Sun", manglish: ["sooryan", "suryan", "soorya"], aliases: ["സൂര്യന്"], doodle: "sun" },
+          { id: "pic_ship", ml: "കപ്പൽ", en: "Ship", manglish: ["kappal", "kapal"], aliases: ["കപ്പല്"], doodle: "ship" },
+          { id: "pic_ice_cream", ml: "ഐസ്ക്രീം", en: "Ice Cream", manglish: ["aiskrim", "aiskreem", "icecream"], aliases: ["icecream", "cone", "ഐസ് ക്രീം"], doodle: "ice_cream" },
+          { id: "pic_kite", ml: "പട്ടം", en: "Kite", manglish: ["pattam", "patam"], aliases: [], doodle: "kite" },
+          { id: "pic_eye", ml: "കണ്ണ്", en: "Eye", manglish: ["kannu", "kann", "kan"], aliases: ["കണ്ണു"], doodle: "eye" },
+          { id: "pic_tree", ml: "മരം", en: "Tree", manglish: ["maram"], aliases: [], doodle: "tree" },
+          { id: "pic_car", ml: "കാറ്", en: "Car", manglish: ["kaaru", "kaar", "kar"], aliases: ["കാർ", "കാര്"], doodle: "car" },
+          { id: "pic_flower", ml: "പൂവ്", en: "Flower", manglish: ["poovu", "poov", "poo", "puvu"], aliases: ["പൂ", "പൂവു"], doodle: "flower" },
+          { id: "pic_tea", ml: "ചായ", en: "Tea", manglish: ["chaya", "chaaya", "chai"], aliases: ["tea cup", "ചായക്കപ്പ്"], doodle: "tea" },
+
+          // --- Food & Fruits ---
+          { id: "pic_mango", ml: "മാമ്പഴം", en: "Mango", manglish: ["maambazham", "mambazham", "maanga", "manga"], aliases: ["മാങ്ങ"], doodle: "mango" },
+          { id: "pic_banana", ml: "വാഴപ്പഴം", en: "Banana", manglish: ["vaazhappazham", "vazhappazham", "pazham", "ethappazham"], aliases: ["പഴം", "ഏത്തപ്പഴം"], doodle: "banana" },
+          { id: "pic_watermelon", ml: "തണ്ണിമത്തൻ", en: "Watermelon", manglish: ["thannimathan", "thannimatthan", "tannimathan"], aliases: ["melon", "തണ്ണിമത്തന്"], doodle: "watermelon" },
+          { id: "pic_pineapple", ml: "പൈനാപ്പിൾ", en: "Pineapple", manglish: ["painappil", "kaithachakka", "kaitachakka"], aliases: ["കൈതച്ചക്ക", "പൈനാപ്പിള്"], doodle: "pineapple" },
+          { id: "pic_grapes", ml: "മുന്തിരി", en: "Grapes", manglish: ["munthiri", "muntiri", "munthiringa"], aliases: ["grape"], doodle: "grapes" },
+          { id: "pic_coconut", ml: "തേങ്ങ", en: "Coconut", manglish: ["thenga", "thengaa", "tenga"], aliases: ["നാളികേരം"], doodle: "coconut" },
+          { id: "pic_egg", ml: "മുട്ട", en: "Egg", manglish: ["mutta", "muta"], aliases: [], doodle: "egg" },
+          { id: "pic_dosa", ml: "ദോശ", en: "Dosa", manglish: ["dosha", "dosa", "dhosa"], aliases: ["masala dosa"], doodle: "dosa" },
+          { id: "pic_cake", ml: "കേക്ക്", en: "Cake", manglish: ["kekku", "kekk"], aliases: ["birthday cake", "കേക്കു"], doodle: "cake" },
+          { id: "pic_pizza", ml: "പിസ്സ", en: "Pizza", manglish: ["pissa", "piza"], aliases: ["പീസ"], doodle: "pizza" },
+          { id: "pic_apple", ml: "ആപ്പിൾ", en: "Apple", manglish: ["appil", "aappil"], aliases: ["ആപ്പിള്"], doodle: "apple" },
+          { id: "pic_orange", ml: "ഓറഞ്ച്", en: "Orange", manglish: ["oranju", "oranj", "naranga"], aliases: ["ഓറഞ്ചു"], doodle: "apple" },
+          { id: "pic_lemon", ml: "നാരങ്ങ", en: "Lemon", manglish: ["naaranga", "naranga", "cherunaranga"], aliases: ["lime", "ചെറുനാരങ്ങ"], doodle: "egg" },
+          { id: "pic_cherry", ml: "ചെറി", en: "Cherry", manglish: ["cheri", "cherri"], aliases: ["cherries"], doodle: "cherry" },
+          { id: "pic_strawberry", ml: "സ്ട്രോബെറി", en: "Strawberry", manglish: ["stroberi", "strawberi"], aliases: ["berry"], doodle: "strawberry" },
+          { id: "pic_jackfruit", ml: "ചക്ക", en: "Jackfruit", manglish: ["chakka", "chaka"], aliases: [], doodle: "pineapple" },
+          { id: "pic_papaya", ml: "പപ്പായ", en: "Papaya", manglish: ["pappaya", "papaya", "kappalanga", "omakka"], aliases: ["കപ്പളങ്ങ"], doodle: "mango" },
+          { id: "pic_pomegranate", ml: "മാതളനാരങ്ങ", en: "Pomegranate", manglish: ["mathalanaranga", "mathalam", "maathalam"], aliases: ["മാതളം"], doodle: "apple" },
+          { id: "pic_carrot", ml: "കാരറ്റ്", en: "Carrot", manglish: ["karattu", "karat"], aliases: ["കാരറ്റു"], doodle: "carrot" },
+          { id: "pic_tomato", ml: "തക്കാളി", en: "Tomato", manglish: ["thakkali", "takkali", "thakkaali"], aliases: [], doodle: "apple" },
+          { id: "pic_chili", ml: "മുളക്", en: "Chili", manglish: ["mulaku", "mulak", "pachamulaku"], aliases: ["chilli", "pepper", "മുളകു"], doodle: "chili" },
+          { id: "pic_onion", ml: "ഉള്ളി", en: "Onion", manglish: ["ulli", "savala", "savaala"], aliases: ["സവാള"], doodle: "onion" },
+          { id: "pic_corn", ml: "ചോളം", en: "Corn", manglish: ["cholam", "cholaam"], aliases: ["maize"], doodle: "corn" },
+          { id: "pic_pumpkin", ml: "മത്തങ്ങ", en: "Pumpkin", manglish: ["mathanga", "matthanga"], aliases: [], doodle: "pumpkin" },
+          { id: "pic_potato", ml: "ഉരുളക്കിഴങ്ങ്", en: "Potato", manglish: ["urulakkizhangu", "urulakizhangu", "kizhangu"], aliases: ["ഉരുളക്കിഴങ്ങു"], doodle: "egg" },
+          { id: "pic_burger", ml: "ബർഗർ", en: "Burger", manglish: ["bargar", "barger"], aliases: ["hamburger", "ബര്ഗര്"], doodle: "burger" },
+          { id: "pic_sandwich", ml: "സാൻഡ്വിച്ച്", en: "Sandwich", manglish: ["sandvich", "sandwich"], aliases: ["സാൻഡ്വിച്ചു"], doodle: "sandwich" },
+          { id: "pic_bread", ml: "ബ്രെഡ്", en: "Bread", manglish: ["breddu", "bred", "rotti"], aliases: ["റൊട്ടി", "loaf"], doodle: "bread" },
+          { id: "pic_donut", ml: "ഡോണട്ട്", en: "Donut", manglish: ["donattu", "donat"], aliases: ["doughnut"], doodle: "donut" },
+          { id: "pic_lollipop", ml: "ലോലിപോപ്പ്", en: "Lollipop", manglish: ["lolipoppu", "lolipop", "mittayi", "mithayi"], aliases: ["candy", "മിഠായി", "ലോലിപോപ്"], doodle: "lollipop" },
+          { id: "pic_chocolate", ml: "ചോക്ലേറ്റ്", en: "Chocolate", manglish: ["choklettu", "choklet"], aliases: ["candy bar"], doodle: "chocolate" },
+          { id: "pic_coffee", ml: "കാപ്പി", en: "Coffee", manglish: ["kaappi", "kappi"], aliases: ["coffee cup"], doodle: "tea" },
+          { id: "pic_milk", ml: "പാൽ", en: "Milk", manglish: ["paal", "pal", "paalu"], aliases: ["പാലു"], doodle: "bottle" },
+          { id: "pic_cheese", ml: "ചീസ്", en: "Cheese", manglish: ["cheesu", "chees"], aliases: [], doodle: "cheese" },
+          { id: "pic_idli", ml: "ഇഡ്ഡലി", en: "Idli", manglish: ["iddali", "idli", "idly"], aliases: ["idly"], doodle: "dosa" },
+          { id: "pic_samosa", ml: "സമൂസ", en: "Samosa", manglish: ["samoosa", "samosa", "samusa"], aliases: [], doodle: "pizza" },
+          { id: "pic_pappadam", ml: "പപ്പടം", en: "Pappadam", manglish: ["pappadam", "papadam", "papad"], aliases: ["papad"], doodle: "dosa" },
+          { id: "pic_popcorn", ml: "പോപ്പ്കോൺ", en: "Popcorn", manglish: ["popkon", "popkorn"], aliases: [], doodle: "popcorn" },
+          { id: "pic_laddu", ml: "ലഡ്ഡു", en: "Laddu", manglish: ["laddu", "ladoo"], aliases: ["ladoo"], doodle: "ball" },
+          { id: "pic_noodles", ml: "നൂഡിൽസ്", en: "Noodles", manglish: ["noodils", "nudils"], aliases: ["ramen", "maggi"], doodle: "bowl" },
+          { id: "pic_cookie", ml: "ബിസ്കറ്റ്", en: "Biscuit", manglish: ["biskattu", "biskat"], aliases: ["cookie", "ബിസ്കറ്റു"], doodle: "donut" },
+          { id: "pic_cupcake", ml: "കപ്പ്കേക്ക്", en: "Cupcake", manglish: ["kappukekku", "cupcake"], aliases: ["muffin"], doodle: "cake" },
+
+          // --- Animals & Birds ---
+          { id: "pic_cat", ml: "പൂച്ച", en: "Cat", manglish: ["poocha", "pucha", "pooch"], aliases: [], doodle: "cat" },
+          { id: "pic_dog", ml: "നായ", en: "Dog", manglish: ["naaya", "naya", "patti"], aliases: ["പട്ടി", "puppy"], doodle: "dog" },
+          { id: "pic_snake", ml: "പാമ്പ്", en: "Snake", manglish: ["paambu", "pambu", "paamb", "pamp"], aliases: ["പാമ്പു"], doodle: "snake" },
+          { id: "pic_tortoise", ml: "ആമ", en: "Tortoise", manglish: ["aama", "ama"], aliases: ["turtle"], doodle: "tortoise" },
+          { id: "pic_butterfly", ml: "ചിത്രശലഭം", en: "Butterfly", manglish: ["chithrashalabham", "chitrashalabham", "poombatta", "pumbatta"], aliases: ["പൂമ്പാറ്റ"], doodle: "butterfly" },
+          { id: "pic_bee", ml: "തേനീച്ച", en: "Bee", manglish: ["theneecha", "teneecha", "thenicha"], aliases: ["honeybee"], doodle: "bee" },
+          { id: "pic_spider", ml: "ചിലന്തി", en: "Spider", manglish: ["chilanthi", "chilanti", "ettukaali", "ettukali"], aliases: ["എട്ടുകാലി"], doodle: "spider" },
+          { id: "pic_rabbit", ml: "മുയൽ", en: "Rabbit", manglish: ["muyal", "moyal"], aliases: ["bunny", "മുയല്"], doodle: "rabbit" },
+          { id: "pic_lion", ml: "സിംഹം", en: "Lion", manglish: ["simham", "singham", "singam"], aliases: [], doodle: "lion" },
+          { id: "pic_peacock", ml: "മയിൽ", en: "Peacock", manglish: ["mayil"], aliases: ["മയില്"], doodle: "peacock" },
+          { id: "pic_owl", ml: "മൂങ്ങ", en: "Owl", manglish: ["moonga", "munga"], aliases: [], doodle: "owl" },
+          { id: "pic_duck", ml: "താറാവ്", en: "Duck", manglish: ["thaaravu", "tharavu", "thaarav", "tharav"], aliases: ["താറാവു"], doodle: "duck" },
+          { id: "pic_bird", ml: "പക്ഷി", en: "Bird", manglish: ["pakshi", "kili"], aliases: ["കിളി"], doodle: "bird" },
+          { id: "pic_crow", ml: "കാക്ക", en: "Crow", manglish: ["kaakka", "kakka", "kaka"], aliases: [], doodle: "bird" },
+          { id: "pic_parrot", ml: "തത്ത", en: "Parrot", manglish: ["thatha", "thattha", "tata"], aliases: [], doodle: "bird" },
+          { id: "pic_hen", ml: "കോഴി", en: "Chicken", manglish: ["kozhi", "koli"], aliases: ["hen", "rooster"], doodle: "duck" },
+          { id: "pic_penguin", ml: "പെൻഗ്വിൻ", en: "Penguin", manglish: ["pengwin", "pengvin"], aliases: [], doodle: "owl" },
+          { id: "pic_cow", ml: "പശു", en: "Cow", manglish: ["pashu", "pasu"], aliases: [], doodle: "cow" },
+          { id: "pic_goat", ml: "ആട്", en: "Goat", manglish: ["aadu", "adu", "aad"], aliases: ["ആടു"], doodle: "cow" },
+          { id: "pic_horse", ml: "കുതിര", en: "Horse", manglish: ["kuthira", "kutira"], aliases: ["pony"], doodle: "horse" },
+          { id: "pic_monkey", ml: "കുരങ്ങൻ", en: "Monkey", manglish: ["kurangan", "kurangu", "kurang"], aliases: ["കുരങ്ങ്"], doodle: "monkey" },
+          { id: "pic_tiger", ml: "കടുവ", en: "Tiger", manglish: ["kaduva", "katuva"], aliases: [], doodle: "lion" },
+          { id: "pic_bear", ml: "കരടി", en: "Bear", manglish: ["karadi", "karati"], aliases: ["teddy bear"], doodle: "bear" },
+          { id: "pic_giraffe", ml: "ജിറാഫ്", en: "Giraffe", manglish: ["jiraf", "jiraffu"], aliases: [], doodle: "giraffe" },
+          { id: "pic_camel", ml: "ഒട്ടകം", en: "Camel", manglish: ["ottakam", "otakam"], aliases: [], doodle: "camel" },
+          { id: "pic_deer", ml: "മാൻ", en: "Deer", manglish: ["maan", "man", "maanu"], aliases: ["മാന്"], doodle: "deer" },
+          { id: "pic_frog", ml: "തവള", en: "Frog", manglish: ["thavala", "tavala"], aliases: [], doodle: "frog" },
+          { id: "pic_mouse", ml: "എലി", en: "Mouse", manglish: ["eli", "yeli"], aliases: ["rat"], doodle: "mouse" },
+          { id: "pic_squirrel", ml: "അണ്ണാൻ", en: "Squirrel", manglish: ["annan", "annaan"], aliases: ["അണ്ണാന്"], doodle: "mouse" },
+          { id: "pic_crocodile", ml: "മുതല", en: "Crocodile", manglish: ["muthala", "mutala"], aliases: ["alligator"], doodle: "crocodile" },
+          { id: "pic_shark", ml: "സ്രാവ്", en: "Shark", manglish: ["sraavu", "sravu", "sraav"], aliases: ["സ്രാവു"], doodle: "fish" },
+          { id: "pic_whale", ml: "തിമിംഗലം", en: "Whale", manglish: ["thimingalam", "timingalam"], aliases: [], doodle: "whale" },
+          { id: "pic_dolphin", ml: "ഡോൾഫിൻ", en: "Dolphin", manglish: ["dolfin", "dolphin"], aliases: [], doodle: "whale" },
+          { id: "pic_crab", ml: "ഞണ്ട്", en: "Crab", manglish: ["njandu", "njand", "nandu"], aliases: ["ഞണ്ടു"], doodle: "crab" },
+          { id: "pic_octopus", ml: "നീരാളി", en: "Octopus", manglish: ["neerali", "nirali"], aliases: [], doodle: "octopus" },
+          { id: "pic_snail", ml: "ഒച്ച്", en: "Snail", manglish: ["ochu", "och", "ochchu"], aliases: ["ഒച്ചു"], doodle: "snail" },
+          { id: "pic_ant", ml: "ഉറുമ്പ്", en: "Ant", manglish: ["urumbu", "urumb", "urumpu"], aliases: ["ഉറുമ്പു"], doodle: "ant" },
+          { id: "pic_mosquito", ml: "കൊതുക്", en: "Mosquito", manglish: ["kothuku", "kothuk", "kotuku"], aliases: ["കൊതുകു"], doodle: "bee" },
+          { id: "pic_pig", ml: "പന്നി", en: "Pig", manglish: ["panni", "pani"], aliases: [], doodle: "pig" },
+          { id: "pic_fox", ml: "കുറുക്കൻ", en: "Fox", manglish: ["kurukkan", "kurukan"], aliases: ["കുറുക്കന്"], doodle: "cat" },
+          { id: "pic_panda", ml: "പാണ്ട", en: "Panda", manglish: ["paanda", "panda"], aliases: [], doodle: "bear" },
+          { id: "pic_jellyfish", ml: "ജെല്ലിഫിഷ്", en: "Jellyfish", manglish: ["jellifish"], aliases: [], doodle: "octopus" },
+          { id: "pic_starfish", ml: "നക്ഷത്രമത്സ്യം", en: "Starfish", manglish: ["nakshathramatsyam", "nakshatramatsyam"], aliases: [], doodle: "star" },
+          { id: "pic_worm", ml: "പുഴു", en: "Worm", manglish: ["puzhu", "puzu"], aliases: ["caterpillar"], doodle: "snake" },
+          { id: "pic_bat_animal", ml: "വവ്വാൽ", en: "Vampire Bat", manglish: ["vavvaal", "vavval", "vaval"], aliases: ["വവ്വാല്"], doodle: "bat_animal" },
+
+          // --- Nature, Celestial & Weather ---
+          { id: "pic_star", ml: "നക്ഷത്രം", en: "Star", manglish: ["nakshathram", "nakshatram"], aliases: [], doodle: "star" },
+          { id: "pic_moon", ml: "ചന്ദ്രൻ", en: "Moon", manglish: ["chandran", "ambili", "ampili"], aliases: ["അമ്പിളി", "ചന്ദ്രന്"], doodle: "moon" },
+          { id: "pic_cloud", ml: "മേഘം", en: "Cloud", manglish: ["megham", "megam"], aliases: [], doodle: "cloud" },
+          { id: "pic_rainbow", ml: "മഴവില്ല്", en: "Rainbow", manglish: ["mazhavillu", "mazhavill", "mazhavil"], aliases: ["മഴവില്ലു"], doodle: "rainbow" },
+          { id: "pic_rain", ml: "മഴ", en: "Rain", manglish: ["mazha", "maza"], aliases: [], doodle: "rain" },
+          { id: "pic_fire", ml: "തീ", en: "Fire", manglish: ["thee", "thi"], aliases: ["flame"], doodle: "fire" },
+          { id: "pic_mountain", ml: "മല", en: "Mountain", manglish: ["mala", "kunnu", "kunn"], aliases: ["hill", "കുന്ന്"], doodle: "mountain" },
+          { id: "pic_leaf", ml: "ഇല", en: "Leaf", manglish: ["ila", "ela"], aliases: [], doodle: "leaf" },
+          { id: "pic_mushroom", ml: "കൂൺ", en: "Mushroom", manglish: ["koon", "koonu", "kun"], aliases: ["കൂണ്"], doodle: "mushroom" },
+          { id: "pic_cactus", ml: "കള്ളിമുൾച്ചെടി", en: "Cactus", manglish: ["kallimulchedi", "kallichedi", "kallimulcheti"], aliases: ["കള്ളിച്ചെടി"], doodle: "cactus" },
+          { id: "pic_river", ml: "പുഴ", en: "River", manglish: ["puzha", "puza", "nadi", "nadhi"], aliases: ["നദി"], doodle: "river" },
+          { id: "pic_sea", ml: "കടൽ", en: "Sea", manglish: ["kadal", "katal", "samudram"], aliases: ["ocean", "wave", "കടല്"], doodle: "sea" },
+          { id: "pic_waterfall", ml: "വെള്ളച്ചാട്ടം", en: "Waterfall", manglish: ["vellachattam", "vellachaattam"], aliases: [], doodle: "waterfall" },
+          { id: "pic_island", ml: "ദ്വീപ്", en: "Island", manglish: ["dweepu", "dweep", "thweepu"], aliases: ["ദ്വീപു"], doodle: "island" },
+          { id: "pic_volcano", ml: "അഗ്നിപർവ്വതം", en: "Volcano", manglish: ["agniparvatham", "agniparvatam"], aliases: [], doodle: "volcano" },
+          { id: "pic_lightning", ml: "മിന്നൽ", en: "Lightning", manglish: ["minnal", "minnalu", "idi"], aliases: ["thunder", "മിന്നല്"], doodle: "lightning" },
+          { id: "pic_rose", ml: "റോസാപ്പൂവ്", en: "Rose", manglish: ["rosappoovu", "rosapoovu", "rosa", "rosapoo"], aliases: ["റോസ"], doodle: "flower" },
+          { id: "pic_lotus", ml: "താമര", en: "Lotus", manglish: ["thaamara", "thamara", "tamara"], aliases: [], doodle: "lotus" },
+          { id: "pic_sunflower", ml: "സൂര്യകാന്തി", en: "Sunflower", manglish: ["sooryakanthi", "suryakanthi", "suryakanti"], aliases: [], doodle: "flower" },
+          { id: "pic_grass", ml: "പുല്ല്", en: "Grass", manglish: ["pullu", "pull", "pul"], aliases: ["പുല്ലു"], doodle: "grass" },
+          { id: "pic_nest", ml: "പക്ഷിക്കൂട്", en: "Nest", manglish: ["pakshikkoodu", "pakshikoodu", "koodu", "kood"], aliases: ["bird nest", "കൂട്"], doodle: "nest" },
+          { id: "pic_earth", ml: "ഭൂമി", en: "Earth", manglish: ["bhoomi", "bhumi", "boomi"], aliases: ["globe", "world", "planet"], doodle: "earth" },
+          { id: "pic_snowman", ml: "മഞ്ഞുമനുഷ്യൻ", en: "Snowman", manglish: ["manjumanushyan", "manju"], aliases: ["snow"], doodle: "snowman" },
+          { id: "pic_snowflake", ml: "മഞ്ഞുകട്ട", en: "Snowflake", manglish: ["manjukatta", "manju"], aliases: ["ice"], doodle: "snowflake" },
+          { id: "pic_tornado", ml: "ചുഴലിക്കാറ്റ്", en: "Tornado", manglish: ["chuzhalikkattu", "chuzhalikattu"], aliases: ["cyclone"], doodle: "tornado" },
+          { id: "pic_water_drop", ml: "വെള്ളത്തുള്ളി", en: "Water Drop", manglish: ["vellathulli", "thulli", "vellam"], aliases: ["drop", "droplet"], doodle: "water_drop" },
+          { id: "pic_rock", ml: "പാറ", en: "Rock", manglish: ["paara", "para", "kallu", "kall"], aliases: ["stone", "കല്ല്"], doodle: "mountain" },
+
+          // --- Structures & Places ---
+          { id: "pic_bridge", ml: "പാലം", en: "Bridge", manglish: ["paalam", "palam"], aliases: [], doodle: "bridge" },
+          { id: "pic_well", ml: "കിണർ", en: "Well", manglish: ["kinar", "kinaru"], aliases: ["കിണറു"], doodle: "well" },
+          { id: "pic_tent", ml: "കൂടാരം", en: "Tent", manglish: ["koodaram", "kudaram"], aliases: ["camp"], doodle: "tent" },
+          { id: "pic_castle", ml: "കോട്ട", en: "Castle", manglish: ["kotta", "kota"], aliases: ["fort", "palace"], doodle: "castle" },
+          { id: "pic_lighthouse", ml: "വിളക്കുമാടം", en: "Lighthouse", manglish: ["vilakkumadam", "vilakkumaadam"], aliases: [], doodle: "lighthouse" },
+          { id: "pic_windmill", ml: "കാറ്റാടിയന്ത്രം", en: "Windmill", manglish: ["kaattadiyanthram", "kattadi"], aliases: [], doodle: "windmill" },
+          { id: "pic_igloo", ml: "ഇഗ്ലൂ", en: "Igloo", manglish: ["igloo", "iglu"], aliases: [], doodle: "igloo" },
+          { id: "pic_road", ml: "റോഡ്", en: "Road", manglish: ["rodu", "rod", "vazhi"], aliases: ["street", "വഴി"], doodle: "road" },
+          { id: "pic_fence", ml: "വേലി", en: "Fence", manglish: ["veli", "vaeli"], aliases: [], doodle: "fence" },
+          { id: "pic_gate", ml: "ഗേറ്റ്", en: "Gate", manglish: ["gettu", "get"], aliases: ["ഗേറ്റു"], doodle: "fence" },
+          { id: "pic_door", ml: "വാതിൽ", en: "Door", manglish: ["vaathil", "vathil", "vatil"], aliases: ["വാതില്"], doodle: "door" },
+          { id: "pic_window", ml: "ജനൽ", en: "Window", manglish: ["janal", "janalu", "janala"], aliases: ["ജനല്"], doodle: "window" },
+          { id: "pic_stairs", ml: "പടികൾ", en: "Stairs", manglish: ["padikal", "patikal", "koni"], aliases: ["staircase", "steps"], doodle: "stairs" },
+
+          // --- Vehicles & Transport ---
+          { id: "pic_bus", ml: "ബസ്", en: "Bus", manglish: ["bassu", "bass", "bas"], aliases: ["ബസ്സ്"], doodle: "bus" },
+          { id: "pic_train", ml: "ട്രെയിൻ", en: "Train", manglish: ["theevandi", "thivandi", "treyin"], aliases: ["തീവണ്ടി", "ട്രെയിന്"], doodle: "train" },
+          { id: "pic_helicopter", ml: "ഹെലികോപ്റ്റർ", en: "Helicopter", manglish: ["helikoptar", "helikopttar"], aliases: ["chopper"], doodle: "helicopter" },
+          { id: "pic_rocket", ml: "റോക്കറ്റ്", en: "Rocket", manglish: ["rokkattu", "rokkat"], aliases: ["റോക്കറ്റു"], doodle: "rocket" },
+          { id: "pic_boat", ml: "തോണി", en: "Boat", manglish: ["thoni", "toni", "vallam"], aliases: ["വള്ളം", "ബോട്ട്"], doodle: "boat" },
+          { id: "pic_anchor", ml: "നങ്കൂരം", en: "Anchor", manglish: ["nankooram", "nankuram", "nangooram"], aliases: [], doodle: "anchor" },
+          { id: "pic_aeroplane", ml: "വിമാനം", en: "Aeroplane", manglish: ["vimanam", "vimaanam"], aliases: ["airplane", "plane", "flight"], doodle: "aeroplane" },
+          { id: "pic_auto", ml: "ഓട്ടോറിക്ഷ", en: "Auto Rickshaw", manglish: ["ottoriksha", "autorikshaw", "auto", "otto"], aliases: ["auto", "ഓട്ടോ"], doodle: "auto" },
+          { id: "pic_scooter", ml: "സ്കൂട്ടർ", en: "Scooter", manglish: ["skootar", "skuttar"], aliases: ["vespa"], doodle: "bicycle" },
+          { id: "pic_motorbike", ml: "ബൈക്ക്", en: "Motorcycle", manglish: ["baikku", "baikk"], aliases: ["motorbike", "bike"], doodle: "bicycle" },
+          { id: "pic_truck", ml: "ലോറി", en: "Truck", manglish: ["lori", "lorry", "trakku"], aliases: ["lorry", "ട്രക്ക്"], doodle: "truck" },
+          { id: "pic_tractor", ml: "ട്രാക്ടർ", en: "Tractor", manglish: ["traktar", "trakttar"], aliases: [], doodle: "tractor" },
+          { id: "pic_ambulance", ml: "ആംബുലൻസ്", en: "Ambulance", manglish: ["ambulans", "ambulansu"], aliases: [], doodle: "ambulance" },
+          { id: "pic_submarine", ml: "അന്തർവാഹിനി", en: "Submarine", manglish: ["antharvahini", "antarvahini"], aliases: [], doodle: "submarine" },
+          { id: "pic_hot_air_balloon", ml: "ഹോട്ട് എയർ ബലൂൺ", en: "Hot Air Balloon", manglish: ["hot air balloon", "aakashabaloon"], aliases: [], doodle: "hot_air_balloon" },
+          { id: "pic_parachute", ml: "പാരച്യൂട്ട്", en: "Parachute", manglish: ["parachoot", "parachyut"], aliases: [], doodle: "parachute" },
+          { id: "pic_wheel", ml: "ചക്രം", en: "Wheel", manglish: ["chakram", "chakkram", "tayar"], aliases: ["tyre", "tire"], doodle: "wheel" },
+          { id: "pic_traffic_light", ml: "ട്രാഫിക് ലൈറ്റ്", en: "Traffic Light", manglish: ["trafik lait", "signal"], aliases: ["signal"], doodle: "traffic_light" },
+
+          // --- Household Objects & Tools ---
+          { id: "pic_ladder", ml: "ഏണി", en: "Ladder", manglish: ["eni", "aeni", "yeni"], aliases: [], doodle: "ladder" },
+          { id: "pic_chair", ml: "കസേര", en: "Chair", manglish: ["kasera", "kasaera"], aliases: [], doodle: "chair" },
+          { id: "pic_table", ml: "മേശ", en: "Table", manglish: ["mesha", "mesa"], aliases: ["desk"], doodle: "table" },
+          { id: "pic_bed", ml: "കട്ടിൽ", en: "Bed", manglish: ["kattil", "katil"], aliases: ["കട്ടില്"], doodle: "bed" },
+          { id: "pic_clock", ml: "ക്ലോക്ക്", en: "Clock", manglish: ["klokku", "klokk", "ghadikaram"], aliases: ["ഘടികാരം", "ക്ലോക്കു"], doodle: "clock" },
+          { id: "pic_key", ml: "താക്കോൽ", en: "Key", manglish: ["thakkol", "thaakkol", "takkol"], aliases: ["താക്കോല്"], doodle: "key" },
+          { id: "pic_lock", ml: "പൂട്ട്", en: "Lock", manglish: ["poottu", "pootu", "poott"], aliases: ["padlock", "പൂട്ടു"], doodle: "lock" },
+          { id: "pic_scissors", ml: "കത്രിക", en: "Scissors", manglish: ["kathrika", "katrika"], aliases: ["scissor"], doodle: "scissors" },
+          { id: "pic_comb", ml: "ചീപ്പ്", en: "Comb", manglish: ["cheeppu", "cheep", "chippu"], aliases: ["ചീപ്പു"], doodle: "comb" },
+          { id: "pic_mirror", ml: "കണ്ണാടി", en: "Mirror", manglish: ["kannadi", "kannaadi"], aliases: [], doodle: "mirror" },
+          { id: "pic_bulb", ml: "ബൾബ്", en: "Bulb", manglish: ["balbu", "balb"], aliases: ["light bulb", "ബള്ബ്"], doodle: "bulb" },
+          { id: "pic_candle", ml: "മെഴുകുതിരി", en: "Candle", manglish: ["mezhukuthiri", "mezhukutiri", "mezukuthiri"], aliases: [], doodle: "candle" },
+          { id: "pic_book", ml: "പുസ്തകം", en: "Book", manglish: ["pusthakam", "pustakam", "bukku"], aliases: ["ബുക്ക്"], doodle: "book" },
+          { id: "pic_pencil", ml: "പെൻസിൽ", en: "Pencil", manglish: ["pensil"], aliases: ["പെന്സില്"], doodle: "pencil" },
+          { id: "pic_pen", ml: "പേന", en: "Pen", manglish: ["pena", "paena"], aliases: [], doodle: "pencil" },
+          { id: "pic_bag", ml: "ബാഗ്", en: "Bag", manglish: ["baagu", "bagu", "sanchi", "sanji"], aliases: ["backpack", "സഞ്ചി", "ബാഗു"], doodle: "bag" },
+          { id: "pic_lamp", ml: "വിളക്ക്", en: "Lamp", manglish: ["vilakku", "vilakk", "nilavilakku"], aliases: ["നിലവിളക്ക്"], doodle: "lamp" },
+          { id: "pic_cup", ml: "കപ്പ്", en: "Cup", manglish: ["kappu", "kapp"], aliases: ["mug", "കപ്പു"], doodle: "tea" },
+          { id: "pic_bottle", ml: "കുപ്പി", en: "Bottle", manglish: ["kuppi", "kupi"], aliases: ["water bottle"], doodle: "bottle" },
+          { id: "pic_spoon", ml: "സ്പൂൺ", en: "Spoon", manglish: ["spoon", "kayil", "kayilu"], aliases: ["സ്പൂണ്", "കയിൽ"], doodle: "spoon" },
+          { id: "pic_fork", ml: "ഫോർക്ക്", en: "Fork", manglish: ["forkku", "fork"], aliases: [], doodle: "fork" },
+          { id: "pic_knife", ml: "കത്തി", en: "Knife", manglish: ["kathi", "katthi", "katti"], aliases: [], doodle: "knife" },
+          { id: "pic_plate", ml: "പാത്രം", en: "Plate", manglish: ["paathram", "pathram", "pattu"], aliases: ["dish", "പ്ലേറ്റ്"], doodle: "dosa" },
+          { id: "pic_pot", ml: "കലം", en: "Pot", manglish: ["kalam", "chatti", "kudam"], aliases: ["ചട്ടി", "കുടം"], doodle: "pot" },
+          { id: "pic_bucket", ml: "ബക്കറ്റ്", en: "Bucket", manglish: ["bakkattu", "bakkat", "thotti"], aliases: ["തൊട്ടി"], doodle: "bucket" },
+          { id: "pic_broom", ml: "ചൂൽ", en: "Broom", manglish: ["chool", "chul", "choolu"], aliases: ["ചൂല്"], doodle: "broom" },
+          { id: "pic_soap", ml: "സോപ്പ്", en: "Soap", manglish: ["soppu", "sopp"], aliases: ["സോപ്പു"], doodle: "bread" },
+          { id: "pic_toothbrush", ml: "ടൂത്ത്ബ്രഷ്", en: "Toothbrush", manglish: ["toothbrash", "brash", "brush"], aliases: ["brush"], doodle: "comb" },
+          { id: "pic_pillow", ml: "തലയിണ", en: "Pillow", manglish: ["thalayina", "talayina"], aliases: ["cushion"], doodle: "pillow" },
+          { id: "pic_fan", ml: "ഫാൻ", en: "Fan", manglish: ["faan", "fan", "vishari"], aliases: ["ഫാന്", "വിശറി"], doodle: "fan" },
+          { id: "pic_phone", ml: "ഫോൺ", en: "Phone", manglish: ["fon", "mobail"], aliases: ["mobile", "മൊബൈൽ", "ഫോണ്"], doodle: "phone" },
+          { id: "pic_tv", ml: "ടിവി", en: "TV", manglish: ["tivi", "telivishan"], aliases: ["television", "ടെലിവിഷൻ"], doodle: "tv" },
+          { id: "pic_laptop", ml: "ലാപ്ടോപ്പ്", en: "Laptop", manglish: ["lapttop", "kompyutar"], aliases: ["computer", "കമ്പ്യൂട്ടർ"], doodle: "laptop" },
+          { id: "pic_camera", ml: "ക്യാമറ", en: "Camera", manglish: ["kyamara", "kamara"], aliases: ["photo"], doodle: "camera" },
+          { id: "pic_headphones", ml: "ഹെഡ്ഫോൺ", en: "Headphones", manglish: ["hedfon", "headphone"], aliases: ["headphone"], doodle: "headphones" },
+          { id: "pic_battery", ml: "ബാറ്ററി", en: "Battery", manglish: ["battari", "batari"], aliases: [], doodle: "battery" },
+          { id: "pic_magnet", ml: "കാന്തം", en: "Magnet", manglish: ["kaantham", "kantham", "kantam"], aliases: [], doodle: "magnet" },
+          { id: "pic_hammer", ml: "ചുറ്റിക", en: "Hammer", manglish: ["chuttika", "chutika"], aliases: [], doodle: "hammer" },
+          { id: "pic_axe", ml: "കോടാലി", en: "Axe", manglish: ["kodaali", "kodali", "kotali"], aliases: ["ax"], doodle: "hammer" },
+          { id: "pic_saw", ml: "അറക്കവാൾ", en: "Saw", manglish: ["arakkavaal", "arakkaval"], aliases: [], doodle: "knife" },
+          { id: "pic_tap", ml: "പൈപ്പ്", en: "Tap", manglish: ["paippu", "paipp", "pipe"], aliases: ["faucet", "pipe"], doodle: "tap" },
+          { id: "pic_envelope", ml: "കത്ത്", en: "Letter", manglish: ["kathu", "katthu", "kat"], aliases: ["envelope", "mail", "കത്തു"], doodle: "envelope" },
+          { id: "pic_gift", ml: "സമ്മാനം", en: "Gift", manglish: ["sammanam", "sammaanam", "gifttu"], aliases: ["present", "gift box"], doodle: "gift" },
+          { id: "pic_balloon", ml: "ബലൂൺ", en: "Balloon", manglish: ["baloon", "balun"], aliases: ["ബലൂണ്"], doodle: "balloon" },
+          { id: "pic_bell", ml: "മണി", en: "Bell", manglish: ["mani"], aliases: [], doodle: "bell" },
+          { id: "pic_dustbin", ml: "ചവറ്റുകുട്ട", en: "Dustbin", manglish: ["chavattukutta", "kutta"], aliases: ["trash can", "bin"], doodle: "bucket" },
+          { id: "pic_ruler", ml: "സ്കെയിൽ", en: "Ruler", manglish: ["skeyil", "scale"], aliases: ["scale"], doodle: "ruler" },
+          { id: "pic_paintbrush", ml: "പെയിന്റ് ബ്രഷ്", en: "Paintbrush", manglish: ["peint brash", "brush"], aliases: ["paint brush"], doodle: "broom" },
+          { id: "pic_torch", ml: "ടോർച്ച്", en: "Torch", manglish: ["torchu", "torch"], aliases: ["flashlight"], doodle: "torch" },
+          { id: "pic_flag", ml: "പതാക", en: "Flag", manglish: ["pathaka", "pathaaka", "kodi", "koti"], aliases: ["കൊടി"], doodle: "flag" },
+          { id: "pic_coin", ml: "നാണയം", en: "Coin", manglish: ["naanayam", "nanayam", "koyin"], aliases: ["money", "rupee"], doodle: "coin" },
+          { id: "pic_dice", ml: "പകിട", en: "Dice", manglish: ["pakida", "pakita", "dais"], aliases: ["die"], doodle: "dice" },
+          { id: "pic_trophy", ml: "ട്രോഫി", en: "Trophy", manglish: ["trofi", "trophi"], aliases: ["award"], doodle: "trophy" },
+
+          // --- Clothes & Accessories ---
+          { id: "pic_hat", ml: "തൊപ്പി", en: "Hat", manglish: ["thoppi", "toppi"], aliases: ["cap"], doodle: "hat" },
+          { id: "pic_shoe", ml: "ഷൂ", en: "Shoe", manglish: ["shoo", "shu", "cheruppu", "cherupp"], aliases: ["ചെരുപ്പ്", "shoes"], doodle: "shoe" },
+          { id: "pic_shirt", ml: "ഉടുപ്പ്", en: "Shirt", manglish: ["uduppu", "udupp", "sharttu", "kuppayam"], aliases: ["ഷർട്ട്", "കുപ്പായം", "tshirt", "t-shirt"], doodle: "shirt" },
+          { id: "pic_ring", ml: "മോതിരം", en: "Ring", manglish: ["mothiram", "motiram"], aliases: [], doodle: "ring" },
+          { id: "pic_necklace", ml: "മാല", en: "Necklace", manglish: ["maala", "mala"], aliases: ["chain"], doodle: "necklace" },
+          { id: "pic_glasses", ml: "കണ്ണട", en: "Glasses", manglish: ["kannada", "kannaada", "kannadi"], aliases: ["spectacles", "sunglasses"], doodle: "glasses" },
+          { id: "pic_watch", ml: "വാച്ച്", en: "Watch", manglish: ["vaachu", "vaach"], aliases: ["wristwatch"], doodle: "watch" },
+          { id: "pic_pants", ml: "പാന്റ്സ്", en: "Pants", manglish: ["paants", "pants", "trouser"], aliases: ["jeans", "trousers"], doodle: "pants" },
+          { id: "pic_socks", ml: "സോക്സ്", en: "Socks", manglish: ["soks", "socks"], aliases: ["sock"], doodle: "socks" },
+          { id: "pic_belt", ml: "ബെൽറ്റ്", en: "Belt", manglish: ["beltu", "belt"], aliases: [], doodle: "belt" },
+          { id: "pic_tie", ml: "ടൈ", en: "Tie", manglish: ["tai", "tye"], aliases: ["necktie"], doodle: "tie" },
+          { id: "pic_helmet", ml: "ഹെൽമറ്റ്", en: "Helmet", manglish: ["helmattu", "helmet"], aliases: [], doodle: "hat" },
+          { id: "pic_mask", ml: "മാസ്ക്", en: "Mask", manglish: ["maasku", "masku", "mukhammoodi"], aliases: ["മുഖംമൂടി"], doodle: "mask" },
+          { id: "pic_bangle", ml: "വള", en: "Bangle", manglish: ["vala"], aliases: ["bracelet"], doodle: "ring" },
+          { id: "pic_earring", ml: "കമ്മൽ", en: "Earring", manglish: ["kammal", "kamal"], aliases: ["earrings", "കമ്മല്"], doodle: "earring" },
+          { id: "pic_bow", ml: "റിബൺ", en: "Ribbon", manglish: ["riban", "ribban"], aliases: ["bow"], doodle: "butterfly" },
+
+          // --- Sports & Music ---
+          { id: "pic_ball", ml: "ബോൾ", en: "Ball", manglish: ["bol", "baal", "panthu", "panth"], aliases: ["പന്ത്", "football"], doodle: "ball" },
+          { id: "pic_bat", ml: "ബാറ്റ്", en: "Bat", manglish: ["baattu", "batt"], aliases: ["cricket bat", "ബാറ്റു"], doodle: "bat" },
+          { id: "pic_guitar", ml: "ഗിറ്റാർ", en: "Guitar", manglish: ["gittar", "gitar"], aliases: ["ഗിറ്റാര്"], doodle: "guitar" },
+          { id: "pic_drum", ml: "ചെണ്ട", en: "Drum", manglish: ["chenda", "chendaa", "dram"], aliases: ["ഡ്രം"], doodle: "drum" },
+          { id: "pic_football", ml: "ഫുട്ബോൾ", en: "Football", manglish: ["futbol", "football", "kaalpanthu"], aliases: ["soccer", "കാൽപന്ത്"], doodle: "ball" },
+          { id: "pic_racket", ml: "റാക്കറ്റ്", en: "Racket", manglish: ["rakkattu", "rakkat"], aliases: ["badminton", "tennis"], doodle: "racket" },
+          { id: "pic_flute", ml: "ഓടക്കുഴൽ", en: "Flute", manglish: ["odakkuzhal", "odakuzhal", "pullankuzhal"], aliases: ["പുല്ലാങ്കുഴൽ"], doodle: "flute" },
+          { id: "pic_piano", ml: "പിയാനോ", en: "Piano", manglish: ["piyano", "piano"], aliases: ["keyboard"], doodle: "piano" },
+          { id: "pic_microphone", ml: "മൈക്ക്", en: "Microphone", manglish: ["maikku", "maikk", "mike"], aliases: ["mic"], doodle: "microphone" },
+          { id: "pic_whistle", ml: "വിസിൽ", en: "Whistle", manglish: ["visil", "whisil"], aliases: [], doodle: "whistle" },
+          { id: "pic_swing", ml: "ഊഞ്ഞാൽ", en: "Swing", manglish: ["oonjal", "unjal", "oonjaal"], aliases: ["ഊഞ്ഞാല്"], doodle: "swing" },
+          { id: "pic_slide", ml: "സ്ലൈഡ്", en: "Slide", manglish: ["slaidu", "slaid"], aliases: [], doodle: "slide" },
+
+          // --- Body Parts ---
+          { id: "pic_hand", ml: "കൈ", en: "Hand", manglish: ["kai", "kayyi", "kay"], aliases: ["palm"], doodle: "hand" },
+          { id: "pic_foot", ml: "കാൽ", en: "Foot", manglish: ["kaal", "kal", "kaalu", "paadam"], aliases: ["കാലും", "പാദം"], doodle: "foot" },
+          { id: "pic_lips", ml: "ചുണ്ട്", en: "Lips", manglish: ["chundu", "chund", "chundukal"], aliases: ["mouth", "ചുണ്ടു"], doodle: "lips" },
+          { id: "pic_tooth", ml: "പല്ല്", en: "Tooth", manglish: ["pallu", "pall", "pal"], aliases: ["teeth", "പല്ലു"], doodle: "tooth" },
+          { id: "pic_heart", ml: "ഹൃദയം", en: "Heart", manglish: ["hridayam", "hrudayam", "hridhayam"], aliases: ["love"], doodle: "heart" },
+          { id: "pic_ear", ml: "ചെവി", en: "Ear", manglish: ["chevi", "chavi"], aliases: [], doodle: "ear" },
+          { id: "pic_nose", ml: "മൂക്ക്", en: "Nose", manglish: ["mookku", "mookk", "muku"], aliases: ["മൂക്കു"], doodle: "nose" },
+          { id: "pic_mustache", ml: "മീശ", en: "Mustache", manglish: ["meesha", "misha"], aliases: ["moustache"], doodle: "mustache" },
+          { id: "pic_bone", ml: "എല്ല്", en: "Bone", manglish: ["ellu", "ell", "el"], aliases: ["എല്ലു"], doodle: "bone" },
+
+          // --- Fun, Fantasy & Symbols ---
+          { id: "pic_robot", ml: "റോബോട്ട്", en: "Robot", manglish: ["robottu", "robott"], aliases: ["റോബോട്ടു"], doodle: "robot" },
+          { id: "pic_ghost", ml: "പ്രേതം", en: "Ghost", manglish: ["pretham", "pretam", "bhootham"], aliases: ["ഭൂതം"], doodle: "ghost" },
+          { id: "pic_crown", ml: "കിരീടം", en: "Crown", manglish: ["kireedam", "kiridam"], aliases: [], doodle: "crown" },
+          { id: "pic_diamond", ml: "വജ്രം", en: "Diamond", manglish: ["vajram", "gem"], aliases: ["gem"], doodle: "diamond" },
+          { id: "pic_sword", ml: "വാൾ", en: "Sword", manglish: ["vaal", "val", "vaalu"], aliases: ["വാള്"], doodle: "sword" },
+          { id: "pic_shield", ml: "പരിച", en: "Shield", manglish: ["paricha", "parich"], aliases: [], doodle: "shield" },
+          { id: "pic_arrow", ml: "അമ്പ്", en: "Arrow", manglish: ["ambu", "amb", "ampu"], aliases: ["bow and arrow", "അമ്പു"], doodle: "arrow" },
+          { id: "pic_alien", ml: "അന്യഗ്രഹജീവി", en: "Alien", manglish: ["anyagrahajeevi", "eliyan"], aliases: ["ufo"], doodle: "alien" },
+          { id: "pic_skull", ml: "തലയോട്ടി", en: "Skull", manglish: ["thalayotti", "talayotti"], aliases: [], doodle: "skull" },
+          { id: "pic_angel", ml: "മാലാഖ", en: "Angel", manglish: ["maalakha", "malakha", "malaka"], aliases: [], doodle: "angel" },
+          { id: "pic_treasure", ml: "നിധി", en: "Treasure", manglish: ["nidhi", "nidi"], aliases: ["chest", "treasure chest"], doodle: "gift" },
+          { id: "pic_smiley", ml: "ചിരി", en: "Smile", manglish: ["chiri", "punchiri"], aliases: ["smiley", "പുഞ്ചിരി"], doodle: "smiley" },
+          { id: "pic_music_note", ml: "സംഗീതം", en: "Music", manglish: ["sangeetham", "sangitham", "paattu"], aliases: ["music note", "പാട്ട്"], doodle: "music_note" },
+          { id: "pic_compass", ml: "വടക്കുനോക്കിയന്ത്രം", en: "Compass", manglish: ["vadakkunokkiyanthram", "kompas"], aliases: [], doodle: "clock" },
         ];
         const PIC_WORD_BY_ID = Object.fromEntries(PICTIONARY_WORD_BANK.map((w) => [w.id, w]));
 
@@ -1907,40 +2113,32 @@
             S("#92400e", 0.015, picArc(0.55, 0.74, 0.05, 0.07, 180, 360, 12).map((v, i) => (i % 2 === 1 ? picR(1.48 - v) : v)));
             S("#2563eb", 0.01, picLine(0.32, 0.28, 0.42, 0.45, 6));
             S("#2563eb", 0.01, picLine(0.68, 0.28, 0.58, 0.45, 6));
-            S("#2563eb", 0.008, picLine(0.18, 0.14, 0.15, 0.22, 4));
-            S("#2563eb", 0.008, picLine(0.82, 0.16, 0.79, 0.24, 4));
           } else if (k === "coconut_tree") {
             S("#92400e", 0.022, picPoly([[0.46, 0.86], [0.47, 0.65], [0.51, 0.46], [0.53, 0.34]]));
             S("#16a34a", 0.016, picArc(0.37, 0.42, 0.18, 0.12, 195, 340, 14));
             S("#16a34a", 0.016, picArc(0.68, 0.42, 0.18, 0.12, 200, 345, 14));
             S("#16a34a", 0.015, picArc(0.36, 0.32, 0.18, 0.1, 185, 330, 14));
             S("#16a34a", 0.015, picArc(0.69, 0.32, 0.18, 0.1, 210, 355, 14));
-            S("#16a34a", 0.014, picArc(0.53, 0.28, 0.12, 0.12, 210, 330, 12));
             S("#92400e", 0.016, picCircle(0.50, 0.38, 0.032, 0.038, 12));
             S("#92400e", 0.016, picCircle(0.56, 0.38, 0.032, 0.038, 12));
-            S("#16a34a", 0.012, picWave(0.2, 0.8, 0.86, 0.02, 2, 16));
           } else if (k === "bicycle") {
             S("#0f172a", 0.015, picCircle(0.28, 0.66, 0.13, 0.16, 22));
             S("#0f172a", 0.015, picCircle(0.72, 0.66, 0.13, 0.16, 22));
             S("#ef4444", 0.014, picPoly([[0.28, 0.66], [0.46, 0.44], [0.66, 0.44], [0.48, 0.66], [0.28, 0.66]]));
             S("#ef4444", 0.014, picPoly([[0.72, 0.66], [0.64, 0.36], [0.71, 0.34]]));
             S("#0f172a", 0.015, picLine(0.39, 0.40, 0.50, 0.40, 5));
-            S("#0f172a", 0.012, picLine(0.45, 0.40, 0.48, 0.66, 5));
           } else if (k === "fish") {
             S("#2563eb", 0.015, picArc(0.45, 0.5, 0.24, 0.17, 0, 360, 24));
             S("#2563eb", 0.015, picPoly([[0.67, 0.5], [0.84, 0.35], [0.84, 0.65], [0.67, 0.5]]));
             S("#0f172a", 0.016, picCircle(0.31, 0.46, 0.022, 0.028, 10));
             S("#2563eb", 0.012, picArc(0.42, 0.5, 0.06, 0.12, 110, 250, 10));
             S("#f97316", 0.013, picPoly([[0.42, 0.33], [0.52, 0.22], [0.58, 0.34]]));
-            S("#2563eb", 0.008, picCircle(0.16, 0.36, 0.02, 0.025, 10));
-            S("#2563eb", 0.008, picCircle(0.12, 0.26, 0.028, 0.034, 10));
           } else if (k === "house") {
             S("#92400e", 0.015, picRect(0.28, 0.46, 0.44, 0.36));
             S("#ef4444", 0.016, picPoly([[0.22, 0.47], [0.5, 0.2], [0.78, 0.47], [0.22, 0.47]]));
             S("#92400e", 0.013, picRect(0.44, 0.61, 0.12, 0.21));
             S("#2563eb", 0.012, picRect(0.32, 0.53, 0.09, 0.1));
             S("#2563eb", 0.012, picRect(0.59, 0.53, 0.09, 0.1));
-            S("#0f172a", 0.013, picPoly([[0.63, 0.33], [0.63, 0.21], [0.70, 0.21], [0.70, 0.39]]));
           } else if (k === "elephant") {
             S("#0f172a", 0.016, picArc(0.55, 0.5, 0.22, 0.19, 0, 360, 22));
             S("#0f172a", 0.016, picCircle(0.32, 0.44, 0.12, 0.14, 18));
@@ -1949,7 +2147,6 @@
             S("#0f172a", 0.018, picLine(0.41, 0.66, 0.41, 0.84, 5));
             S("#0f172a", 0.018, picLine(0.66, 0.66, 0.66, 0.84, 5));
             S("#0f172a", 0.012, picCircle(0.28, 0.41, 0.016, 0.02, 8));
-            S("#0f172a", 0.01, picPoly([[0.77, 0.5], [0.84, 0.58], [0.85, 0.64]]));
           } else if (k === "sun") {
             S("#f97316", 0.018, picCircle(0.5, 0.5, 0.17, 0.22, 24));
             S("#eab308", 0.016, picCircle(0.5, 0.5, 0.11, 0.14, 18));
@@ -1964,7 +2161,6 @@
               S("#ef4444", 0.014, picPoly([[0.5, 0.22], [0.75, 0.54], [0.5, 0.54], [0.5, 0.22]]));
               S("#2563eb", 0.014, picPoly([[0.48, 0.28], [0.27, 0.54], [0.48, 0.54], [0.48, 0.28]]));
             } else {
-              S("#92400e", 0.012, picLine(0.32, 0.60, 0.68, 0.60, 5));
               S("#0f172a", 0.013, picLine(0.52, 0.56, 0.66, 0.78, 5));
             }
             S("#2563eb", 0.013, picWave(0.1, 0.9, 0.81, 0.03, 4, 24));
@@ -1973,39 +2169,28 @@
             S("#ef4444", 0.016, picArc(0.5, 0.46, 0.14, 0.14, 175, 365, 18));
             S("#eab308", 0.016, picArc(0.5, 0.31, 0.11, 0.12, 165, 375, 18));
             S("#ef4444", 0.016, picCircle(0.5, 0.17, 0.03, 0.036, 10));
-            S("#92400e", 0.009, picLine(0.41, 0.62, 0.59, 0.62, 4));
-            S("#92400e", 0.009, picLine(0.45, 0.72, 0.55, 0.72, 4));
           } else if (k === "kite") {
             S("#ef4444", 0.016, picPoly([[0.5, 0.14], [0.72, 0.42], [0.5, 0.70], [0.28, 0.42], [0.5, 0.14]]));
             S("#0f172a", 0.011, picLine(0.5, 0.14, 0.5, 0.70, 6));
             S("#0f172a", 0.011, picLine(0.28, 0.42, 0.72, 0.42, 6));
             S("#2563eb", 0.013, picPoly([[0.5, 0.70], [0.56, 0.78], [0.46, 0.85], [0.54, 0.92]]));
-            S("#eab308", 0.012, picLine(0.49, 0.80, 0.61, 0.77, 4));
           } else if (k === "eye") {
             S("#0f172a", 0.016, picArc(0.5, 0.62, 0.34, 0.25, 205, 335, 20));
             S("#0f172a", 0.016, picArc(0.5, 0.38, 0.34, 0.25, 25, 155, 20));
             S("#2563eb", 0.016, picCircle(0.5, 0.5, 0.11, 0.14, 20));
             S("#0f172a", 0.022, picCircle(0.5, 0.5, 0.045, 0.06, 14));
-            S("#0f172a", 0.01, picLine(0.32, 0.35, 0.27, 0.26, 4));
-            S("#0f172a", 0.01, picLine(0.5, 0.31, 0.5, 0.21, 4));
-            S("#0f172a", 0.01, picLine(0.68, 0.35, 0.73, 0.26, 4));
           } else if (k === "tree") {
             S("#92400e", 0.022, picPoly([[0.45, 0.85], [0.46, 0.54], [0.54, 0.54], [0.55, 0.85]]));
             S("#16a34a", 0.018, picCircle(0.5, 0.36, 0.19, 0.19, 22));
             S("#16a34a", 0.016, picCircle(0.35, 0.44, 0.12, 0.13, 16));
             S("#16a34a", 0.016, picCircle(0.65, 0.44, 0.12, 0.13, 16));
-            S("#ef4444", 0.014, picCircle(0.43, 0.36, 0.022, 0.028, 8));
-            S("#ef4444", 0.014, picCircle(0.58, 0.40, 0.022, 0.028, 8));
-          } else if (k === "car") {
-            S("#ef4444", 0.016, picPoly([[0.16, 0.64], [0.16, 0.50], [0.30, 0.50], [0.38, 0.34], [0.64, 0.34], [0.72, 0.50], [0.84, 0.50], [0.84, 0.64], [0.16, 0.64]]));
+          } else if (k === "car" || k === "auto") {
+            S(k === "auto" ? "#eab308" : "#ef4444", 0.016, picPoly([[0.16, 0.64], [0.16, 0.50], [0.30, 0.50], [0.38, 0.34], [0.64, 0.34], [0.72, 0.50], [0.84, 0.50], [0.84, 0.64], [0.16, 0.64]]));
             S("#2563eb", 0.012, picRect(0.40, 0.38, 0.22, 0.11));
             S("#0f172a", 0.018, picCircle(0.30, 0.67, 0.075, 0.095, 16));
             S("#0f172a", 0.018, picCircle(0.70, 0.67, 0.075, 0.095, 16));
-            S("#eab308", 0.014, picCircle(0.82, 0.56, 0.022, 0.028, 8));
-          } else if (k === "flower") {
+          } else if (k === "flower" || k === "lotus") {
             S("#16a34a", 0.015, picLine(0.5, 0.48, 0.5, 0.88, 8));
-            S("#16a34a", 0.013, picArc(0.41, 0.70, 0.09, 0.05, 0, 360, 14));
-            S("#16a34a", 0.013, picArc(0.59, 0.74, 0.09, 0.05, 0, 360, 14));
             S("#eab308", 0.018, picCircle(0.5, 0.38, 0.065, 0.08, 16));
             for (let i = 0; i < 6; i++) {
               const a = (i * Math.PI) / 3;
@@ -2015,14 +2200,11 @@
             S("#92400e", 0.016, picPoly([[0.30, 0.44], [0.64, 0.44], [0.60, 0.74], [0.34, 0.74], [0.30, 0.44]]));
             S("#92400e", 0.015, picArc(0.64, 0.57, 0.08, 0.09, 270, 450, 14));
             S("#0f172a", 0.014, picArc(0.47, 0.78, 0.24, 0.04, 0, 360, 18));
-            S("#64748b", 0.01, picPoly([[0.40, 0.38], [0.38, 0.30], [0.42, 0.22]]));
-            S("#64748b", 0.01, picPoly([[0.50, 0.38], [0.48, 0.28], [0.52, 0.18]]));
-            S("#64748b", 0.01, picPoly([[0.58, 0.38], [0.56, 0.30], [0.60, 0.22]]));
+            S("#64748b", 0.01, picPoly([[0.42, 0.38], [0.40, 0.28], [0.44, 0.18]]));
+            S("#64748b", 0.01, picPoly([[0.54, 0.38], [0.52, 0.28], [0.56, 0.18]]));
           } else if (k === "moon") {
             S("#eab308", 0.018, picArc(0.52, 0.5, 0.24, 0.30, 45, 315, 22));
             S("#eab308", 0.016, picArc(0.60, 0.5, 0.18, 0.23, 60, 300, 18));
-            S("#2563eb", 0.012, picCircle(0.24, 0.28, 0.02, 0.025, 8));
-            S("#2563eb", 0.012, picCircle(0.76, 0.26, 0.025, 0.03, 8));
           } else if (k === "star") {
             const pts = [];
             for (let i = 0; i <= 10; i++) {
@@ -2035,20 +2217,62 @@
             S("#ef4444", 0.018, picArc(0.39, 0.38, 0.13, 0.14, 180, 360, 14));
             S("#ef4444", 0.018, picArc(0.61, 0.38, 0.13, 0.14, 180, 360, 14));
             S("#ef4444", 0.018, picPoly([[0.26, 0.40], [0.5, 0.80], [0.74, 0.40]]));
-          } else if (k === "apple" || k === "mango") {
-            S(k === "apple" ? "#ef4444" : "#f97316", 0.018, picCircle(0.5, 0.56, 0.20, 0.24, 24));
-            S("#92400e", 0.014, picLine(0.5, 0.32, 0.52, 0.20, 4));
-            S("#16a34a", 0.014, picArc(0.59, 0.25, 0.07, 0.04, 0, 360, 12));
-          } else if (k === "banana") {
-            S("#eab308", 0.022, picArc(0.52, 0.36, 0.26, 0.30, 35, 160, 20));
-            S("#eab308", 0.018, picArc(0.50, 0.32, 0.22, 0.24, 35, 160, 18));
-            S("#92400e", 0.014, picLine(0.29, 0.45, 0.25, 0.41, 3));
-          } else if (k === "clock") {
-            S("#0f172a", 0.016, picCircle(0.5, 0.5, 0.25, 0.32, 26));
-            S("#ef4444", 0.014, picLine(0.5, 0.5, 0.5, 0.29, 5));
-            S("#0f172a", 0.016, picLine(0.5, 0.5, 0.65, 0.56, 5));
-            S("#0f172a", 0.014, picCircle(0.5, 0.5, 0.02, 0.025, 8));
-          } else if (k === "glasses") {
+          } else if (k === "apple" || k === "mango" || k === "coconut" || k === "pumpkin") {
+            const col = k === "apple" ? "#ef4444" : k === "coconut" ? "#92400e" : "#f97316";
+            S(col, 0.018, picCircle(0.5, 0.56, 0.21, 0.24, 24));
+            if (k === "coconut") {
+              S("#0f172a", 0.016, picCircle(0.44, 0.50, 0.025, 0.03, 10));
+              S("#0f172a", 0.016, picCircle(0.56, 0.50, 0.025, 0.03, 10));
+              S("#0f172a", 0.016, picCircle(0.50, 0.60, 0.025, 0.03, 10));
+            } else {
+              S("#92400e", 0.014, picLine(0.5, 0.32, 0.52, 0.20, 4));
+              S("#16a34a", 0.014, picArc(0.59, 0.25, 0.07, 0.04, 0, 360, 12));
+            }
+          } else if (k === "banana" || k === "chili") {
+            S(k === "chili" ? "#ef4444" : "#eab308", 0.022, picArc(0.52, 0.36, 0.26, 0.30, 35, 160, 20));
+            S("#16a34a", 0.014, picLine(0.29, 0.45, 0.24, 0.38, 3));
+          } else if (k === "watermelon") {
+            S("#16a34a", 0.018, picArc(0.5, 0.42, 0.30, 0.34, 0, 180, 20));
+            S("#ef4444", 0.015, picLine(0.20, 0.42, 0.80, 0.42, 8));
+            S("#0f172a", 0.014, picCircle(0.38, 0.54, 0.018, 0.024, 8));
+            S("#0f172a", 0.014, picCircle(0.50, 0.60, 0.018, 0.024, 8));
+            S("#0f172a", 0.014, picCircle(0.62, 0.54, 0.018, 0.024, 8));
+          } else if (k === "grapes") {
+            S("#16a34a", 0.014, picLine(0.5, 0.16, 0.5, 0.28, 4));
+            const coords = [[0.40,0.34],[0.50,0.34],[0.60,0.34],[0.45,0.46],[0.55,0.46],[0.50,0.58],[0.50,0.70]];
+            coords.forEach(([x, y]) => S("#7c3aed", 0.015, picCircle(x, y, 0.055, 0.062, 12)));
+          } else if (k === "pineapple" || k === "carrot" || k === "strawberry" || k === "corn") {
+            const bodyCol = k === "strawberry" ? "#ef4444" : "#f97316";
+            S(bodyCol, 0.017, picCircle(0.5, 0.58, 0.16, 0.24, 20));
+            S("#16a34a", 0.015, picPoly([[0.42, 0.34], [0.36, 0.18], [0.50, 0.30], [0.50, 0.14], [0.58, 0.30], [0.64, 0.18], [0.58, 0.34]]));
+            S("#92400e", 0.01, picLine(0.38, 0.50, 0.62, 0.66, 5));
+            S("#92400e", 0.01, picLine(0.62, 0.50, 0.38, 0.66, 5));
+          } else if (k === "egg" || k === "dosa") {
+            S("#eab308", 0.017, picCircle(0.5, 0.52, k === "dosa" ? 0.30 : 0.17, k === "dosa" ? 0.22 : 0.25, 24));
+            if (k === "dosa") S("#92400e", 0.012, picArc(0.5, 0.52, 0.18, 0.12, 0, 300, 16));
+            else S("#f97316", 0.016, picCircle(0.5, 0.54, 0.07, 0.09, 14));
+          } else if (k === "burger" || k === "sandwich" || k === "bread") {
+            S("#f97316", 0.017, picArc(0.5, 0.42, 0.26, 0.18, 180, 360, 18));
+            S("#16a34a", 0.014, picWave(0.22, 0.78, 0.48, 0.025, 4, 18));
+            S("#92400e", 0.018, picRect(0.24, 0.52, 0.52, 0.10));
+            S("#f97316", 0.017, picRect(0.24, 0.64, 0.52, 0.11));
+          } else if (k === "donut" || k === "wheel" || k === "ring" || k === "coin") {
+            S(k === "ring" || k === "coin" ? "#eab308" : "#92400e", 0.018, picCircle(0.5, 0.54, 0.24, 0.28, 24));
+            S("#0f172a", 0.014, picCircle(0.5, 0.54, 0.10, 0.12, 16));
+            if (k === "ring") S("#2563eb", 0.016, picPoly([[0.42, 0.26], [0.50, 0.14], [0.58, 0.26], [0.42, 0.26]]));
+          } else if (k === "lollipop" || k === "cherry") {
+            S("#ef4444", 0.017, picCircle(0.5, 0.36, 0.16, 0.19, 20));
+            S("#eab308", 0.012, picArc(0.5, 0.36, 0.09, 0.10, 0, 300, 14));
+            S("#0f172a", 0.015, picLine(0.5, 0.55, 0.5, 0.86, 6));
+          } else if (k === "clock" || k === "watch") {
+            S("#0f172a", 0.016, picCircle(0.5, 0.5, 0.22, 0.26, 26));
+            S("#ef4444", 0.014, picLine(0.5, 0.5, 0.5, 0.31, 5));
+            S("#0f172a", 0.016, picLine(0.5, 0.5, 0.63, 0.55, 5));
+            if (k === "watch") {
+              S("#92400e", 0.015, picRect(0.41, 0.10, 0.18, 0.14));
+              S("#92400e", 0.015, picRect(0.41, 0.76, 0.18, 0.14));
+            }
+          } else if (k === "glasses" || k === "mask") {
             S("#0f172a", 0.016, picCircle(0.32, 0.52, 0.13, 0.15, 18));
             S("#0f172a", 0.016, picCircle(0.68, 0.52, 0.13, 0.15, 18));
             S("#0f172a", 0.014, picLine(0.45, 0.50, 0.55, 0.50, 4));
@@ -2057,145 +2281,229 @@
           } else if (k === "crown") {
             S("#eab308", 0.017, picPoly([[0.20, 0.68], [0.22, 0.32], [0.36, 0.50], [0.50, 0.24], [0.64, 0.50], [0.78, 0.32], [0.80, 0.68], [0.20, 0.68]]));
             S("#ef4444", 0.016, picCircle(0.5, 0.56, 0.028, 0.034, 10));
-            S("#2563eb", 0.014, picCircle(0.32, 0.56, 0.024, 0.03, 10));
-            S("#16a34a", 0.014, picCircle(0.68, 0.56, 0.024, 0.03, 10));
-          } else if (k === "balloon") {
-            S("#ef4444", 0.017, picCircle(0.5, 0.38, 0.18, 0.23, 24));
-            S("#ef4444", 0.014, picPoly([[0.47, 0.61], [0.53, 0.61], [0.5, 0.65], [0.47, 0.61]]));
-            S("#0f172a", 0.011, picPoly([[0.5, 0.65], [0.46, 0.74], [0.54, 0.82], [0.49, 0.90]]));
-          } else if (k === "butterfly") {
+          } else if (k === "balloon" || k === "hot_air_balloon" || k === "parachute") {
+            S("#ef4444", 0.017, picCircle(0.5, 0.36, 0.19, 0.23, 24));
+            S("#0f172a", 0.012, picLine(0.42, 0.57, 0.45, 0.76, 5));
+            S("#0f172a", 0.012, picLine(0.58, 0.57, 0.55, 0.76, 5));
+            if (k !== "balloon") S("#92400e", 0.015, picRect(0.42, 0.76, 0.16, 0.12));
+          } else if (k === "butterfly" || k === "bee") {
             S("#0f172a", 0.016, picLine(0.5, 0.32, 0.5, 0.72, 6));
-            S("#f97316", 0.015, picCircle(0.34, 0.42, 0.14, 0.14, 18));
-            S("#f97316", 0.015, picCircle(0.66, 0.42, 0.14, 0.14, 18));
-            S("#eab308", 0.014, picCircle(0.37, 0.60, 0.10, 0.10, 14));
-            S("#eab308", 0.014, picCircle(0.63, 0.60, 0.10, 0.10, 14));
+            S(k === "bee" ? "#eab308" : "#f97316", 0.015, picCircle(0.34, 0.44, 0.14, 0.14, 18));
+            S(k === "bee" ? "#eab308" : "#f97316", 0.015, picCircle(0.66, 0.44, 0.14, 0.14, 18));
             S("#0f172a", 0.01, picLine(0.49, 0.32, 0.43, 0.22, 4));
             S("#0f172a", 0.01, picLine(0.51, 0.32, 0.57, 0.22, 4));
-          } else if (k === "cat" || k === "dog") {
-            S("#92400e", 0.016, picCircle(0.5, 0.54, 0.19, 0.22, 22));
-            if (k === "cat") {
-              S("#92400e", 0.015, picPoly([[0.34, 0.40], [0.32, 0.20], [0.45, 0.33]]));
-              S("#92400e", 0.015, picPoly([[0.66, 0.40], [0.68, 0.20], [0.55, 0.33]]));
-              S("#0f172a", 0.01, picLine(0.24, 0.54, 0.38, 0.56, 3));
-              S("#0f172a", 0.01, picLine(0.62, 0.56, 0.76, 0.54, 3));
-            } else {
-              S("#92400e", 0.015, picPoly([[0.32, 0.42], [0.22, 0.60], [0.32, 0.62]]));
-              S("#92400e", 0.015, picPoly([[0.68, 0.42], [0.78, 0.60], [0.68, 0.62]]));
+          } else if (k === "spider" || k === "crab" || k === "ant" || k === "octopus") {
+            const col = k === "crab" ? "#ef4444" : k === "octopus" ? "#7c3aed" : "#0f172a";
+            S(col, 0.017, picCircle(0.5, 0.48, 0.14, 0.16, 20));
+            for (let i = 0; i < 4; i++) {
+              const dy = -0.10 + i * 0.07;
+              S(col, 0.013, picPoly([[0.36, 0.48 + dy], [0.22, 0.42 + dy * 1.6], [0.16, 0.56 + dy * 1.8]]));
+              S(col, 0.013, picPoly([[0.64, 0.48 + dy], [0.78, 0.42 + dy * 1.6], [0.84, 0.56 + dy * 1.8]]));
             }
-            S("#0f172a", 0.015, picCircle(0.43, 0.49, 0.02, 0.025, 8));
-            S("#0f172a", 0.015, picCircle(0.57, 0.49, 0.02, 0.025, 8));
-            S("#ef4444", 0.013, picCircle(0.5, 0.58, 0.022, 0.024, 8));
-          } else if (k === "mountain" || k === "tent") {
+          } else if (k === "cat" || k === "dog" || k === "lion" || k === "rabbit" || k === "bear" || k === "pig" || k === "monkey") {
+            const col = k === "lion" ? "#f97316" : k === "pig" ? "#ef4444" : "#92400e";
+            S(col, 0.016, picCircle(0.5, 0.56, 0.19, 0.22, 22));
+            if (k === "rabbit") {
+              S(col, 0.015, picCircle(0.41, 0.24, 0.055, 0.14, 14));
+              S(col, 0.015, picCircle(0.59, 0.24, 0.055, 0.14, 14));
+            } else if (k === "lion") {
+              S("#eab308", 0.015, picCircle(0.5, 0.56, 0.27, 0.30, 24));
+            } else if (k === "cat") {
+              S(col, 0.015, picPoly([[0.34, 0.42], [0.32, 0.22], [0.45, 0.35]]));
+              S(col, 0.015, picPoly([[0.66, 0.42], [0.68, 0.22], [0.55, 0.35]]));
+            } else {
+              S(col, 0.015, picCircle(0.30, 0.40, 0.07, 0.08, 12));
+              S(col, 0.015, picCircle(0.70, 0.40, 0.07, 0.08, 12));
+            }
+            S("#0f172a", 0.015, picCircle(0.43, 0.51, 0.02, 0.025, 8));
+            S("#0f172a", 0.015, picCircle(0.57, 0.51, 0.02, 0.025, 8));
+            S("#ef4444", 0.013, picCircle(0.5, 0.60, 0.024, 0.026, 8));
+          } else if (k === "owl" || k === "duck" || k === "bird" || k === "peacock") {
+            S(k === "peacock" ? "#16a34a" : "#2563eb", 0.016, picCircle(0.5, 0.54, 0.18, 0.24, 22));
+            S("#0f172a", 0.015, picCircle(0.43, 0.44, 0.04, 0.05, 12));
+            S("#0f172a", 0.015, picCircle(0.57, 0.44, 0.04, 0.05, 12));
+            S("#f97316", 0.015, picPoly([[0.46, 0.52], [0.54, 0.52], [0.50, 0.60], [0.46, 0.52]]));
+            if (k === "peacock") S("#2563eb", 0.015, picArc(0.5, 0.52, 0.34, 0.34, 190, 350, 20));
+          } else if (k === "tortoise" || k === "snail") {
+            S("#16a34a", 0.017, picArc(0.5, 0.58, 0.24, 0.22, 180, 360, 20));
+            S("#16a34a", 0.016, picLine(0.24, 0.58, 0.76, 0.58, 8));
+            S("#92400e", 0.016, picCircle(0.78, 0.50, 0.065, 0.075, 12));
+            S("#16a34a", 0.015, picLine(0.34, 0.58, 0.34, 0.70, 4));
+            S("#16a34a", 0.015, picLine(0.64, 0.58, 0.64, 0.70, 4));
+          } else if (k === "mountain" || k === "tent" || k === "volcano") {
             S(k === "tent" ? "#f97316" : "#92400e", 0.016, picPoly([[0.18, 0.78], [0.44, 0.28], [0.70, 0.78], [0.18, 0.78]]));
-            if (k === "mountain") {
-              S("#92400e", 0.015, picPoly([[0.52, 0.78], [0.70, 0.40], [0.88, 0.78]]));
-              S("#eab308", 0.014, picCircle(0.76, 0.24, 0.07, 0.09, 14));
-            } else {
-              S("#0f172a", 0.014, picPoly([[0.38, 0.78], [0.44, 0.54], [0.50, 0.78]]));
-            }
+            if (k === "volcano") S("#ef4444", 0.016, picPoly([[0.40, 0.28], [0.44, 0.14], [0.49, 0.26]]));
+            else if (k === "mountain") S("#92400e", 0.015, picPoly([[0.52, 0.78], [0.70, 0.40], [0.88, 0.78]]));
+            else S("#0f172a", 0.014, picPoly([[0.38, 0.78], [0.44, 0.54], [0.50, 0.78]]));
           } else if (k === "rainbow") {
             S("#ef4444", 0.016, picArc(0.5, 0.72, 0.34, 0.42, 180, 360, 22));
             S("#f97316", 0.016, picArc(0.5, 0.72, 0.29, 0.36, 180, 360, 20));
             S("#eab308", 0.016, picArc(0.5, 0.72, 0.24, 0.30, 180, 360, 18));
             S("#16a34a", 0.016, picArc(0.5, 0.72, 0.19, 0.24, 180, 360, 16));
             S("#2563eb", 0.016, picArc(0.5, 0.72, 0.14, 0.18, 180, 360, 16));
-          } else if (k === "cloud" || k === "rain") {
-            S("#2563eb", 0.015, picCircle(0.36, 0.42, 0.12, 0.13, 16));
-            S("#2563eb", 0.015, picCircle(0.52, 0.36, 0.15, 0.16, 18));
-            S("#2563eb", 0.015, picCircle(0.66, 0.44, 0.11, 0.12, 16));
-            S("#2563eb", 0.015, picLine(0.30, 0.54, 0.72, 0.54, 6));
+          } else if (k === "cloud" || k === "rain" || k === "lightning") {
+            S("#2563eb", 0.015, picCircle(0.36, 0.40, 0.12, 0.13, 16));
+            S("#2563eb", 0.015, picCircle(0.52, 0.34, 0.15, 0.16, 18));
+            S("#2563eb", 0.015, picCircle(0.66, 0.42, 0.11, 0.12, 16));
+            S("#2563eb", 0.015, picLine(0.30, 0.52, 0.72, 0.52, 6));
             if (k === "rain") {
-              S("#2563eb", 0.012, picLine(0.36, 0.62, 0.32, 0.76, 4));
-              S("#2563eb", 0.012, picLine(0.50, 0.62, 0.46, 0.78, 4));
-              S("#2563eb", 0.012, picLine(0.64, 0.62, 0.60, 0.76, 4));
+              S("#2563eb", 0.012, picLine(0.36, 0.60, 0.32, 0.76, 4));
+              S("#2563eb", 0.012, picLine(0.50, 0.60, 0.46, 0.78, 4));
+              S("#2563eb", 0.012, picLine(0.64, 0.60, 0.60, 0.76, 4));
+            } else if (k === "lightning") {
+              S("#eab308", 0.017, picPoly([[0.52, 0.52], [0.42, 0.68], [0.54, 0.68], [0.44, 0.86]]));
             }
+          } else if (k === "fire") {
+            S("#ef4444", 0.018, picPoly([[0.50, 0.18], [0.70, 0.54], [0.64, 0.78], [0.36, 0.78], [0.30, 0.54], [0.50, 0.18]]));
+            S("#eab308", 0.015, picPoly([[0.50, 0.38], [0.60, 0.62], [0.50, 0.74], [0.40, 0.62], [0.50, 0.38]]));
+          } else if (k === "bridge") {
+            S("#92400e", 0.016, picLine(0.14, 0.52, 0.86, 0.52, 10));
+            S("#92400e", 0.015, picArc(0.32, 0.76, 0.16, 0.24, 180, 360, 14));
+            S("#92400e", 0.015, picArc(0.68, 0.76, 0.16, 0.24, 180, 360, 14));
+            S("#2563eb", 0.012, picWave(0.12, 0.88, 0.82, 0.025, 4, 20));
+          } else if (k === "well") {
+            S("#92400e", 0.016, picRect(0.30, 0.56, 0.40, 0.26));
+            S("#92400e", 0.014, picLine(0.34, 0.28, 0.34, 0.56, 5));
+            S("#92400e", 0.014, picLine(0.66, 0.28, 0.66, 0.56, 5));
+            S("#ef4444", 0.016, picPoly([[0.26, 0.30], [0.50, 0.16], [0.74, 0.30], [0.26, 0.30]]));
+            S("#0f172a", 0.011, picLine(0.50, 0.30, 0.50, 0.54, 4));
           } else if (k === "cake") {
             S("#f97316", 0.016, picRect(0.26, 0.48, 0.48, 0.30));
             S("#ef4444", 0.014, picWave(0.26, 0.74, 0.56, 0.03, 3, 18));
             S("#2563eb", 0.014, picLine(0.40, 0.32, 0.40, 0.48, 4));
             S("#2563eb", 0.014, picLine(0.50, 0.30, 0.50, 0.48, 4));
             S("#2563eb", 0.014, picLine(0.60, 0.32, 0.60, 0.48, 4));
-            S("#eab308", 0.015, picCircle(0.40, 0.27, 0.02, 0.03, 8));
-            S("#eab308", 0.015, picCircle(0.50, 0.25, 0.02, 0.03, 8));
-            S("#eab308", 0.015, picCircle(0.60, 0.27, 0.02, 0.03, 8));
+            S("#eab308", 0.015, picCircle(0.50, 0.25, 0.025, 0.03, 8));
           } else if (k === "rocket") {
             S("#2563eb", 0.016, picPoly([[0.5, 0.14], [0.62, 0.34], [0.62, 0.68], [0.38, 0.68], [0.38, 0.34], [0.5, 0.14]]));
             S("#ef4444", 0.015, picPoly([[0.38, 0.56], [0.26, 0.74], [0.38, 0.68]]));
             S("#ef4444", 0.015, picPoly([[0.62, 0.56], [0.74, 0.74], [0.62, 0.68]]));
             S("#0f172a", 0.014, picCircle(0.5, 0.44, 0.055, 0.07, 14));
             S("#f97316", 0.015, picPoly([[0.43, 0.69], [0.50, 0.88], [0.57, 0.69]]));
-          } else if (k === "aeroplane") {
-            S("#2563eb", 0.016, picPoly([[0.16, 0.50], [0.76, 0.44], [0.86, 0.50], [0.76, 0.56], [0.16, 0.52]]));
-            S("#2563eb", 0.015, picPoly([[0.42, 0.47], [0.56, 0.20], [0.64, 0.22], [0.56, 0.46]]));
-            S("#2563eb", 0.015, picPoly([[0.42, 0.53], [0.56, 0.80], [0.64, 0.78], [0.56, 0.54]]));
-            S("#ef4444", 0.014, picPoly([[0.18, 0.50], [0.14, 0.34], [0.26, 0.48]]));
-          } else if (k === "bus" || k === "train") {
-            S(k === "bus" ? "#eab308" : "#2563eb", 0.016, picRect(0.16, 0.34, 0.68, 0.34));
+          } else if (k === "aeroplane" || k === "helicopter") {
+            if (k === "helicopter") {
+              S("#2563eb", 0.016, picCircle(0.44, 0.54, 0.18, 0.15, 20));
+              S("#0f172a", 0.014, picLine(0.44, 0.26, 0.44, 0.39, 4));
+              S("#ef4444", 0.016, picLine(0.18, 0.26, 0.70, 0.26, 8));
+              S("#2563eb", 0.015, picLine(0.62, 0.54, 0.86, 0.50, 6));
+              S("#0f172a", 0.013, picLine(0.28, 0.74, 0.60, 0.74, 6));
+            } else {
+              S("#2563eb", 0.016, picPoly([[0.16, 0.50], [0.76, 0.44], [0.86, 0.50], [0.76, 0.56], [0.16, 0.52]]));
+              S("#2563eb", 0.015, picPoly([[0.42, 0.47], [0.56, 0.20], [0.64, 0.22], [0.56, 0.46]]));
+              S("#2563eb", 0.015, picPoly([[0.42, 0.53], [0.56, 0.80], [0.64, 0.78], [0.56, 0.54]]));
+            }
+          } else if (k === "bus" || k === "train" || k === "truck" || k === "ambulance") {
+            S(k === "bus" ? "#eab308" : k === "ambulance" ? "#ef4444" : "#2563eb", 0.016, picRect(0.16, 0.34, 0.68, 0.34));
             S("#0f172a", 0.012, picRect(0.22, 0.40, 0.14, 0.12));
             S("#0f172a", 0.012, picRect(0.42, 0.40, 0.14, 0.12));
             S("#0f172a", 0.012, picRect(0.62, 0.40, 0.14, 0.12));
             S("#0f172a", 0.018, picCircle(0.30, 0.72, 0.065, 0.08, 14));
             S("#0f172a", 0.018, picCircle(0.70, 0.72, 0.065, 0.08, 14));
-            if (k === "train") S("#ef4444", 0.014, picRect(0.22, 0.22, 0.08, 0.12));
           } else if (k === "key") {
             S("#eab308", 0.017, picCircle(0.30, 0.50, 0.11, 0.14, 18));
             S("#eab308", 0.016, picLine(0.41, 0.50, 0.80, 0.50, 8));
             S("#eab308", 0.015, picLine(0.66, 0.50, 0.66, 0.62, 4));
             S("#eab308", 0.015, picLine(0.76, 0.50, 0.76, 0.65, 4));
-          } else if (k === "lock") {
+          } else if (k === "lock" || k === "bag") {
             S("#0f172a", 0.016, picArc(0.5, 0.42, 0.13, 0.18, 180, 360, 18));
-            S("#eab308", 0.017, picRect(0.30, 0.44, 0.40, 0.36));
-            S("#0f172a", 0.014, picCircle(0.5, 0.59, 0.035, 0.045, 10));
-            S("#0f172a", 0.014, picLine(0.5, 0.63, 0.5, 0.72, 4));
-          } else if (k === "book") {
-            S("#2563eb", 0.015, picPoly([[0.5, 0.30], [0.20, 0.26], [0.20, 0.72], [0.5, 0.76], [0.5, 0.30]]));
-            S("#2563eb", 0.015, picPoly([[0.5, 0.30], [0.80, 0.26], [0.80, 0.72], [0.5, 0.76]]));
-            S("#0f172a", 0.01, picLine(0.26, 0.40, 0.44, 0.42, 4));
-            S("#0f172a", 0.01, picLine(0.26, 0.52, 0.44, 0.54, 4));
-            S("#0f172a", 0.01, picLine(0.56, 0.42, 0.74, 0.40, 4));
-            S("#0f172a", 0.01, picLine(0.56, 0.54, 0.74, 0.52, 4));
-          } else if (k === "pencil") {
-            S("#eab308", 0.016, picPoly([[0.22, 0.76], [0.68, 0.22], [0.76, 0.30], [0.30, 0.84], [0.22, 0.76]]));
+            S(k === "bag" ? "#2563eb" : "#eab308", 0.017, picRect(0.30, 0.44, 0.40, 0.36));
+            if (k === "lock") S("#0f172a", 0.014, picCircle(0.5, 0.59, 0.035, 0.045, 10));
+          } else if (k === "scissors") {
+            S("#ef4444", 0.016, picCircle(0.28, 0.38, 0.08, 0.09, 14));
+            S("#ef4444", 0.016, picCircle(0.28, 0.62, 0.08, 0.09, 14));
+            S("#0f172a", 0.015, picLine(0.35, 0.42, 0.80, 0.64, 8));
+            S("#0f172a", 0.015, picLine(0.35, 0.58, 0.80, 0.36, 8));
+          } else if (k === "comb") {
+            S("#2563eb", 0.018, picLine(0.20, 0.38, 0.80, 0.38, 8));
+            for (let x = 0.24; x <= 0.78; x += 0.08) S("#2563eb", 0.013, picLine(x, 0.38, x, 0.64, 4));
+          } else if (k === "mirror") {
+            S("#2563eb", 0.017, picCircle(0.5, 0.42, 0.18, 0.24, 22));
+            S("#92400e", 0.016, picLine(0.5, 0.66, 0.5, 0.88, 5));
+            S("#64748b", 0.01, picLine(0.42, 0.32, 0.54, 0.44, 4));
+          } else if (k === "bulb") {
+            S("#eab308", 0.017, picCircle(0.5, 0.40, 0.18, 0.20, 22));
+            S("#0f172a", 0.015, picRect(0.41, 0.60, 0.18, 0.16));
+            S("#eab308", 0.012, picLine(0.5, 0.12, 0.5, 0.18, 3));
+            S("#eab308", 0.012, picLine(0.22, 0.40, 0.28, 0.40, 3));
+            S("#eab308", 0.012, picLine(0.72, 0.40, 0.78, 0.40, 3));
+          } else if (k === "book" || k === "envelope") {
+            S("#2563eb", 0.015, picRect(0.22, 0.28, 0.56, 0.46));
+            if (k === "envelope") S("#2563eb", 0.014, picPoly([[0.22, 0.28], [0.50, 0.54], [0.78, 0.28]]));
+            else S("#0f172a", 0.014, picLine(0.50, 0.28, 0.50, 0.74, 6));
+          } else if (k === "pencil" || k === "sword" || k === "bat") {
+            S(k === "bat" ? "#92400e" : "#eab308", 0.016, picPoly([[0.22, 0.76], [0.68, 0.22], [0.76, 0.30], [0.30, 0.84], [0.22, 0.76]]));
             S("#0f172a", 0.014, picPoly([[0.22, 0.76], [0.16, 0.88], [0.30, 0.84]]));
-            S("#ef4444", 0.015, picLine(0.68, 0.22, 0.76, 0.30, 4));
           } else if (k === "pizza") {
             S("#f97316", 0.016, picPoly([[0.5, 0.18], [0.24, 0.76], [0.76, 0.76], [0.5, 0.18]]));
-            S("#92400e", 0.018, picArc(0.5, 0.70, 0.27, 0.10, 10, 170, 14));
             S("#ef4444", 0.016, picCircle(0.46, 0.48, 0.032, 0.04, 10));
             S("#ef4444", 0.016, picCircle(0.56, 0.62, 0.032, 0.04, 10));
-            S("#ef4444", 0.016, picCircle(0.39, 0.64, 0.032, 0.04, 10));
           } else if (k === "snowman") {
             S("#2563eb", 0.015, picCircle(0.5, 0.72, 0.15, 0.17, 20));
             S("#2563eb", 0.015, picCircle(0.5, 0.48, 0.11, 0.13, 18));
             S("#2563eb", 0.015, picCircle(0.5, 0.29, 0.08, 0.095, 16));
             S("#f97316", 0.013, picLine(0.5, 0.30, 0.61, 0.32, 4));
-            S("#92400e", 0.012, picLine(0.39, 0.48, 0.24, 0.38, 4));
-            S("#92400e", 0.012, picLine(0.61, 0.48, 0.76, 0.38, 4));
-            S("#ef4444", 0.015, picLine(0.42, 0.38, 0.58, 0.38, 4));
           } else if (k === "robot") {
             S("#2563eb", 0.015, picRect(0.36, 0.22, 0.28, 0.22));
             S("#2563eb", 0.015, picRect(0.32, 0.48, 0.36, 0.28));
             S("#ef4444", 0.014, picLine(0.5, 0.22, 0.5, 0.12, 4));
             S("#ef4444", 0.015, picCircle(0.44, 0.32, 0.025, 0.03, 8));
             S("#ef4444", 0.015, picCircle(0.56, 0.32, 0.025, 0.03, 8));
-            S("#0f172a", 0.014, picLine(0.40, 0.76, 0.40, 0.90, 4));
-            S("#0f172a", 0.014, picLine(0.60, 0.76, 0.60, 0.90, 4));
-          } else if (k === "guitar") {
+          } else if (k === "ghost") {
+            S("#0f172a", 0.016, picArc(0.5, 0.42, 0.20, 0.24, 180, 360, 18));
+            S("#0f172a", 0.016, picLine(0.30, 0.42, 0.30, 0.76, 5));
+            S("#0f172a", 0.016, picLine(0.70, 0.42, 0.70, 0.76, 5));
+            S("#0f172a", 0.015, picWave(0.30, 0.70, 0.76, 0.04, 3, 18));
+            S("#0f172a", 0.018, picCircle(0.43, 0.42, 0.026, 0.032, 8));
+            S("#0f172a", 0.018, picCircle(0.57, 0.42, 0.026, 0.032, 8));
+          } else if (k === "guitar" || k === "racket") {
             S("#92400e", 0.016, picCircle(0.42, 0.66, 0.15, 0.17, 20));
-            S("#92400e", 0.015, picCircle(0.48, 0.49, 0.10, 0.11, 16));
-            S("#0f172a", 0.016, picLine(0.54, 0.41, 0.76, 0.18, 8));
+            S("#0f172a", 0.016, picLine(0.52, 0.52, 0.76, 0.18, 8));
             S("#0f172a", 0.014, picCircle(0.43, 0.64, 0.045, 0.055, 12));
+          } else if (k === "drum") {
+            S("#ef4444", 0.016, picArc(0.5, 0.34, 0.22, 0.07, 0, 360, 18));
+            S("#ef4444", 0.016, picLine(0.28, 0.34, 0.28, 0.68, 6));
+            S("#ef4444", 0.016, picLine(0.72, 0.34, 0.72, 0.68, 6));
+            S("#ef4444", 0.016, picArc(0.5, 0.68, 0.22, 0.07, 0, 180, 14));
+            S("#92400e", 0.014, picLine(0.32, 0.20, 0.52, 0.34, 5));
+          } else if (k === "ball") {
+            S("#0f172a", 0.017, picCircle(0.5, 0.5, 0.24, 0.28, 24));
+            S("#ef4444", 0.013, picArc(0.34, 0.5, 0.12, 0.22, 290, 430, 14));
+            S("#ef4444", 0.013, picArc(0.66, 0.5, 0.12, 0.22, 110, 250, 14));
+          } else if (k === "hat") {
+            S("#2563eb", 0.017, picArc(0.5, 0.56, 0.22, 0.24, 180, 360, 18));
+            S("#0f172a", 0.017, picLine(0.16, 0.56, 0.84, 0.56, 8));
+          } else if (k === "shirt") {
+            S("#2563eb", 0.016, picPoly([[0.34, 0.22], [0.18, 0.36], [0.26, 0.48], [0.34, 0.42], [0.34, 0.78], [0.66, 0.78], [0.66, 0.42], [0.74, 0.48], [0.82, 0.36], [0.66, 0.22], [0.34, 0.22]]));
+          } else if (k === "shoe" || k === "foot" || k === "socks") {
+            S("#ef4444", 0.016, picPoly([[0.24, 0.34], [0.24, 0.68], [0.78, 0.68], [0.78, 0.54], [0.54, 0.50], [0.44, 0.34], [0.24, 0.34]]));
+            S("#0f172a", 0.014, picLine(0.24, 0.68, 0.78, 0.68, 6));
+          } else if (k === "necklace") {
+            S("#eab308", 0.016, picArc(0.5, 0.36, 0.22, 0.28, 10, 170, 20));
+            S("#ef4444", 0.016, picCircle(0.5, 0.68, 0.05, 0.06, 12));
+          } else if (k === "hand") {
+            S("#f97316", 0.015, picPoly([[0.34, 0.78], [0.30, 0.46], [0.34, 0.24], [0.40, 0.44], [0.46, 0.18], [0.52, 0.44], [0.58, 0.20], [0.62, 0.46], [0.70, 0.34], [0.66, 0.78], [0.34, 0.78]]));
+          } else if (k === "lips") {
+            S("#ef4444", 0.017, picPoly([[0.22, 0.52], [0.38, 0.38], [0.50, 0.44], [0.62, 0.38], [0.78, 0.52]]));
+            S("#ef4444", 0.017, picArc(0.5, 0.50, 0.28, 0.18, 10, 170, 18));
+            S("#991b1b", 0.011, picLine(0.24, 0.52, 0.76, 0.52, 6));
+          } else if (k === "tooth") {
+            S("#0f172a", 0.016, picPoly([[0.30, 0.30], [0.44, 0.24], [0.50, 0.30], [0.56, 0.24], [0.70, 0.30], [0.66, 0.78], [0.54, 0.60], [0.46, 0.60], [0.34, 0.78], [0.30, 0.30]]));
+          } else if (k === "anchor") {
+            S("#0f172a", 0.016, picCircle(0.5, 0.22, 0.06, 0.07, 14));
+            S("#0f172a", 0.016, picLine(0.5, 0.29, 0.5, 0.76, 8));
+            S("#0f172a", 0.015, picLine(0.34, 0.40, 0.66, 0.40, 6));
+            S("#0f172a", 0.016, picArc(0.5, 0.56, 0.22, 0.22, 15, 165, 18));
+          } else if (k === "cactus") {
+            S("#16a34a", 0.022, picLine(0.5, 0.22, 0.5, 0.82, 8));
+            S("#16a34a", 0.018, picPoly([[0.5, 0.54], [0.34, 0.54], [0.34, 0.36]]));
+            S("#16a34a", 0.018, picPoly([[0.5, 0.46], [0.66, 0.46], [0.66, 0.30]]));
           } else if (k === "mushroom") {
             S("#ef4444", 0.017, picArc(0.5, 0.48, 0.26, 0.24, 180, 360, 20));
             S("#ef4444", 0.015, picLine(0.24, 0.48, 0.76, 0.48, 8));
             S("#92400e", 0.016, picRect(0.42, 0.48, 0.16, 0.32));
-            S("#eab308", 0.016, picCircle(0.40, 0.36, 0.032, 0.038, 10));
-            S("#eab308", 0.016, picCircle(0.58, 0.34, 0.036, 0.042, 10));
           } else if (k === "diamond") {
             S("#2563eb", 0.016, picPoly([[0.32, 0.28], [0.68, 0.28], [0.80, 0.46], [0.5, 0.82], [0.20, 0.46], [0.32, 0.28]]));
             S("#2563eb", 0.012, picLine(0.20, 0.46, 0.80, 0.46, 6));
-            S("#2563eb", 0.011, picPoly([[0.32, 0.28], [0.5, 0.46], [0.68, 0.28]]));
-            S("#2563eb", 0.011, picLine(0.5, 0.46, 0.5, 0.82, 5));
           } else if (k === "candle" || k === "lamp") {
             S("#eab308", 0.016, picRect(0.42, 0.44, 0.16, 0.38));
             S("#f97316", 0.016, picPoly([[0.5, 0.22], [0.56, 0.34], [0.5, 0.42], [0.44, 0.34], [0.5, 0.22]]));
@@ -2203,13 +2511,10 @@
           } else if (k === "ladder") {
             S("#92400e", 0.016, picLine(0.36, 0.16, 0.36, 0.86, 8));
             S("#92400e", 0.016, picLine(0.64, 0.16, 0.64, 0.86, 8));
-            for (let y = 0.26; y <= 0.78; y += 0.13) {
-              S("#92400e", 0.013, picLine(0.36, y, 0.64, y, 4));
-            }
+            for (let y = 0.26; y <= 0.78; y += 0.13) S("#92400e", 0.013, picLine(0.36, y, 0.64, y, 4));
           } else if (k === "snake") {
             S("#16a34a", 0.02, picWave(0.18, 0.82, 0.52, 0.16, 2, 28));
             S("#16a34a", 0.018, picCircle(0.18, 0.52, 0.05, 0.06, 12));
-            S("#ef4444", 0.01, picLine(0.13, 0.52, 0.07, 0.48, 3));
           } else if (k === "leaf") {
             S("#16a34a", 0.016, picArc(0.5, 0.62, 0.26, 0.28, 210, 330, 18));
             S("#16a34a", 0.016, picArc(0.5, 0.38, 0.26, 0.28, 30, 150, 18));
@@ -2219,7 +2524,6 @@
               S("#92400e", 0.016, picLine(0.36, 0.20, 0.36, 0.84, 8));
               S("#92400e", 0.016, picLine(0.36, 0.54, 0.66, 0.54, 6));
               S("#92400e", 0.016, picLine(0.66, 0.54, 0.66, 0.84, 6));
-              S("#92400e", 0.012, picLine(0.36, 0.34, 0.54, 0.34, 4));
             } else if (k === "table") {
               S("#92400e", 0.018, picRect(0.18, 0.38, 0.64, 0.09));
               S("#92400e", 0.016, picLine(0.24, 0.47, 0.24, 0.80, 6));
@@ -2234,10 +2538,8 @@
             if (k === "phone") {
               S("#0f172a", 0.016, picRect(0.36, 0.16, 0.28, 0.68));
               S("#2563eb", 0.012, picRect(0.40, 0.24, 0.20, 0.46));
-              S("#0f172a", 0.014, picCircle(0.50, 0.76, 0.024, 0.03, 8));
             } else if (k === "camera") {
               S("#0f172a", 0.016, picRect(0.20, 0.36, 0.60, 0.40));
-              S("#0f172a", 0.014, picRect(0.32, 0.26, 0.18, 0.10));
               S("#2563eb", 0.016, picCircle(0.52, 0.56, 0.11, 0.13, 18));
             } else if (k === "laptop") {
               S("#0f172a", 0.015, picRect(0.26, 0.24, 0.48, 0.38));
@@ -2248,6 +2550,39 @@
               S("#0f172a", 0.012, picLine(0.42, 0.30, 0.34, 0.16, 4));
               S("#0f172a", 0.012, picLine(0.58, 0.30, 0.66, 0.16, 4));
             }
+          } else if (k === "bottle" || k === "bucket" || k === "pot") {
+            S("#2563eb", 0.016, picRect(0.34, 0.36, 0.32, 0.46));
+            S("#0f172a", 0.015, picRect(0.42, 0.20, 0.16, 0.16));
+          } else if (k === "gift") {
+            S("#ef4444", 0.016, picRect(0.26, 0.36, 0.48, 0.42));
+            S("#eab308", 0.015, picLine(0.50, 0.36, 0.50, 0.78, 6));
+            S("#eab308", 0.015, picLine(0.26, 0.56, 0.74, 0.56, 6));
+            S("#eab308", 0.014, picCircle(0.42, 0.30, 0.06, 0.06, 12));
+            S("#eab308", 0.014, picCircle(0.58, 0.30, 0.06, 0.06, 12));
+          } else if (k === "flag") {
+            S("#0f172a", 0.016, picLine(0.30, 0.16, 0.30, 0.86, 8));
+            S("#ef4444", 0.016, picRect(0.30, 0.20, 0.44, 0.28));
+          } else if (k === "smiley") {
+            S("#eab308", 0.018, picCircle(0.5, 0.5, 0.24, 0.28, 24));
+            S("#0f172a", 0.016, picCircle(0.41, 0.42, 0.025, 0.03, 8));
+            S("#0f172a", 0.016, picCircle(0.59, 0.42, 0.025, 0.03, 8));
+            S("#0f172a", 0.015, picArc(0.5, 0.52, 0.13, 0.13, 20, 160, 16));
+          } else if (k === "magnet") {
+            S("#ef4444", 0.020, picArc(0.5, 0.54, 0.20, 0.24, 0, 180, 18));
+            S("#ef4444", 0.020, picLine(0.30, 0.24, 0.30, 0.54, 5));
+            S("#ef4444", 0.020, picLine(0.70, 0.24, 0.70, 0.54, 5));
+          } else if (k === "bell") {
+            S("#eab308", 0.017, picArc(0.5, 0.54, 0.22, 0.30, 180, 360, 18));
+            S("#eab308", 0.017, picLine(0.24, 0.62, 0.76, 0.62, 8));
+            S("#92400e", 0.016, picCircle(0.5, 0.68, 0.045, 0.055, 10));
+          } else if (k === "trophy") {
+            S("#eab308", 0.016, picPoly([[0.30, 0.24], [0.70, 0.24], [0.60, 0.58], [0.40, 0.58], [0.30, 0.24]]));
+            S("#eab308", 0.015, picLine(0.50, 0.58, 0.50, 0.76, 5));
+            S("#92400e", 0.017, picRect(0.36, 0.76, 0.28, 0.08));
+          } else if (k === "earth") {
+            S("#2563eb", 0.017, picCircle(0.5, 0.5, 0.26, 0.30, 24));
+            S("#16a34a", 0.015, picCircle(0.42, 0.44, 0.08, 0.10, 12));
+            S("#16a34a", 0.015, picCircle(0.60, 0.58, 0.09, 0.08, 12));
           } else {
             // Expressive fallback doodle based on word hash so every word gets distinct recognizable geometry
             const seed = String(k).split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
@@ -2287,7 +2622,7 @@
             scores: {}, // playerId -> cumulative number
             chatMessages: [], // [{ id, type, senderId, senderName, avatar, text, createdAt }]
             turnHistory: [], // [{ turnNum, round, drawerId, drawerName, wordId, guessedCount, totalGuessers, turnPoints }]
-            usedWordIds: [],
+            usedPictionaryWords: [],
             winnerIds: [],
             winners: {},
             lastStageSfxKey: "",
@@ -3757,7 +4092,9 @@
             state.pic.scores = picDoc.scores && typeof picDoc.scores === "object" ? { ...picDoc.scores } : {};
             state.pic.chatMessages = Array.isArray(picDoc.chatMessages) ? picDoc.chatMessages : [];
             state.pic.turnHistory = Array.isArray(picDoc.turnHistory) ? picDoc.turnHistory : [];
-            state.pic.usedWordIds = Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : [];
+            state.pic.usedPictionaryWords = Array.isArray(picDoc.usedPictionaryWords)
+              ? picDoc.usedPictionaryWords
+              : (Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : []);
             state.pic.winnerIds = Array.isArray(picDoc.winnerIds) ? picDoc.winnerIds : [];
             state.pic.winners = picDoc.winners && typeof picDoc.winners === "object" ? picDoc.winners : {};
 
@@ -4663,7 +5000,7 @@
               scores: {},
               chatMessages: [],
               turnHistory: [],
-              usedWordIds: [],
+              usedPictionaryWords: [],
               winnerIds: [],
               winners: {},
             },
@@ -8609,21 +8946,159 @@
           return dp[m][n];
         }
 
-        function evaluatePicGuess(rawInput, wordObj) {
+        function hasMalayalamChars(text) {
+          return /[\u0D00-\u0D7F]/.test(String(text || ""));
+        }
+
+        const ML_IND_VOWELS = {
+          "അ": "a", "ആ": "aa", "ഇ": "i", "ഈ": "ee", "ഉ": "u", "ഊ": "oo",
+          "ഋ": "ri", "എ": "e", "ഏ": "e", "ഐ": "ai", "ഒ": "o", "ഓ": "o", "ഔ": "au",
+        };
+        const ML_CONSONANTS = {
+          "ക": "k", "ഖ": "kh", "ഗ": "g", "ഘ": "gh", "ങ": "ng",
+          "ച": "ch", "ഛ": "chh", "ജ": "j", "jh": "jh", "ഝ": "jh", "ഞ": "nj",
+          "ട": "t", "ഠ": "th", "ഡ": "d", "ഢ": "dh", "ണ": "n",
+          "ത": "th", "ഥ": "th", "ദ": "d", "ധ": "dh", "ന": "n", "ഩ": "n",
+          "പ": "p", "ഫ": "f", "ബ": "b", "ഭ": "bh", "മ": "m",
+          "യ": "y", "ര": "r", "റ": "r", "ല": "l", "ള": "l", "ഴ": "zh",
+          "വ": "v", "ശ": "sh", "ഷ": "sh", "സ": "s", "ഹ": "h",
+        };
+        const ML_VOWEL_SIGNS = {
+          "ാ": "aa", "ി": "i", "ീ": "ee", "ു": "u", "ൂ": "oo", "ൃ": "ri",
+          "െ": "e", "േ": "e", "ൈ": "ai", "ൊ": "o", "ോ": "o", "ൗ": "au", "ൌ": "au",
+        };
+        const ML_CHILLU = {
+          "ൺ": "n", "ൻ": "n", "ർ": "r", "ൽ": "l", "ൾ": "l", "ൿ": "k",
+        };
+
+        function transliterateMalayalamToManglish(mlStr) {
+          const chars = Array.from(String(mlStr || "").trim());
+          let out = "";
+          for (let i = 0; i < chars.length; i++) {
+            const ch = chars[i];
+            const next = chars[i + 1] || "";
+            if (ML_IND_VOWELS[ch]) {
+              out += ML_IND_VOWELS[ch];
+            } else if (ML_CHILLU[ch]) {
+              out += ML_CHILLU[ch];
+            } else if (ML_CONSONANTS[ch]) {
+              out += ML_CONSONANTS[ch];
+              if (next === "്") {
+                const afterVirama = chars[i + 2] || "";
+                if (!afterVirama || /\s/.test(afterVirama)) {
+                  out += "u";
+                }
+                i += 1;
+              } else if (ML_VOWEL_SIGNS[next]) {
+                out += ML_VOWEL_SIGNS[next];
+                i += 1;
+              } else {
+                out += "a";
+              }
+            } else if (ch === "ം") {
+              out += "m";
+            } else if (ch === "ഃ") {
+              out += "h";
+            } else if (/\s/.test(ch)) {
+              out += " ";
+            }
+          }
+          return out
+            .replace(/mp/g, "mb")
+            .replace(/nt(?!h)/g, "nd")
+            .replace(/nk/g, "ng")
+            .replace(/\s+/g, " ")
+            .trim();
+        }
+
+        function normalizeManglishPhonetic(str) {
+          let s = String(str || "")
+            .toLowerCase()
+            .replace(/[^a-z]/g, "");
+          if (!s) return "";
+          s = s
+            .replace(/ph/g, "f")
+            .replace(/chh/g, "ch")
+            .replace(/th/g, "t")
+            .replace(/dh/g, "d")
+            .replace(/bh/g, "b")
+            .replace(/kh/g, "k")
+            .replace(/gh/g, "g")
+            .replace(/sh/g, "s")
+            .replace(/zh/g, "z")
+            .replace(/ee/g, "i")
+            .replace(/oo/g, "u")
+            .replace(/aa/g, "a")
+            .replace(/ae/g, "e")
+            .replace(/ou/g, "au")
+            .replace(/w/g, "v")
+            .replace(/([a-z])\1+/g, "$1");
+          if (s.length >= 4 && s.endsWith("u")) {
+            s = s.slice(0, -1);
+          }
+          return s;
+        }
+
+        function evaluatePicGuess(rawInput, wordObj, wordLang = "bilingual") {
           const norm = normalizePicGuess(rawInput);
           if (!norm || !wordObj) return "miss";
+          const mode = normalizePicWordLang(wordLang);
           const compactNorm = norm.replace(/\s+/g, "");
-          const targets = [wordObj.en, wordObj.ml, ...(Array.isArray(wordObj.aliases) ? wordObj.aliases : [])]
-            .map((t) => normalizePicGuess(t))
-            .filter(Boolean);
+          const inputIsMl = hasMalayalamChars(norm);
 
-          for (const target of targets) {
+          const rawAliases = Array.isArray(wordObj.aliases) ? wordObj.aliases : [];
+          const enAliases = rawAliases.filter((a) => !hasMalayalamChars(a));
+          const mlAliases = rawAliases.filter((a) => hasMalayalamChars(a));
+
+          const enTargets = [wordObj.en, ...enAliases].map((t) => normalizePicGuess(t)).filter(Boolean);
+          const mlTargets = [wordObj.ml, ...mlAliases].map((t) => normalizePicGuess(t)).filter(Boolean);
+
+          // Strict language mode gating
+          let exactTargets = [];
+          let manglishTargets = [];
+          if (mode === "english") {
+            if (inputIsMl) return "miss";
+            exactTargets = enTargets;
+          } else if (mode === "malayalam") {
+            if (!inputIsMl) return "miss";
+            exactTargets = mlTargets;
+          } else {
+            // Bilingual (ML+EN) mode: accept English, Malayalam, AND Manglish
+            const autoTranslit = [wordObj.ml, ...mlAliases]
+              .map((m) => normalizePicGuess(transliterateMalayalamToManglish(m)))
+              .filter(Boolean);
+            const explicitManglish = (Array.isArray(wordObj.manglish) ? wordObj.manglish : [])
+              .map((m) => normalizePicGuess(m))
+              .filter(Boolean);
+            manglishTargets = [...new Set([...explicitManglish, ...autoTranslit])];
+            exactTargets = inputIsMl ? mlTargets : [...new Set([...enTargets, ...manglishTargets])];
+          }
+
+          // 1. Direct exact match
+          for (const target of exactTargets) {
             if (norm === target || compactNorm === target.replace(/\s+/g, "")) {
               return "exact";
             }
           }
 
-          for (const target of targets) {
+          // 2. Phonetic Manglish exact match (Bilingual mode only, Latin/Manglish input)
+          const phoneticTargets = [];
+          if (mode === "bilingual" && !inputIsMl) {
+            const normPhonetic = normalizeManglishPhonetic(compactNorm);
+            if (normPhonetic.length >= 2) {
+              for (const mt of manglishTargets) {
+                const mtPhonetic = normalizeManglishPhonetic(mt);
+                if (!mtPhonetic) continue;
+                phoneticTargets.push(mtPhonetic);
+                if (normPhonetic === mtPhonetic) {
+                  return "exact";
+                }
+              }
+            }
+          }
+
+          // 3. Close-guess check (1–2 chars off) against active targets
+          for (const target of exactTargets) {
             const compactTarget = target.replace(/\s+/g, "");
             const minLen = Math.min(Array.from(compactNorm).length, Array.from(compactTarget).length);
             if (minLen < 2) continue;
@@ -8636,6 +9111,21 @@
               }
             }
           }
+
+          // 4. Close-guess check on phonetic Manglish spellings (Bilingual mode only)
+          if (mode === "bilingual" && !inputIsMl && phoneticTargets.length > 0) {
+            const normPhonetic = normalizeManglishPhonetic(compactNorm);
+            if (normPhonetic.length >= 3) {
+              for (const pt of phoneticTargets) {
+                const minLen = Math.min(normPhonetic.length, pt.length);
+                if (minLen < 3) continue;
+                const dist = picEditDistance(normPhonetic, pt);
+                const maxDist = minLen >= 6 ? 2 : 1;
+                if (dist > 0 && dist <= maxDist) return "close";
+              }
+            }
+          }
+
           return "miss";
         }
 
@@ -8646,16 +9136,24 @@
           return 250;
         }
 
-        function pickPicWordChoices(usedWordIds = []) {
-          const used = new Set(Array.isArray(usedWordIds) ? usedWordIds : []);
-          let pool = PICTIONARY_WORD_BANK.filter((w) => !used.has(w.id));
-          if (pool.length < 3) pool = [...PICTIONARY_WORD_BANK];
+        function pickPicWordChoices(usedPictionaryWords = []) {
+          let baseUsed = Array.isArray(usedPictionaryWords)
+            ? [...new Set(usedPictionaryWords.filter(Boolean))]
+            : [];
+          let usedSet = new Set(baseUsed);
+          let pool = PICTIONARY_WORD_BANK.filter((w) => !usedSet.has(w.id));
+          if (pool.length < 3) {
+            baseUsed = [];
+            pool = [...PICTIONARY_WORD_BANK];
+          }
           const shuffled = [...pool];
           for (let i = shuffled.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
           }
-          return shuffled.slice(0, 3).map((w) => w.id);
+          const choices = shuffled.slice(0, 3).map((w) => w.id);
+          const nextUsed = [...new Set([...baseUsed, ...choices])];
+          return { choices, nextUsed };
         }
 
         function buildPicStandingsList(players, scoresMap, turnHistory = []) {
@@ -9011,13 +9509,14 @@
           stopPicTimers();
           const p = state.pic;
           const drawerId = p.turnOrder[turnIndex] || p.players[0].id;
-          const choices = pickPicWordChoices(p.usedWordIds);
+          const { choices, nextUsed } = pickPicWordChoices(p.usedPictionaryWords);
 
           p.round = roundNum;
           p.turnIndex = turnIndex;
           p.drawerId = drawerId;
           p.stage = "choose_word";
           p.wordChoices = choices;
+          p.usedPictionaryWords = nextUsed;
           p.secretWordId = "";
           p.hintIndicesEn = [];
           p.hintIndicesMl = [];
@@ -9062,7 +9561,8 @@
 
           p.stage = "drawing";
           p.secretWordId = chosenId;
-          if (!p.usedWordIds.includes(chosenId)) p.usedWordIds.push(chosenId);
+          if (!Array.isArray(p.usedPictionaryWords)) p.usedPictionaryWords = [];
+          if (!p.usedPictionaryWords.includes(chosenId)) p.usedPictionaryWords.push(chosenId);
           p.hintIndicesEn = hints.hintIndicesEn;
           p.hintIndicesMl = hints.hintIndicesMl;
           p.strokes = [];
@@ -9071,12 +9571,18 @@
           p.turnPoints = {};
           p.stageEndsAt = Date.now() + p.drawSeconds * 1000;
           p.stageTimeLeft = p.drawSeconds;
+          const langHintText =
+            p.wordLang === "english"
+              ? "English only"
+              : p.wordLang === "malayalam"
+                ? "മലയാളം മാത്രം"
+                : "English, മലയാളം or Manglish";
           p.chatMessages = [
             ...p.chatMessages,
             {
               id: `sys_draw_${Date.now()}`,
               type: "system",
-              text: `🎨 Drawing started! Type your guess below (English or മലയാളം).`,
+              text: `🎨 Drawing started! Type your guess below (${langHintText}).`,
               createdAt: Date.now(),
             },
           ];
@@ -9203,7 +9709,7 @@
           if (!player) return;
 
           const wordObj = PIC_WORD_BY_ID[p.secretWordId];
-          const verdict = evaluatePicGuess(trimmed, wordObj);
+          const verdict = evaluatePicGuess(trimmed, wordObj, p.wordLang);
 
           if (verdict === "exact") {
             const order = p.guessOrder.length + 1;
@@ -9369,7 +9875,7 @@
           const scores = {};
           players.forEach((p) => { scores[p.id] = 0; });
           const drawerId = turnOrder[0];
-          const choices = pickPicWordChoices([]);
+          const { choices, nextUsed } = pickPicWordChoices([]);
 
           try {
             await updateOnlineRoomDoc(r.roomCode, {
@@ -9402,7 +9908,7 @@
                   },
                 ],
                 turnHistory: [],
-                usedWordIds: [],
+                usedPictionaryWords: nextUsed,
                 winnerIds: [],
                 winners: {},
               },
@@ -9426,14 +9932,24 @@
             const chosenId = PIC_WORD_BY_ID[wordId] ? wordId : ((picDoc.wordChoices && picDoc.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id);
             const wordObj = PIC_WORD_BY_ID[chosenId];
             const hints = pickPicHintIndices(wordObj);
-            const usedNext = Array.isArray(picDoc.usedWordIds) ? [...picDoc.usedWordIds] : [];
-            if (!usedNext.includes(chosenId)) usedNext.push(chosenId);
+            const existingUsed = Array.isArray(picDoc.usedPictionaryWords)
+              ? picDoc.usedPictionaryWords
+              : (Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : []);
+            const offeredChoices = Array.isArray(picDoc.wordChoices) ? picDoc.wordChoices : [];
+            const usedNext = [...new Set([...existingUsed, ...offeredChoices, chosenId].filter(Boolean))];
             const drawSec = normalizePicDrawSeconds(picDoc.drawSeconds || state.picDrawSeconds);
+            const activeWordLang = normalizePicWordLang(picDoc.wordLang || state.picWordLang);
+            const langHintText =
+              activeWordLang === "english"
+                ? "English only"
+                : activeWordLang === "malayalam"
+                  ? "മലയാളം മാത്രം"
+                  : "English, മലയാളം or Manglish";
             try {
               await updateOnlineRoomDoc(r.roomCode, {
                 "pictionary.stage": "drawing",
                 "pictionary.secretWordId": chosenId,
-                "pictionary.usedWordIds": usedNext,
+                "pictionary.usedPictionaryWords": usedNext,
                 "pictionary.hintIndicesEn": hints.hintIndicesEn,
                 "pictionary.hintIndicesMl": hints.hintIndicesMl,
                 "pictionary.strokes": [],
@@ -9445,7 +9961,7 @@
                   {
                     id: `sys_draw_${Date.now()}`,
                     type: "system",
-                    text: "🎨 Drawing started! Type your guess below (English or മലയാളം).",
+                    text: `🎨 Drawing started! Type your guess below (${langHintText}).`,
                     createdAt: Date.now(),
                   },
                 ]),
@@ -9484,7 +10000,8 @@
           const myName = (me && me.name) || state.onlineName || "Player";
           const myAvatar = getPlayerAvatar(me, ordered.findIndex((p) => p.id === myId));
           const wordObj = PIC_WORD_BY_ID[picDoc.secretWordId];
-          const verdict = evaluatePicGuess(trimmed, wordObj);
+          const activeWordLang = normalizePicWordLang(picDoc.wordLang || state.picWordLang);
+          const verdict = evaluatePicGuess(trimmed, wordObj, activeWordLang);
 
           state.picGuessDraft = "";
           const inputEl = document.getElementById("pic-guess-input");
@@ -9629,7 +10146,10 @@
               const targetTurnIdx = nextTurnIdx < turnOrder.length ? nextTurnIdx : 0;
               const nextDrawerId = turnOrder[targetTurnIdx] || players[0].id;
               const nextDrawer = players.find((p) => p.id === nextDrawerId) || players[0];
-              const choices = pickPicWordChoices(picDoc.usedWordIds || []);
+              const existingUsed = Array.isArray(picDoc.usedPictionaryWords)
+                ? picDoc.usedPictionaryWords
+                : (Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : []);
+              const { choices, nextUsed } = pickPicWordChoices(existingUsed);
               await updateOnlineRoomDoc(roomCode, {
                 "pictionary.round": targetRound,
                 "pictionary.turnIndex": targetTurnIdx,
@@ -9637,6 +10157,7 @@
                 "pictionary.drawerId": nextDrawerId,
                 "pictionary.stage": "choose_word",
                 "pictionary.wordChoices": choices,
+                "pictionary.usedPictionaryWords": nextUsed,
                 "pictionary.secretWordId": "",
                 "pictionary.hintIndicesEn": [],
                 "pictionary.hintIndicesMl": [],
@@ -12448,9 +12969,9 @@
                             : `
                               <form id="pic-guess-form" class="flex items-center gap-1.5 sm:gap-2">
                                 <input id="pic-guess-input" type="text" maxlength="60" autocomplete="off"
-                                  placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക · Type guess..."
+                                  placeholder="${wordLang === "english" ? "Type English guess..." : wordLang === "malayalam" ? "മലയാളത്തിൽ ഉത്തരം എഴുതുക..." : "Type guess (English / മലയാളം / Manglish)..."}"
                                   value="${escapeHtml(state.picGuessDraft)}"
-                                  class="min-h-[38px] sm:min-h-[42px] flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                                  class="min-h-[38px] sm:min-h-[42px] flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
                                 <button type="submit"
                                   class="min-h-[38px] sm:min-h-[42px] shrink-0 rounded-lg bg-emerald-700 px-3.5 sm:px-4 py-1.5 text-xs sm:text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                                   Guess
@@ -18858,7 +19379,7 @@
                     scores: {},
                     chatMessages: [],
                     turnHistory: [],
-                    usedWordIds: [],
+                    usedPictionaryWords: [],
                     winnerIds: [],
                     winners: {},
                   },
@@ -18910,20 +19431,40 @@
           return false;
         }
 
+        // Prevent iOS Safari pinch / gesture zoom globally across all screens
+        ["gesturestart", "gesturechange", "gestureend"].forEach((evtName) => {
+          document.addEventListener(
+            evtName,
+            (e) => {
+              if (e.cancelable) e.preventDefault();
+            },
+            { passive: false }
+          );
+        });
+
         document.addEventListener(
           "touchstart",
           (e) => {
+            if (e.touches.length > 1) {
+              if (e.cancelable) e.preventDefault();
+              return;
+            }
             if (e.touches.length === 1) {
               touchStartY = e.touches[0].clientY;
               touchStartX = e.touches[0].clientX;
             }
           },
-          { passive: true }
+          { passive: false }
         );
 
         document.addEventListener(
           "touchmove",
           (e) => {
+            // Block multi-touch pinch zoom on all screens without affecting single-finger scrolling or drawing
+            if (e.touches && e.touches.length > 1) {
+              if (e.cancelable) e.preventDefault();
+              return;
+            }
             if (state.phase === "title" || e.touches.length !== 1) return;
             const dy = e.touches[0].clientY - touchStartY;
             const dx = e.touches[0].clientX - touchStartX;
