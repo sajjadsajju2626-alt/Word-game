@@ -450,8 +450,17 @@
       .pic-close-pop {
         animation: picClosePulse 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
       }
+      @keyframes inputErrorShake {
+        0%, 100% { transform: translateX(0); }
+        18%, 54% { transform: translateX(-6px); }
+        36%, 72% { transform: translateX(6px); }
+        88% { transform: translateX(-3px); }
+      }
+      .input-error-shake {
+        animation: inputErrorShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+      }
       @media (prefers-reduced-motion: reduce) {
-        .screen-enter, .pic-close-pop, .podium-rise, .podium-trophy-bob, .bingo-your-turn-banner, .kp-police-active-banner {
+        .screen-enter, .pic-close-pop, .input-error-shake, .podium-rise, .podium-trophy-bob, .bingo-your-turn-banner, .kp-police-active-banner {
           animation: none !important;
           transition: none !important;
         }
@@ -923,6 +932,11 @@
               tone(659.25, 0.11, "triangle", 0.075, 0);
               tone(523.25, 0.15, "triangle", 0.075, 0.1);
               tone(783.99, 0.22, "sine", 0.085, 0.21);
+            },
+            playValidationError: () => {
+              // Subtle low-pitched warning nudge for missing required fields
+              tone(245, 0.09, "triangle", 0.085, 0);
+              tone(185, 0.14, "triangle", 0.085, 0.085);
             },
           };
         })();
@@ -2249,11 +2263,25 @@
 
         const LOBBY_AVATARS = ["🦁", "🐯", "🐘", "🦊", "🐼", "🦉", "🦚", "🐬", "🚀", "👑", "⚡", "🌟", "🎯", "🧠"];
         const PLAYER_AVATAR_KEY = "akshara_player_avatar_v1";
+        const PLAYER_DISPLAY_NAME_KEY = "akshara_player_display_name_v1";
         let initialSavedAvatar = LOBBY_AVATARS[0];
+        let initialSavedDisplayName = "";
         try {
           const storedAv = localStorage.getItem(PLAYER_AVATAR_KEY);
           if (storedAv && LOBBY_AVATARS.includes(storedAv)) initialSavedAvatar = storedAv;
+          const storedName = localStorage.getItem(PLAYER_DISPLAY_NAME_KEY);
+          if (typeof storedName === "string" && storedName.trim().length > 0) {
+            initialSavedDisplayName = storedName.trim().slice(0, 24);
+          }
         } catch {}
+
+        function savePreferredDisplayName(rawName) {
+          const clean = String(rawName || "").trim().slice(0, 24);
+          try {
+            if (clean) localStorage.setItem(PLAYER_DISPLAY_NAME_KEY, clean);
+            else localStorage.removeItem(PLAYER_DISPLAY_NAME_KEY);
+          } catch {}
+        }
 
         function setPreferredPlayerAvatar(avatar) {
           const valid = LOBBY_AVATARS.includes(avatar) ? avatar : LOBBY_AVATARS[0];
@@ -2279,7 +2307,7 @@
           timerSeconds: 60,
           letterMode: "random",
           manualLetter: "K / Q",
-          soloName: "Player 1",
+          soloName: initialSavedDisplayName || "Player 1",
           playerAvatar: initialSavedAvatar,
           botCount: 1,
           botDifficulty: "casual",
@@ -2287,7 +2315,9 @@
             { id: "lp_1", name: "Player 1" },
             { id: "lp_2", name: "Player 2" },
           ],
-          onlineName: "Player 1",
+          onlineName: initialSavedDisplayName,
+          onlineNameError: "",
+          joinCodeError: "",
           joinCode: initialJoinCode,
           joinModalOpen: Boolean(initialJoinCode),
           onlineError: firebaseInitError,
@@ -3026,7 +3056,14 @@
           if (typeof saved.botCount === "number" && saved.botCount >= 1 && saved.botCount <= 3) state.botCount = saved.botCount;
           if (["casual", "sharp"].includes(saved.botDifficulty)) state.botDifficulty = saved.botDifficulty;
           if (Array.isArray(saved.localPlayers) && saved.localPlayers.length >= 2) state.localPlayers = saved.localPlayers;
-          if (typeof saved.onlineName === "string") state.onlineName = saved.onlineName;
+          if (typeof saved.onlineName === "string") {
+            const trimmedSaved = saved.onlineName.trim();
+            if (trimmedSaved && (trimmedSaved !== "Player 1" || initialSavedDisplayName === "Player 1")) {
+              state.onlineName = trimmedSaved;
+            } else {
+              state.onlineName = initialSavedDisplayName;
+            }
+          }
           if (typeof saved.joinCode === "string") state.joinCode = saved.joinCode;
           state.joinModalOpen = false;
           if ([5, 7, 10].includes(Number(saved.bingoGridSize))) state.bingoGridSize = normalizeBingoGridSize(saved.bingoGridSize);
@@ -4442,11 +4479,44 @@
           });
         }
 
+        const ONLINE_NAME_REQUIRED_MSG = "⚠️ ദയവായി നിങ്ങളുടെ പേര് നൽകുക · Please enter your display name first!";
+        const ONLINE_CODE_REQUIRED_MSG = "⚠️ ദയവായി റൂം കോഡ് നൽകുക · Please enter a room code!";
+
+        function focusAndShakeInput(inputId) {
+          const el = document.getElementById(inputId);
+          if (!el) return;
+          el.classList.remove("input-error-shake");
+          void el.offsetWidth;
+          el.classList.add("input-error-shake");
+          try {
+            el.focus({ preventScroll: false });
+          } catch {
+            el.focus();
+          }
+          try {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          } catch {}
+        }
+
         async function createOnlineRoom() {
+          const name = String(state.onlineName || "").trim();
+          if (!name) {
+            state.onlineNameError = ONLINE_NAME_REQUIRED_MSG;
+            state.joinCodeError = "";
+            soundFx.playValidationError();
+            triggerHaptic(100);
+            render();
+            focusAndShakeInput("online-name");
+            return;
+          }
+          state.onlineName = name;
+          savePreferredDisplayName(name);
+          state.onlineNameError = "";
+          state.joinCodeError = "";
+
           const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
           let code = "";
           for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
-          const name = state.onlineName.trim() || "Host";
 
           state.onlineBusy = true;
           state.onlineError = "";
@@ -4651,14 +4721,30 @@
         }
 
         async function joinOnlineRoom() {
-          const code = state.joinCode.trim().toUpperCase();
-          if (!code) {
-            state.onlineError = "Enter a room code to join.";
+          const name = String(state.onlineName || "").trim();
+          const code = String(state.joinCode || "").trim().toUpperCase();
+          const isModal = Boolean(state.joinModalOpen);
+
+          if (!name || !code) {
+            state.onlineNameError = !name ? ONLINE_NAME_REQUIRED_MSG : "";
+            state.joinCodeError = !code ? ONLINE_CODE_REQUIRED_MSG : "";
+            state.onlineError = "";
+            soundFx.playValidationError();
+            triggerHaptic(100);
             render();
+            if (!name) {
+              focusAndShakeInput(isModal ? "quick-join-name" : "online-name");
+            } else {
+              focusAndShakeInput(isModal ? "quick-join-code" : "join-code");
+            }
             return;
           }
-          const name = state.onlineName.trim() || "Player";
 
+          state.onlineName = name;
+          state.joinCode = code;
+          savePreferredDisplayName(name);
+          state.onlineNameError = "";
+          state.joinCodeError = "";
           state.onlineBusy = true;
           state.onlineError = "";
           render();
@@ -9993,24 +10079,50 @@
             modePanel = `
               <div class="space-y-4 border-t border-slate-100 pt-5">
                 <div>
-                  <label for="online-name" class="block text-sm font-semibold text-slate-800">Your Display Name</label>
-                  <input id="online-name" type="text" maxlength="24" value="${escapeHtml(state.onlineName)}"
-                    class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                  <label for="online-name" class="block text-sm font-semibold text-slate-800">
+                    Your Display Name <span class="text-red-500" aria-hidden="true">*</span>
+                  </label>
+                  <input id="online-name" type="text" maxlength="24" autocomplete="nickname"
+                    placeholder="നിങ്ങളുടെ പേര് എഴുതുക · Enter your name"
+                    value="${escapeHtml(state.onlineName)}"
+                    aria-invalid="${state.onlineNameError ? "true" : "false"}"
+                    aria-describedby="${state.onlineNameError ? "online-name-error" : ""}"
+                    class="mt-1.5 w-full rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 transition-colors ${
+                      state.onlineNameError
+                        ? "border-red-500 bg-red-50/40 text-slate-900 placeholder:text-red-400 focus:border-red-600 focus:ring-red-500/25"
+                        : "border-slate-300 bg-white text-slate-900 focus:border-emerald-600 focus:ring-emerald-600/20"
+                    }" />
+                  ${state.onlineNameError ? `
+                    <p id="online-name-error" role="alert" class="mt-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                      ${escapeHtml(state.onlineNameError)}
+                    </p>` : ""}
                 </div>
                 ${renderAvatarSelector(false)}
-                ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
+                ${state.onlineError ? `<p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
                 <div class="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
                   <button type="button" data-action="create-online-room" ${state.onlineBusy ? "disabled" : ""}
                     class="min-h-[44px] rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors">
                     ${state.onlineBusy ? "Connecting..." : (isBingo ? "Create Bingo Room" : isKp ? "Create Kallan Police Room" : isImp ? "Create Imposter Room" : isPic ? "Create Pictionary Room" : "Create Online Room")}
                   </button>
-                  <div class="flex gap-2">
-                    <input id="join-code" type="text" maxlength="6" placeholder="CODE" value="${escapeHtml(state.joinCode)}"
-                      class="w-28 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center font-mono-tabular text-sm font-bold uppercase tracking-widest focus:border-emerald-600 focus:outline-none" />
-                    <button type="button" data-action="join-online-room" ${state.onlineBusy ? "disabled" : ""}
-                      class="flex-1 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 transition-colors">
-                      Join
-                    </button>
+                  <div>
+                    <div class="flex gap-2">
+                      <input id="join-code" type="text" maxlength="6" placeholder="CODE" value="${escapeHtml(state.joinCode)}"
+                        aria-invalid="${state.joinCodeError ? "true" : "false"}"
+                        aria-describedby="${state.joinCodeError ? "join-code-error" : ""}"
+                        class="w-28 rounded-lg border px-3 py-2.5 text-center font-mono-tabular text-sm font-bold uppercase tracking-widest focus:outline-none focus:ring-2 transition-colors ${
+                          state.joinCodeError
+                            ? "border-red-500 bg-red-50/40 text-slate-900 focus:border-red-600 focus:ring-red-500/25"
+                            : "border-slate-300 bg-white text-slate-900 focus:border-emerald-600 focus:ring-emerald-600/20"
+                        }" />
+                      <button type="button" data-action="join-online-room" ${state.onlineBusy ? "disabled" : ""}
+                        class="flex-1 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 transition-colors">
+                        Join
+                      </button>
+                    </div>
+                    ${state.joinCodeError ? `
+                      <p id="join-code-error" role="alert" class="mt-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
+                        ${escapeHtml(state.joinCodeError)}
+                      </p>` : ""}
                   </div>
                 </div>
                 <p class="text-xs text-slate-500">
@@ -10458,15 +10570,37 @@
                   </p>
 
                   <div>
-                    <label for="quick-join-code" class="block text-xs font-semibold text-slate-700">Room Code · റൂം കോഡ്</label>
+                    <label for="quick-join-code" class="block text-xs font-semibold text-slate-700">Room Code · റൂം കോഡ് <span class="text-red-500" aria-hidden="true">*</span></label>
                     <input id="quick-join-code" type="text" maxlength="6" autocomplete="off" placeholder="ABCD" value="${escapeHtml(state.joinCode)}"
-                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-center font-mono-tabular text-lg font-bold uppercase tracking-[0.25em] text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                      aria-invalid="${state.joinCodeError ? "true" : "false"}"
+                      aria-describedby="${state.joinCodeError ? "quick-join-code-error" : ""}"
+                      class="mt-1.5 w-full rounded-xl border px-4 py-3 text-center font-mono-tabular text-lg font-bold uppercase tracking-[0.25em] focus:outline-none focus:ring-2 transition-colors ${
+                        state.joinCodeError
+                          ? "border-red-500 bg-red-50/40 text-slate-900 focus:border-red-600 focus:ring-red-500/25"
+                          : "border-slate-300 bg-white text-slate-900 focus:border-emerald-600 focus:ring-emerald-600/20"
+                      }" />
+                    ${state.joinCodeError ? `
+                      <p id="quick-join-code-error" role="alert" class="mt-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
+                        ${escapeHtml(state.joinCodeError)}
+                      </p>` : ""}
                   </div>
 
                   <div>
-                    <label for="quick-join-name" class="block text-xs font-semibold text-slate-700">Your Display Name · നിങ്ങളുടെ പേര്</label>
-                    <input id="quick-join-name" type="text" maxlength="24" placeholder="Enter your name" value="${escapeHtml(state.onlineName)}"
-                      class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+                    <label for="quick-join-name" class="block text-xs font-semibold text-slate-700">Your Display Name · നിങ്ങളുടെ പേര് <span class="text-red-500" aria-hidden="true">*</span></label>
+                    <input id="quick-join-name" type="text" maxlength="24" autocomplete="nickname"
+                      placeholder="നിങ്ങളുടെ പേര് എഴുതുക · Enter your name"
+                      value="${escapeHtml(state.onlineName)}"
+                      aria-invalid="${state.onlineNameError ? "true" : "false"}"
+                      aria-describedby="${state.onlineNameError ? "quick-join-name-error" : ""}"
+                      class="mt-1.5 w-full rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 transition-colors ${
+                        state.onlineNameError
+                          ? "border-red-500 bg-red-50/40 text-slate-900 placeholder:text-red-400 focus:border-red-600 focus:ring-red-500/25"
+                          : "border-slate-300 bg-white text-slate-900 focus:border-emerald-600 focus:ring-emerald-600/20"
+                      }" />
+                    ${state.onlineNameError ? `
+                      <p id="quick-join-name-error" role="alert" class="mt-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                        ${escapeHtml(state.onlineNameError)}
+                      </p>` : ""}
                   </div>
 
                   ${renderAvatarSelector(true)}
@@ -17808,16 +17942,42 @@
           if (t.id === "solo-name") {
             const prevSolo = state.soloName;
             state.soloName = t.value;
-            if (state.onlineName === "Player 1" || state.onlineName === prevSolo) state.onlineName = t.value;
+            const trimmed = t.value.trim();
+            if (trimmed && trimmed !== "Player 1" && (!state.onlineName || state.onlineName === prevSolo)) {
+              state.onlineName = t.value;
+              savePreferredDisplayName(trimmed);
+            }
             return;
           }
           if (t.id === "online-name" || t.id === "quick-join-name") {
             const prevOnline = state.onlineName;
             state.onlineName = t.value;
-            if (state.soloName === "Player 1" || state.soloName === prevOnline) state.soloName = t.value;
+            savePreferredDisplayName(t.value);
+            if (state.soloName === "Player 1" || state.soloName === prevOnline) {
+              state.soloName = t.value.trim() ? t.value : "Player 1";
+            }
+            if (state.onlineNameError && t.value.trim().length > 0) {
+              state.onlineNameError = "";
+              t.setAttribute("aria-invalid", "false");
+              t.classList.remove("border-red-500", "bg-red-50/40", "placeholder:text-red-400", "focus:border-red-600", "focus:ring-red-500/25", "input-error-shake");
+              t.classList.add("border-slate-300", "bg-white", "focus:border-emerald-600", "focus:ring-emerald-600/20");
+              const errEl = document.getElementById(t.id === "quick-join-name" ? "quick-join-name-error" : "online-name-error");
+              if (errEl) errEl.remove();
+            }
             return;
           }
-          if (t.id === "join-code" || t.id === "quick-join-code") { state.joinCode = t.value.toUpperCase(); return; }
+          if (t.id === "join-code" || t.id === "quick-join-code") {
+            state.joinCode = t.value.toUpperCase();
+            if (state.joinCodeError && t.value.trim().length > 0) {
+              state.joinCodeError = "";
+              t.setAttribute("aria-invalid", "false");
+              t.classList.remove("border-red-500", "bg-red-50/40", "focus:border-red-600", "focus:ring-red-500/25", "input-error-shake");
+              t.classList.add("border-slate-300", "bg-white", "focus:border-emerald-600", "focus:ring-emerald-600/20");
+              const errEl = document.getElementById(t.id === "quick-join-code" ? "quick-join-code-error" : "join-code-error");
+              if (errEl) errEl.remove();
+            }
+            return;
+          }
           if (t.id === "review-chat-input") {
             state.reviewChatDraft = t.value;
             const counter = t.closest("form")?.querySelector(".font-mono-tabular");
@@ -17998,7 +18158,13 @@
           if (!btn) return;
           const act = btn.dataset.action;
 
-          if (act === "set-mode") { state.mode = btn.dataset.mode; state.onlineError = firebaseInitError; render(); }
+          if (act === "set-mode") {
+            state.mode = btn.dataset.mode;
+            state.onlineError = firebaseInitError;
+            state.onlineNameError = "";
+            state.joinCodeError = "";
+            render();
+          }
           else if (act === "select-hub-game") {
             const g = btn.dataset.game;
             state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : g === "imposter" ? "imposter" : g === "pictionary" ? "pictionary" : "npat";
@@ -18006,6 +18172,8 @@
               state.mode = "solo";
             }
             state.onlineError = firebaseInitError;
+            state.onlineNameError = "";
+            state.joinCodeError = "";
             state.view = "setup";
             window.scrollTo({ top: 0, behavior: "instant" });
             render();
@@ -18013,11 +18181,15 @@
           else if (act === "back-to-hub") {
             state.view = "hub";
             state.onlineError = firebaseInitError;
+            state.onlineNameError = "";
+            state.joinCodeError = "";
             window.scrollTo({ top: 0, behavior: "instant" });
             render();
           }
           else if (act === "open-join-modal") {
             state.onlineError = firebaseInitError;
+            state.onlineNameError = "";
+            state.joinCodeError = "";
             state.joinModalOpen = true;
             render();
             const codeInput = document.getElementById("quick-join-code");
@@ -18028,6 +18200,8 @@
           else if (act === "close-join-modal") {
             state.joinModalOpen = false;
             state.onlineError = firebaseInitError;
+            state.onlineNameError = "";
+            state.joinCodeError = "";
             render();
           }
           else if (act === "set-player-avatar") {
