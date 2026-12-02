@@ -450,6 +450,13 @@
       .pic-close-pop {
         animation: picClosePulse 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
       }
+      .pic-word-display {
+        font-size: clamp(1rem, 4.5vw, 1.35rem);
+        line-height: 1.3;
+        white-space: normal;
+        overflow-wrap: break-word;
+        word-break: break-word;
+      }
       @keyframes inputErrorShake {
         0%, 100% { transform: translateX(0); }
         18%, 54% { transform: translateX(-6px); }
@@ -12067,34 +12074,41 @@
             ? (wordLang === "english" ? wordObj.en : wordLang === "malayalam" ? wordObj.ml : `${wordObj.ml} (${wordObj.en})`)
             : "";
 
-          // Top word / status display
-          let centerHeaderHtml = "";
+          // Row 2: Full-width dedicated word / hint banner (never truncated with ellipsis)
+          let wordBannerTone = "border-slate-200/80 bg-slate-50/90";
+          let wordBannerHtml = "";
           if (stage === "choose_word") {
-            centerHeaderHtml = isDrawer
-              ? `<p class="font-display text-sm sm:text-base font-extrabold text-violet-800">🎨 Pick a word to draw!</p>`
-              : `<p class="text-xs sm:text-sm font-bold text-slate-700 truncate">🎨 ${escapeHtml(drawer.name)} is choosing a word...</p>`;
+            wordBannerTone = isDrawer
+              ? "border-violet-200/90 bg-violet-50/85"
+              : "border-slate-200/80 bg-slate-50/90";
+            wordBannerHtml = isDrawer
+              ? `
+                <p class="text-[11px] font-bold uppercase tracking-wider text-violet-700 leading-snug">Your Turn · നിങ്ങളുടെ ഊഴം</p>
+                <p class="pic-word-display mt-0.5 font-display font-extrabold text-violet-950">🎨 Pick a word to draw!</p>`
+              : `
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">Preparing Round · തയ്യാറെടുക്കുന്നു</p>
+                <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-800">🎨 ${escapeHtml(drawer.name)} is choosing a word...</p>`;
           } else if (stage === "drawing") {
             if (isDrawer || iGuessed) {
-              centerHeaderHtml = `
-                <div class="text-center min-w-0">
-                  <p class="text-[10px] font-semibold uppercase tracking-wide ${isDrawer ? "text-violet-700" : "text-emerald-700"}">
-                    ${isDrawer ? "Draw This Word · വരയ്ക്കൂ" : "✓ Guessed · ഉത്തരം"}
-                  </p>
-                  <p class="font-display text-base sm:text-lg font-extrabold text-slate-900 truncate">${escapeHtml(secretDisplay)}</p>
-                </div>`;
+              wordBannerTone = isDrawer
+                ? "border-violet-200/90 bg-violet-50/85"
+                : "border-emerald-200/90 bg-emerald-50/85";
+              wordBannerHtml = `
+                <p class="text-[11px] font-bold uppercase tracking-wider leading-snug ${isDrawer ? "text-violet-700" : "text-emerald-700"}">
+                  ${isDrawer ? "DRAW THIS WORD · വരയ്ക്കുക" : "✓ GUESSED · ശരിയായ ഉത്തരം"}
+                </p>
+                <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-950">${escapeHtml(secretDisplay)}</p>`;
             } else {
-              centerHeaderHtml = `
-                <div class="text-center min-w-0">
-                  <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Guess the Word · സൂചന</p>
-                  <p id="pic-hint-word" class="font-mono-tabular text-sm sm:text-base font-extrabold tracking-wider text-slate-900 truncate">${escapeHtml(hintString)}</p>
-                </div>`;
+              wordBannerTone = "border-amber-200/80 bg-amber-50/70";
+              wordBannerHtml = `
+                <p class="text-[11px] font-bold uppercase tracking-wider text-amber-800 leading-snug">GUESS THE WORD · സൂചന</p>
+                <p id="pic-hint-word" class="pic-word-display mt-0.5 font-mono-tabular font-extrabold tracking-wider text-slate-950">${escapeHtml(hintString)}</p>`;
             }
           } else {
-            centerHeaderHtml = `
-              <div class="text-center min-w-0">
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Word Revealed · ഉത്തരം</p>
-                <p class="font-display text-base sm:text-lg font-extrabold text-slate-900 truncate">${escapeHtml(wordObj ? `${wordObj.ml} (${wordObj.en})` : "—")}</p>
-              </div>`;
+            wordBannerTone = "border-emerald-200/90 bg-emerald-50/85";
+            wordBannerHtml = `
+              <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 leading-snug">WORD REVEALED · ഉത്തരം</p>
+              <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-950">${escapeHtml(wordObj ? `${wordObj.ml} (${wordObj.en})` : "—")}</p>`;
           }
 
           // Stage overlay inside canvas frame (Word Choice or 5-second Turn Reveal)
@@ -12208,27 +12222,25 @@
 
           return `
             <main class="mx-auto max-w-6xl px-3 py-3 sm:px-6 sm:py-5 space-y-3 sm:space-y-4">
-              <!-- Compact Top HUD -->
+              <!-- Two-Row Mobile-First Top HUD -->
               <header class="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div class="flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <button type="button" data-action="request-exit-game"
-                      aria-label="Leave game"
-                      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50">
-                      ←
-                    </button>
-                    <div class="min-w-0">
-                      <p class="font-mono-tabular text-[11px] font-bold text-violet-700 whitespace-nowrap">
-                        R${roundNum}/${totalRounds} · Turn ${turnNum}/${turnCount}
-                      </p>
-                      <p class="text-xs font-semibold text-slate-600 truncate">
-                        🎨 ${escapeHtml(drawer.name)}${isDrawer ? " (You)" : ""}
-                      </p>
-                    </div>
-                  </div>
+                <!-- Row 1: Top Utility Bar (Exit | Compact Round/Turn/Drawer | Timer + Sound) -->
+                <div class="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
+                  <button type="button" data-action="request-exit-game"
+                    aria-label="Leave game"
+                    class="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                    <span aria-hidden="true">←</span>
+                    <span>Exit</span>
+                  </button>
 
-                  <div class="flex-1 px-2 min-w-0 flex justify-center">
-                    ${centerHeaderHtml}
+                  <div class="flex-1 min-w-0 text-center px-1">
+                    <p class="font-mono-tabular text-[11px] sm:text-xs font-bold text-violet-700 truncate">
+                      R${roundNum}/${totalRounds} · Turn ${turnNum}/${turnCount}
+                      <span class="hidden sm:inline text-slate-500 font-sans font-semibold"> · 🎨 ${escapeHtml(drawer.name)}${isDrawer ? " (You)" : ""}</span>
+                    </p>
+                    <p class="sm:hidden text-[11px] font-semibold text-slate-600 truncate">
+                      🎨 ${escapeHtml(drawer.name)}${isDrawer ? " (You)" : ""}
+                    </p>
                   </div>
 
                   <div class="flex items-center gap-1.5 shrink-0">
@@ -12241,6 +12253,13 @@
                     </button>
                   </div>
                 </div>
+
+                <!-- Row 2: Full-Width Highlighted Word / Hint Banner -->
+                <div class="border-t px-3.5 py-2.5 sm:px-5 sm:py-3 text-center ${wordBannerTone}">
+                  ${wordBannerHtml}
+                </div>
+
+                <!-- Stage Progress Bar -->
                 <div class="h-1.5 w-full bg-slate-100">
                   <div id="pic-timer-bar" class="h-full transition-[width] duration-300 ${
                     stage === "choose_word" ? "bg-violet-600" : stage === "turn_reveal" ? "bg-emerald-600" : timeLeft <= 10 ? "bg-rose-500" : "bg-emerald-600"
