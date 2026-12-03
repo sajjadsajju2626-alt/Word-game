@@ -4072,20 +4072,38 @@
             const prevPicTurn = prevPic ? Number(prevPic.turnIndex || 0) : -1;
             const prevPicRound = prevPic ? Number(prevPic.round || 0) : -1;
 
+            const stageKey = `${roomCode}:R${Number(picDoc.round || 1)}:T${Number(picDoc.turnIndex || 0)}:${picDoc.stage || "choose_word"}`;
+            const stageChanged = state.pic.lastStageSfxKey !== stageKey;
+            const incomingStage = picDoc.stage || "choose_word";
+            const incomingDrawerId = picDoc.drawerId || "";
+            const isDrawerMidStroke =
+              incoming.phase === "pic_playing" &&
+              !stageChanged &&
+              incomingStage === "drawing" &&
+              incomingDrawerId === activeId &&
+              (picIsDrawing || Boolean(picActiveStroke));
+
             state.pic.totalRounds = totalR;
             state.pic.drawSeconds = drawSec;
             state.pic.wordLang = wordLang;
             state.pic.round = Number(picDoc.round || 1);
             state.pic.turnIndex = Number(picDoc.turnIndex || 0);
             state.pic.turnOrder = Array.isArray(picDoc.turnOrder) ? picDoc.turnOrder : [];
-            state.pic.drawerId = picDoc.drawerId || "";
-            state.pic.stage = picDoc.stage || "choose_word";
+            state.pic.drawerId = incomingDrawerId;
+            state.pic.stage = incomingStage;
             state.pic.wordChoices = Array.isArray(picDoc.wordChoices) ? picDoc.wordChoices : [];
             state.pic.secretWordId = picDoc.secretWordId || "";
             state.pic.stageEndsAt = Number(picDoc.stageEndsAt || 0);
             state.pic.hintIndicesEn = Array.isArray(picDoc.hintIndicesEn) ? picDoc.hintIndicesEn : [];
             state.pic.hintIndicesMl = Array.isArray(picDoc.hintIndicesMl) ? picDoc.hintIndicesMl : [];
-            state.pic.strokes = Array.isArray(picDoc.strokes) ? picDoc.strokes : [];
+            if (isDrawerMidStroke) {
+              // Isolate the drawer's active in-progress stroke from incoming Firebase snapshots until pointerup
+              picPendingRemoteStrokes = Array.isArray(picDoc.strokes) ? picDoc.strokes : [];
+              picDeferredRenderAfterStroke = true;
+            } else {
+              picPendingRemoteStrokes = null;
+              state.pic.strokes = Array.isArray(picDoc.strokes) ? picDoc.strokes : [];
+            }
             state.pic.guessedMap = picDoc.guessedMap && typeof picDoc.guessedMap === "object" ? { ...picDoc.guessedMap } : {};
             state.pic.guessOrder = Array.isArray(picDoc.guessOrder) ? picDoc.guessOrder : [];
             state.pic.turnPoints = picDoc.turnPoints && typeof picDoc.turnPoints === "object" ? { ...picDoc.turnPoints } : {};
@@ -4099,16 +4117,13 @@
             state.pic.winners = picDoc.winners && typeof picDoc.winners === "object" ? picDoc.winners : {};
 
             if (incoming.phase === "pic_playing") {
-              const stageKey = `${roomCode}:R${state.pic.round}:T${state.pic.turnIndex}:${state.pic.stage}`;
-              const stageChanged = state.pic.lastStageSfxKey !== stageKey;
               if (stageChanged) {
                 state.pic.lastStageSfxKey = stageKey;
                 if (state.pic.stage === "choose_word") {
                   state.picGuessDraft = "";
                   state.picPrivateHint = "";
                   state.picScoresModalOpen = false;
-                  picActiveStroke = null;
-                  picIsDrawing = false;
+                  resetPicActiveStrokeState();
                   window.scrollTo(0, 0);
                   if (!wasResumingOnline && state.pic.drawerId === activeId) {
                     soundFx.playPicYourTurn();
@@ -4119,8 +4134,7 @@
                   if (!wasResumingOnline) soundFx.playPicWordPick();
                 } else if (state.pic.stage === "turn_reveal") {
                   state.picPrivateHint = "";
-                  picActiveStroke = null;
-                  picIsDrawing = false;
+                  resetPicActiveStrokeState();
                   if (!wasResumingOnline) soundFx.playPicTurnEnd();
                 }
               }
@@ -4144,6 +4158,11 @@
 
               startPicTimerLoop();
 
+              // Never interrupt or overwrite the drawer's active stroke or DOM <canvas> mid-drag
+              if (isDrawerMidStroke) {
+                return;
+              }
+
               // Fast-path: if only strokes updated during active drawing, redraw canvas surgically without rebuilding DOM
               const onlyStrokesChanged =
                 prevPhase === "pic_playing" &&
@@ -4157,7 +4176,7 @@
                 Boolean(document.getElementById("pic-canvas"));
               if (onlyStrokesChanged) {
                 const canvasEl = document.getElementById("pic-canvas");
-                renderPicStrokesToCanvas(canvasEl, state.pic.strokes, picActiveStroke);
+                renderPicStrokesToCanvas(canvasEl, state.pic.strokes, null);
                 const undoBtn = document.querySelector('[data-action="pic-undo"]');
                 if (undoBtn) undoBtn.disabled = state.pic.strokes.length === 0;
                 const clearBtn = document.querySelector('[data-action="pic-clear"]');
@@ -8831,8 +8850,24 @@
         let picBotTimeouts = [];
         let picOnlineActionLock = false;
         let picIsDrawing = false;
+        let activePointerId = null;
         let picActiveStroke = null;
+        let picLocalStrokeBuffer = [];
+        let picPendingRemoteStrokes = null;
+        let picDeferredRenderAfterStroke = false;
         let picLastHintKey = "";
+
+        function resetPicActiveStrokeState() {
+          picIsDrawing = false;
+          activePointerId = null;
+          picActiveStroke = null;
+          picLocalStrokeBuffer = [];
+          picPendingRemoteStrokes = null;
+          picDeferredRenderAfterStroke = false;
+          const canvasEl = document.getElementById("pic-canvas");
+          const ctx = canvasEl ? canvasEl.getContext("2d") : null;
+          if (ctx) ctx.beginPath();
+        }
 
         function stopPicTimers() {
           if (picTickInterval) {
@@ -8842,8 +8877,7 @@
           picBotTimeouts.forEach((id) => clearTimeout(id));
           picBotTimeouts = [];
           picOnlineActionLock = false;
-          picIsDrawing = false;
-          picActiveStroke = null;
+          resetPicActiveStrokeState();
           picLastHintKey = "";
         }
 
@@ -9192,7 +9226,7 @@
           return list;
         }
 
-        // ---- Interactive Canvas Renderer & Touch/Mouse Drawing Controller ----
+        // ---- Interactive Canvas Renderer & Strict Single-Finger Pointer Controller ----
         function renderPicStrokesToCanvas(canvas, strokes, activeStroke = null) {
           if (!canvas) return;
           const rect = canvas.getBoundingClientRect();
@@ -9208,6 +9242,7 @@
           const ctx = canvas.getContext("2d");
           if (!ctx) return;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.beginPath();
           ctx.fillStyle = "#ffffff";
           ctx.fillRect(0, 0, cssW, cssH);
           ctx.lineCap = "round";
@@ -9217,16 +9252,16 @@
             if (!st || !Array.isArray(st.pts) || st.pts.length < 2) return;
             const pts = st.pts;
             const lw = Math.max(2, Number(st.w || 0.013) * cssW);
+            ctx.beginPath();
             ctx.strokeStyle = st.c || "#0f172a";
             ctx.fillStyle = st.c || "#0f172a";
             ctx.lineWidth = lw;
             if (pts.length === 2) {
-              ctx.beginPath();
               ctx.arc(pts[0] * cssW, pts[1] * cssH, lw / 2, 0, Math.PI * 2);
               ctx.fill();
+              ctx.beginPath();
               return;
             }
-            ctx.beginPath();
             ctx.moveTo(pts[0] * cssW, pts[1] * cssH);
             for (let i = 2; i < pts.length - 2; i += 2) {
               const x1 = pts[i] * cssW;
@@ -9239,16 +9274,30 @@
             const lastY = pts[pts.length - 1] * cssH;
             ctx.lineTo(lastX, lastY);
             ctx.stroke();
+            ctx.beginPath();
           };
 
-          (Array.isArray(strokes) ? strokes : []).forEach(drawOne);
-          if (activeStroke) drawOne(activeStroke);
+          const committedList = Array.isArray(strokes) ? strokes : [];
+          for (let i = 0; i < committedList.length; i++) {
+            drawOne(committedList[i]);
+          }
+          if (picLocalStrokeBuffer.length > 0) {
+            for (let i = 0; i < picLocalStrokeBuffer.length; i++) {
+              drawOne(picLocalStrokeBuffer[i]);
+            }
+          }
+          if (activeStroke) {
+            drawOne(activeStroke);
+          }
+          ctx.beginPath();
         }
 
         function getPicNormalizedPoint(canvas, clientX, clientY) {
+          if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
           const rect = canvas.getBoundingClientRect();
-          const nx = (clientX - rect.left) / Math.max(1, rect.width);
-          const ny = (clientY - rect.top) / Math.max(1, rect.height);
+          if (!rect || rect.width < 1 || rect.height < 1) return null;
+          const nx = (clientX - rect.left) / rect.width;
+          const ny = (clientY - rect.top) / rect.height;
           return [
             Math.round(Math.max(0, Math.min(1, nx)) * 1000) / 1000,
             Math.round(Math.max(0, Math.min(1, ny)) * 1000) / 1000,
@@ -9256,8 +9305,13 @@
         }
 
         function getActivePicStrokes() {
+          if (picIsDrawing || picActiveStroke) {
+            return Array.isArray(state.pic.strokes) ? state.pic.strokes : [];
+          }
           if (state.mode === "online" && state.room && state.room.pictionary) {
-            return Array.isArray(state.room.pictionary.strokes) ? state.room.pictionary.strokes : [];
+            return Array.isArray(state.pic.strokes) && state.pic.strokes.length >= (Array.isArray(state.room.pictionary.strokes) ? state.room.pictionary.strokes.length : 0)
+              ? state.pic.strokes
+              : (Array.isArray(state.room.pictionary.strokes) ? state.room.pictionary.strokes : []);
           }
           return Array.isArray(state.pic.strokes) ? state.pic.strokes : [];
         }
@@ -9271,14 +9325,37 @@
           return state.pic.stage === "drawing" && state.pic.drawerId === myId;
         }
 
-        async function commitPicStroke(strokeObj) {
-          if (!strokeObj || !Array.isArray(strokeObj.pts) || strokeObj.pts.length < 2) return;
+        async function commitPicStrokesBatch(strokeList) {
+          const validBatch = (Array.isArray(strokeList) ? strokeList : []).filter(
+            (st) => st && Array.isArray(st.pts) && st.pts.length >= 2
+          );
+          if (validBatch.length === 0) return;
+
           if (state.mode === "online" && state.room) {
             const roomCode = state.room.roomCode;
-            // Optimistic local append for instant zero-flicker feedback
-            state.pic.strokes = [...state.pic.strokes, strokeObj];
+            // Merge any deferred remote strokes without dropping or duplicating our newly finished stroke(s)
+            const baseList = Array.isArray(picPendingRemoteStrokes)
+              ? [...picPendingRemoteStrokes]
+              : [...state.pic.strokes];
+            const seenIds = new Set(baseList.map((s) => s && s.id).filter(Boolean));
+            const merged = [...baseList];
+            // Keep any locally committed strokes not yet reflected in the remote snapshot
+            state.pic.strokes.forEach((st) => {
+              if (st && st.id && !seenIds.has(st.id)) {
+                seenIds.add(st.id);
+                merged.push(st);
+              }
+            });
+            validBatch.forEach((st) => {
+              if (st && (!st.id || !seenIds.has(st.id))) {
+                if (st.id) seenIds.add(st.id);
+                merged.push(st);
+              }
+            });
+            picPendingRemoteStrokes = null;
+            state.pic.strokes = merged;
             if (state.room.pictionary) {
-              state.room.pictionary.strokes = [...(state.room.pictionary.strokes || []), strokeObj];
+              state.room.pictionary.strokes = merged;
             }
             const canvasEl = document.getElementById("pic-canvas");
             renderPicStrokesToCanvas(canvasEl, state.pic.strokes, null);
@@ -9288,13 +9365,13 @@
             if (clearBtn) clearBtn.disabled = false;
             try {
               await updateOnlineRoomDoc(roomCode, {
-                "pictionary.strokes": createOnlineArrayUnion([strokeObj]),
+                "pictionary.strokes": createOnlineArrayUnion(validBatch),
               });
             } catch (err) {
               state.onlineError = formatFirebaseError(err, "Failed to sync stroke.");
             }
           } else {
-            state.pic.strokes = [...state.pic.strokes, strokeObj];
+            state.pic.strokes = [...state.pic.strokes, ...validBatch];
             const canvasEl = document.getElementById("pic-canvas");
             renderPicStrokesToCanvas(canvasEl, state.pic.strokes, null);
             const undoBtn = document.querySelector('[data-action="pic-undo"]');
@@ -9362,87 +9439,132 @@
           if (!canvas || canvas.dataset.picBound === "1") return;
           canvas.dataset.picBound = "1";
 
-          const startStroke = (clientX, clientY) => {
+          const endPointerStroke = (e) => {
+            if (activePointerId !== null && e && typeof e.pointerId === "number" && e.pointerId !== activePointerId) {
+              return;
+            }
+            const releasedId = activePointerId;
+            if (releasedId !== null) {
+              try {
+                if (canvas.hasPointerCapture && canvas.hasPointerCapture(releasedId)) {
+                  canvas.releasePointerCapture(releasedId);
+                }
+              } catch {}
+            }
+            const wasDrawing = picIsDrawing;
+            const finished = picActiveStroke;
+            const buffered = picLocalStrokeBuffer;
+            const needsDeferredRender = picDeferredRenderAfterStroke;
+
+            picIsDrawing = false;
+            activePointerId = null;
+            picActiveStroke = null;
+            picLocalStrokeBuffer = [];
+            picDeferredRenderAfterStroke = false;
+
+            const ctx = canvas.getContext("2d");
+            if (ctx) ctx.beginPath();
+
+            if (wasDrawing && (finished || buffered.length > 0)) {
+              const batch = finished ? [...buffered, finished] : [...buffered];
+              commitPicStrokesBatch(batch);
+            } else if (Array.isArray(picPendingRemoteStrokes)) {
+              state.pic.strokes = picPendingRemoteStrokes;
+              picPendingRemoteStrokes = null;
+              renderPicStrokesToCanvas(canvas, state.pic.strokes, null);
+            }
+
+            if (needsDeferredRender) {
+              render();
+            }
+          };
+
+          canvas.addEventListener("pointerdown", (e) => {
             if (!canLocalUserDrawNow()) return;
-            const [nx, ny] = getPicNormalizedPoint(canvas, clientX, clientY);
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            // Strict single-finger tracking: ignore palm rests and any secondary touches
+            if (activePointerId !== null || !e.isPrimary) return;
+
+            const pt = getPicNormalizedPoint(canvas, e.clientX, e.clientY);
+            if (!pt) return;
+            if (e.cancelable) e.preventDefault();
+
+            activePointerId = e.pointerId;
+            try {
+              if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+            } catch {}
+
+            const [nx, ny] = pt;
             const brush = PIC_BRUSH_BY_ID[state.picBrushSize] || PIC_BRUSHES[1];
             const isEraser = state.picBrushColor === "#ffffff";
             const normW = isEraser ? brush.normWidth * 1.65 : brush.normWidth;
+
             picIsDrawing = true;
+            picLocalStrokeBuffer = [];
             picActiveStroke = {
               id: `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
               c: state.picBrushColor || "#0f172a",
               w: Math.round(normW * 10000) / 10000,
               pts: [nx, ny],
             };
-            renderPicStrokesToCanvas(canvas, getActivePicStrokes(), picActiveStroke);
-          };
 
-          const moveStroke = (clientX, clientY) => {
-            if (!picIsDrawing || !picActiveStroke) return;
-            const [nx, ny] = getPicNormalizedPoint(canvas, clientX, clientY);
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              const rect = canvas.getBoundingClientRect();
+              ctx.beginPath();
+              ctx.moveTo(nx * Math.max(1, rect.width), ny * Math.max(1, rect.height));
+            }
+            renderPicStrokesToCanvas(canvas, getActivePicStrokes(), picActiveStroke);
+          });
+
+          canvas.addEventListener("pointermove", (e) => {
+            if (!picIsDrawing || !picActiveStroke || e.pointerId !== activePointerId) return;
+            if (e.cancelable) e.preventDefault();
+
+            const pt = getPicNormalizedPoint(canvas, e.clientX, e.clientY);
+            if (!pt) return;
+            const [nx, ny] = pt;
             const pts = picActiveStroke.pts;
             const lx = pts[pts.length - 2];
             const ly = pts[pts.length - 1];
             const distSq = (nx - lx) * (nx - lx) + (ny - ly) * (ny - ly);
             if (distSq < 0.000025) return; // Decimate tiny jitter for ultra-low bandwidth
-            // Cap single stroke to 260 points (520 numbers) to keep Firestore documents lean
+
+            // Cap single segment to 260 points (520 numbers) locally; flush to Firebase only on pointerup
             if (pts.length < 520) {
               pts.push(nx, ny);
             } else {
-              const finished = picActiveStroke;
+              picLocalStrokeBuffer.push(picActiveStroke);
               picActiveStroke = {
                 id: `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-                c: finished.c,
-                w: finished.w,
+                c: picActiveStroke.c,
+                w: picActiveStroke.w,
                 pts: [lx, ly, nx, ny],
               };
-              commitPicStroke(finished);
             }
             renderPicStrokesToCanvas(canvas, getActivePicStrokes(), picActiveStroke);
-          };
-
-          const endStroke = () => {
-            if (!picIsDrawing || !picActiveStroke) return;
-            const finished = picActiveStroke;
-            picIsDrawing = false;
-            picActiveStroke = null;
-            commitPicStroke(finished);
-          };
-
-          canvas.addEventListener("mousedown", (e) => {
-            if (e.button !== 0) return;
-            e.preventDefault();
-            startStroke(e.clientX, e.clientY);
           });
-          canvas.addEventListener("mousemove", (e) => {
-            if (!picIsDrawing) return;
-            e.preventDefault();
-            moveStroke(e.clientX, e.clientY);
+
+          canvas.addEventListener("pointerup", (e) => {
+            if (e.pointerId !== activePointerId) return;
+            if (e.cancelable) e.preventDefault();
+            endPointerStroke(e);
           });
-          canvas.addEventListener("mouseup", () => endStroke());
-          canvas.addEventListener("mouseleave", () => endStroke());
 
-          canvas.addEventListener("touchstart", (e) => {
-            if (!canLocalUserDrawNow()) return;
-            if (e.cancelable) e.preventDefault();
-            const t = e.touches[0];
-            if (t) startStroke(t.clientX, t.clientY);
-          }, { passive: false });
+          canvas.addEventListener("pointercancel", (e) => {
+            if (e.pointerId !== activePointerId) return;
+            endPointerStroke(e);
+          });
 
-          canvas.addEventListener("touchmove", (e) => {
-            if (!picIsDrawing) return;
-            if (e.cancelable) e.preventDefault();
-            const t = e.touches[0];
-            if (t) moveStroke(t.clientX, t.clientY);
-          }, { passive: false });
+          canvas.addEventListener("pointerleave", (e) => {
+            if (e.pointerId !== activePointerId) return;
+            endPointerStroke(e);
+          });
 
-          canvas.addEventListener("touchend", (e) => {
-            if (picIsDrawing && e.cancelable) e.preventDefault();
-            endStroke();
-          }, { passive: false });
-
-          canvas.addEventListener("touchcancel", () => endStroke(), { passive: true });
+          canvas.addEventListener("lostpointercapture", (e) => {
+            if (e.pointerId !== activePointerId) return;
+            endPointerStroke(e);
+          });
         }
 
         function syncPicCanvasAfterRender() {
