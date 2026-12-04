@@ -2917,6 +2917,95 @@
           };
         }
 
+        const ML_IND_VOWELS = {
+          "അ": "a", "ആ": "aa", "ഇ": "i", "ഈ": "ee", "ഉ": "u", "ഊ": "oo",
+          "ഋ": "ri", "എ": "e", "ഏ": "e", "ഐ": "ai", "ഒ": "o", "ഓ": "o", "ഔ": "au",
+        };
+        const ML_CONSONANTS = {
+          "ക": "k", "ഖ": "kh", "ഗ": "g", "ഘ": "gh", "ങ": "ng",
+          "ച": "ch", "ഛ": "chh", "ജ": "j", "jh": "jh", "ഝ": "jh", "ഞ": "nj",
+          "ട": "t", "ഠ": "th", "ഡ": "d", "ഢ": "dh", "ണ": "n",
+          "ത": "th", "ഥ": "th", "ദ": "d", "ധ": "dh", "ന": "n", "ഩ": "n",
+          "പ": "p", "ഫ": "f", "ബ": "b", "ഭ": "bh", "മ": "m",
+          "യ": "y", "ര": "r", "റ": "r", "ല": "l", "ള": "l", "ഴ": "zh",
+          "വ": "v", "ശ": "sh", "ഷ": "sh", "സ": "s", "ഹ": "h",
+        };
+        const ML_VOWEL_SIGNS = {
+          "ാ": "aa", "ി": "i", "ീ": "ee", "ു": "u", "ൂ": "oo", "ൃ": "ri",
+          "െ": "e", "േ": "e", "ൈ": "ai", "ൊ": "o", "ോ": "o", "ൗ": "au", "ൌ": "au",
+        };
+        const ML_CHILLU = {
+          "ൺ": "n", "ൻ": "n", "ർ": "r", "ൽ": "l", "ൾ": "l", "ൿ": "k",
+        };
+
+        function transliterateMalayalamToManglish(mlStr) {
+          const chars = Array.from(String(mlStr || "").trim());
+          let out = "";
+          for (let i = 0; i < chars.length; i++) {
+            const ch = chars[i];
+            const next = chars[i + 1] || "";
+            if (ML_IND_VOWELS[ch]) {
+              out += ML_IND_VOWELS[ch];
+            } else if (ML_CHILLU[ch]) {
+              out += ML_CHILLU[ch];
+            } else if (ML_CONSONANTS[ch]) {
+              out += ML_CONSONANTS[ch];
+              if (next === "്") {
+                const afterVirama = chars[i + 2] || "";
+                if (!afterVirama || /\s/.test(afterVirama)) {
+                  out += "u";
+                }
+                i += 1;
+              } else if (ML_VOWEL_SIGNS[next]) {
+                out += ML_VOWEL_SIGNS[next];
+                i += 1;
+              } else {
+                out += "a";
+              }
+            } else if (ch === "ം") {
+              out += "m";
+            } else if (ch === "ഃ") {
+              out += "h";
+            } else if (/\s/.test(ch)) {
+              out += " ";
+            }
+          }
+          return out
+            .replace(/mp/g, "mb")
+            .replace(/nt(?!h)/g, "nd")
+            .replace(/nk/g, "ng")
+            .replace(/\s+/g, " ")
+            .trim();
+        }
+
+        function normalizeManglishPhonetic(str) {
+          let s = String(str || "")
+            .toLowerCase()
+            .replace(/[^a-z]/g, "");
+          if (!s) return "";
+          s = s
+            .replace(/ph/g, "f")
+            .replace(/chh/g, "ch")
+            .replace(/th/g, "t")
+            .replace(/dh/g, "d")
+            .replace(/bh/g, "b")
+            .replace(/kh/g, "k")
+            .replace(/gh/g, "g")
+            .replace(/sh/g, "s")
+            .replace(/zh/g, "z")
+            .replace(/ee/g, "i")
+            .replace(/oo/g, "u")
+            .replace(/aa/g, "a")
+            .replace(/ae/g, "e")
+            .replace(/ou/g, "au")
+            .replace(/w/g, "v")
+            .replace(/([a-z])\1+/g, "$1");
+          if (s.length >= 4 && s.endsWith("u")) {
+            s = s.slice(0, -1);
+          }
+          return s;
+        }
+
         // =====================================================================
         // 3F. WORD BOMB (വേഡ് ബോംബ്) DICTIONARIES & PHONETIC NORMALIZER
         // =====================================================================
@@ -11724,94 +11813,7 @@
           return /[\u0D00-\u0D7F]/.test(String(text || ""));
         }
 
-        const ML_IND_VOWELS = {
-          "അ": "a", "ആ": "aa", "ഇ": "i", "ഈ": "ee", "ഉ": "u", "ഊ": "oo",
-          "ഋ": "ri", "എ": "e", "ഏ": "e", "ഐ": "ai", "ഒ": "o", "ഓ": "o", "ഔ": "au",
-        };
-        const ML_CONSONANTS = {
-          "ക": "k", "ഖ": "kh", "ഗ": "g", "ഘ": "gh", "ങ": "ng",
-          "ച": "ch", "ഛ": "chh", "ജ": "j", "jh": "jh", "ഝ": "jh", "ഞ": "nj",
-          "ട": "t", "ഠ": "th", "ഡ": "d", "ഢ": "dh", "ണ": "n",
-          "ത": "th", "ഥ": "th", "ദ": "d", "ധ": "dh", "ന": "n", "ഩ": "n",
-          "പ": "p", "ഫ": "f", "ബ": "b", "ഭ": "bh", "മ": "m",
-          "യ": "y", "ര": "r", "റ": "r", "ല": "l", "ള": "l", "ഴ": "zh",
-          "വ": "v", "ശ": "sh", "ഷ": "sh", "സ": "s", "ഹ": "h",
-        };
-        const ML_VOWEL_SIGNS = {
-          "ാ": "aa", "ി": "i", "ീ": "ee", "ു": "u", "ൂ": "oo", "ൃ": "ri",
-          "െ": "e", "േ": "e", "ൈ": "ai", "ൊ": "o", "ോ": "o", "ൗ": "au", "ൌ": "au",
-        };
-        const ML_CHILLU = {
-          "ൺ": "n", "ൻ": "n", "ർ": "r", "ൽ": "l", "ൾ": "l", "ൿ": "k",
-        };
-
-        function transliterateMalayalamToManglish(mlStr) {
-          const chars = Array.from(String(mlStr || "").trim());
-          let out = "";
-          for (let i = 0; i < chars.length; i++) {
-            const ch = chars[i];
-            const next = chars[i + 1] || "";
-            if (ML_IND_VOWELS[ch]) {
-              out += ML_IND_VOWELS[ch];
-            } else if (ML_CHILLU[ch]) {
-              out += ML_CHILLU[ch];
-            } else if (ML_CONSONANTS[ch]) {
-              out += ML_CONSONANTS[ch];
-              if (next === "്") {
-                const afterVirama = chars[i + 2] || "";
-                if (!afterVirama || /\s/.test(afterVirama)) {
-                  out += "u";
-                }
-                i += 1;
-              } else if (ML_VOWEL_SIGNS[next]) {
-                out += ML_VOWEL_SIGNS[next];
-                i += 1;
-              } else {
-                out += "a";
-              }
-            } else if (ch === "ം") {
-              out += "m";
-            } else if (ch === "ഃ") {
-              out += "h";
-            } else if (/\s/.test(ch)) {
-              out += " ";
-            }
-          }
-          return out
-            .replace(/mp/g, "mb")
-            .replace(/nt(?!h)/g, "nd")
-            .replace(/nk/g, "ng")
-            .replace(/\s+/g, " ")
-            .trim();
-        }
-
-        function normalizeManglishPhonetic(str) {
-          let s = String(str || "")
-            .toLowerCase()
-            .replace(/[^a-z]/g, "");
-          if (!s) return "";
-          s = s
-            .replace(/ph/g, "f")
-            .replace(/chh/g, "ch")
-            .replace(/th/g, "t")
-            .replace(/dh/g, "d")
-            .replace(/bh/g, "b")
-            .replace(/kh/g, "k")
-            .replace(/gh/g, "g")
-            .replace(/sh/g, "s")
-            .replace(/zh/g, "z")
-            .replace(/ee/g, "i")
-            .replace(/oo/g, "u")
-            .replace(/aa/g, "a")
-            .replace(/ae/g, "e")
-            .replace(/ou/g, "au")
-            .replace(/w/g, "v")
-            .replace(/([a-z])\1+/g, "$1");
-          if (s.length >= 4 && s.endsWith("u")) {
-            s = s.slice(0, -1);
-          }
-          return s;
-        }
+        // Malayalam transliteration maps & helpers initialized prior to Section 3F.
 
         function evaluatePicGuess(rawInput, wordObj, wordLang = "bilingual") {
           const norm = normalizePicGuess(rawInput);
