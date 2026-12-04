@@ -975,6 +975,25 @@
               tone(523.25, 0.15, "triangle", 0.075, 0.1);
               tone(783.99, 0.22, "sine", 0.085, 0.21);
             },
+            playTtYourTurn: () => {
+              // Spotlight chime for Two Truths speaker turn
+              tone(523.25, 0.11, "triangle", 0.09, 0);
+              tone(659.25, 0.12, "sine", 0.09, 0.09);
+              tone(987.77, 0.2, "triangle", 0.095, 0.18);
+            },
+            playTtVoteAlert: () => {
+              // Crisp two-tone alert when statements go live for voting
+              tone(587.33, 0.1, "triangle", 0.085, 0);
+              tone(880.0, 0.14, "sine", 0.09, 0.09);
+              tone(1046.5, 0.18, "triangle", 0.085, 0.19);
+            },
+            playTtReveal: () => {
+              // Dramatic lie-reveal sting
+              tone(440.0, 0.12, "triangle", 0.085, 0);
+              tone(554.37, 0.12, "sine", 0.085, 0.1);
+              tone(659.25, 0.16, "triangle", 0.09, 0.2);
+              tone(880.0, 0.24, "sine", 0.095, 0.31);
+            },
             playValidationError: () => {
               // Subtle low-pitched warning nudge for missing required fields
               tone(245, 0.09, "triangle", 0.085, 0);
@@ -2598,6 +2617,163 @@
           return raw.map((r, idx) => picStroke(r[0], r[1], r[2], idx));
         }
 
+        // =====================================================================
+        // 3E. TWO TRUTHS & ONE LIE (രണ്ട് സത്യവും ഒരു നുണയും) DATA BANK
+        // =====================================================================
+        const TT_WRITE_SECONDS = 60;
+        const TT_VOTE_SECONDS = 30;
+        const TT_REVEAL_SECONDS = 15;
+
+        function normalizeTtTotalRounds(v) {
+          return Number(v) === 2 ? 2 : 1;
+        }
+
+        const TT_QUICK_ENCOURAGEMENTS = [
+          "👀 കാത്തിരിക്കുന്നു!",
+          "🤔 നല്ലൊരു നുണ ആലോചിക്കൂ!",
+          "😅 വേഗം വരൂ!",
+          "🕵️ ഞങ്ങൾ പിടിക്കും!",
+        ];
+
+        const TT_REVEAL_REACTIONS = [
+          "😂 ഹഹ! പൊളിച്ചു!",
+          "🤯 വിശ്വസിക്കാൻ പറ്റുന്നില്ല!",
+          "👏 സൂപ്പർ ബ്ലഫ്!",
+          "🕵️ ഞാൻ പിടിച്ചു!",
+        ];
+
+        const TT_IDEA_HELPER_SETS = [
+          {
+            statements: [
+              "ഞാൻ വിമാനത്തിൽ കയറിയിട്ടുണ്ട് (I have flown on a plane)",
+              "എനിക്ക് നീന്താൻ അറിയില്ല (I don't know how to swim)",
+              "ഞാൻ 5 ഭാഷകൾ സംസാരിക്കും (I speak 5 languages)",
+            ],
+            lieIndex: 2,
+          },
+          {
+            statements: [
+              "ഞാൻ ഒരിക്കൽ 6 പൊറോട്ട ഒറ്റയടിക്ക് കഴിച്ചു (I once ate 6 parottas at once)",
+              "എനിക്ക് സൈക്കിൾ ചവിട്ടാൻ അറിയില്ല (I don't know how to ride a bicycle)",
+              "ഞാൻ സിനിമയിൽ ജൂനിയർ ആർട്ടിസ്റ്റായിട്ടുണ്ട് (I acted as an extra in a movie)",
+            ],
+            lieIndex: 2,
+          },
+          {
+            statements: [
+              "രാത്രിയിൽ ചായ കുടിച്ചാലും എനിക്ക് നല്ല ഉറക്കം വരും (Tea at night still lets me sleep)",
+              "ഞാൻ ഒറ്റയ്ക്ക് ഒരു കല്യാണ സദ്യ മുഴുവൻ ഉണ്ടാക്കിയിട്ടുണ്ട് (I cooked an entire sadya solo)",
+              "ചെറുപ്പത്തിൽ ഞാൻ ഒരു ആനയെ അടുത്ത് കണ്ടിട്ടുണ്ട് (I saw an elephant up close as a kid)",
+            ],
+            lieIndex: 1,
+          },
+          {
+            statements: [
+              "ഞാൻ സ്കൂളിൽ ഒന്നാം സമ്മാനം വാങ്ങിയിട്ടുണ്ട് (I won 1st prize in a school competition)",
+              "എനിക്ക് പല്ലിയെ കാണുമ്പോൾ പേടിയാണ് (I'm scared of house lizards)",
+              "ഞാൻ ചൈനയിലേക്ക് യാത്ര പോയിട്ടുണ്ട് (I have traveled to China)",
+            ],
+            lieIndex: 2,
+          },
+          {
+            statements: [
+              "എനിക്ക് ഇരുചക്ര വാഹനം ഓടിക്കാൻ അറിയാം (I know how to ride a two-wheeler)",
+              "ഞാൻ ഒരിക്കൽ ഫോൺ ഫ്രിഡ്ജിൽ വെച്ച് മറന്നുപോയി (I once left my phone in the fridge)",
+              "എനിക്ക് രണ്ട് മിനിറ്റ് ശ്വാസം പിടിച്ചു നിൽക്കാൻ പറ്റും (I can hold my breath for 2 minutes)",
+            ],
+            lieIndex: 2,
+          },
+          {
+            statements: [
+              "എനിക്ക് പാചകം ഒട്ടും അറിയില്ല (I don't know how to cook at all)",
+              "ഞാൻ ഒരു മുഴുവൻ ദിവസം ഫോൺ തൊടാതെ ഇരുന്നിട്ടുണ്ട് (I went a whole day without touching my phone)",
+              "രാത്രി 2 മണിക്ക് ഞാൻ മാഗി ഉണ്ടാക്കി കഴിക്കാറുണ്ട് (I make midnight Maggi at 2 AM)",
+            ],
+            lieIndex: 1,
+          },
+          {
+            statements: [
+              "ഞാൻ മൂന്നാർ ട്രിപ്പിൽ മഞ്ഞിൽ കളിച്ചിട്ടുണ്ട് (I played in fog/chill at Munnar)",
+              "എനിക്ക് ഇടത് കൈകൊണ്ടും എഴുതാൻ പറ്റും (I can write cleanly with my left hand too)",
+              "ഞാൻ ചായയ്ക്ക് പകരം കടുക് ഇട്ട ചായ കുടിച്ചു പോയിട്ടുണ്ട് (I once mistook mustard for tea powder)",
+            ],
+            lieIndex: 1,
+          },
+          {
+            statements: [
+              "എന്റെ പേരിൽ ഒരു യൂട്യൂബ് ചാനൽ തുടങ്ങിയിട്ടുണ്ട് (I once started a YouTube channel)",
+              "ഞാൻ പരീക്ഷയുടെ തലേന്ന് പഠിക്കാതെ ഉറങ്ങിപ്പോയിട്ടുണ്ട് (I fell asleep without studying before an exam)",
+              "ഞാൻ ബഞ്ചി ജംപിംഗ് ചെയ്തിട്ടുണ്ട് (I have done bungee jumping)",
+            ],
+            lieIndex: 2,
+          },
+          {
+            statements: [
+              "എനിക്ക് ബിരിയാണി വെക്കാൻ നന്നായി അറിയാം (I can cook biriyani well)",
+              "ഞാൻ ബസ്സിൽ കയറി തെറ്റായ സ്റ്റോപ്പിൽ ഇറങ്ങിയിട്ടുണ്ട് (I got off at the wrong bus stop once)",
+              "ഞാൻ മൂന്ന് മാസം ജിമ്മിൽ മുടങ്ങാതെ പോയിട്ടുണ്ട് (I went to the gym nonstop for 3 months)",
+            ],
+            lieIndex: 2,
+          },
+          {
+            statements: [
+              "എനിക്ക് മഴയത്ത് ചായയും പഴംപൊരിയും ഇഷ്ടമാണ് (I love pazhampori & tea in the rain)",
+              "ഞാൻ 10 കിലോമീറ്റർ മാരത്തൺ ഓടിയിട്ടുണ്ട് (I ran a 10 km marathon)",
+              "ചെറുപ്പത്തിൽ ഞാൻ കീബോർഡ് അല്ലെങ്കിൽ പാട്ട് പഠിച്ചിട്ടുണ്ട് (I learned music or keyboard as a kid)",
+            ],
+            lieIndex: 1,
+          },
+        ];
+
+        const TT_BOT_STATEMENTS = [
+          { statements: ["ഞാൻ ഒരിക്കൽ 12 ഇഡ്ഡലി ഒരുമിച്ച് കഴിച്ചിട്ടുണ്ട് (Ate 12 idlis in one sitting)", "എനിക്ക് ഇന്നും ഇരുട്ട് പേടിയാണ് (Still afraid of the dark)", "ഞാൻ ആഫ്രിക്കയിൽ സഫാരി പോയിട്ടുണ്ട് (Went on an African safari)"], lieIndex: 2 },
+          { statements: ["രാത്രി അലാറം വെച്ചാലും ഞാൻ ഉണരില്ല (Alarms never wake me up)", "ഞാൻ സ്കൂളിൽ ഫുട്ബോൾ ക്യാപ്റ്റനായിരുന്നു (Was school football captain)", "എനിക്ക് തണുത്ത വെള്ളത്തിൽ കുളിക്കാൻ ഇഷ്ടമാണ് (Love cold water showers)"], lieIndex: 1 },
+          { statements: ["എനിക്ക് കണ്ണടച്ച് ടൈപ്പ് ചെയ്യാൻ അറിയാം (Can type with eyes closed)", "ഞാൻ പ്രേതത്തെ നേരിൽ കണ്ടിട്ടുണ്ട് (Met a ghost in real life)", "എനിക്ക് കട്ടൻ ചായയാണ് ഇഷ്ടം (Prefer black tea over milk tea)"], lieIndex: 1 },
+          { statements: ["ഞാൻ 15 മണിക്കൂർ തുടർച്ചയായി ഉറങ്ങിയിട്ടുണ്ട് (Slept 15 hours straight once)", "ഞാൻ അഞ്ച് മിനിറ്റിൽ റൂബിക്സ് ക്യൂബ് സോൾവ് ചെയ്യും (Solve Rubik's cube in 30s)", "എനിക്ക് പച്ചമുളക് പച്ചയ്ക്ക് കടിക്കാൻ ഇഷ്ടമാണ് (Eat raw green chili)"], lieIndex: 1 },
+          { statements: ["എനിക്ക് പട്ടം പറത്താൻ നന്നായി അറിയാം (Great at flying kites)", "ഞാൻ ഒരിക്കൽ ഉപ്പിന് പകരം പഞ്ചസാര സാമ്പാറിൽ ഇട്ടു (Put sugar in sambar by mistake)", "ഞാൻ ആനപ്പുറത്ത് കയറി യാത്ര ചെയ്തിട്ടുണ്ട് (Rode on top of an elephant)"], lieIndex: 2 },
+          { statements: ["എന്റെ കൈയക്ഷരം വളരെ മോശമാണ് (My handwriting is unreadable)", "ഞാൻ തമിഴ്നാട്ടിൽ ട്രെയിൻ മിസ്സായിട്ടുണ്ട് (Missed a train in Tamil Nadu)", "ഞാൻ സിനിമാ നടന്റെ കൂടെ സെൽഫി എടുത്തിട്ടുണ്ട് (Took a selfie with a film star)"], lieIndex: 2 },
+          { statements: ["എനിക്ക് മാങ്ങ ഉപ്പും മുളകും കൂട്ടി തിന്നാൻ ഇഷ്ടമാണ് (Love raw mango with chili & salt)", "ഞാൻ അന്റാർട്ടിക്കയിൽ പോയിട്ടുണ്ട് (Visited Antarctica)", "രാത്രി 1 മണിക്ക് മുമ്പ് ഞാൻ ഉറങ്ങാറില്ല (Never sleep before 1 AM)"], lieIndex: 1 },
+          { statements: ["ഞാൻ ഒരു പൂച്ചയെ വളർത്തിയിട്ടുണ്ട് (Raised a pet cat)", "എനിക്ക് ഒരു കൈകൊണ്ട് 50 പുഷ്-അപ്പ് എടുക്കാൻ പറ്റും (Can do 50 one-arm pushups)", "ഞാൻ പരീക്ഷയ്ക്ക് 10 പേന കൊണ്ടുപോകാറുണ്ടായിരുന്നു (Used to bring 10 pens to exams)"], lieIndex: 1 },
+          { statements: ["എനിക്ക് ബൈക്ക് നന്നാക്കാൻ അറിയാം (Can repair motorbikes)", "ഞാൻ കാക്കയെ കൈകൊണ്ട് പിടിച്ചിട്ടുണ്ട് (Caught a crow bare-handed)", "മഴയത്ത് ചൂട് ചായ എനിക്ക് ഭയങ്കര ഇഷ്ടമാണ് (Adore hot tea in monsoon)"], lieIndex: 1 },
+          { statements: ["ഞാൻ മൂന്നു ദിവസം തുടർച്ചയായി ബിരിയാണി കഴിച്ചു (Ate biriyani 3 days straight)", "ഞാൻ സ്പേസിലേക്ക് അപേക്ഷ അയച്ചിട്ടുണ്ട് (Applied to be an astronaut)", "എനിക്ക് ചെസ്സ് കളിക്കാൻ അറിയാം (Know how to play chess)"], lieIndex: 1 },
+          { statements: ["എനിക്ക് തെങ്ങിൽ കയറാൻ അറിയാം (Can climb a coconut tree)", "ഞാൻ ബസ്സിൽ ഉറങ്ങി അവസാന സ്റ്റോപ്പിൽ എത്തിയിട്ടുണ്ട് (Slept till last bus stop)", "എനിക്ക് കടുംകാപ്പി ഇഷ്ടമാണ് (Love strong black coffee)"], lieIndex: 0 },
+          { statements: ["ഞാൻ ക്രിക്കറ്റിൽ ഹാട്രിക് എടുത്തിട്ടുണ്ട് (Took a cricket hat-trick)", "എനിക്ക് പാവയ്ക്ക കറി ഇഷ്ടമാണ് (Actually love bitter gourd curry)", "ഞാൻ ഒരിക്കൽ രണ്ടു ജോഡി ചെരിപ്പ് മാറി ഇട്ടുപോയി (Wore mismatched slippers outside)"], lieIndex: 0 },
+          { statements: ["ഞാൻ 100 മീറ്റർ നീന്തൽ മത്സരം ജയിച്ചിട്ടുണ്ട് (Won a 100m swimming race)", "എനിക്ക് ഇടിയും മിന്നലും കാണുമ്പോൾ രസമാണ് (Enjoy watching thunder & lightning)", "ഞാൻ എന്റെ ബർത്ത്‌ഡേ തന്നെ മറന്നുപോയിട്ടുണ്ട് (Forgot my own birthday once)"], lieIndex: 0 },
+          { statements: ["ഞാൻ ഉച്ചയ്ക്ക് ശേഷം ചായ കുടിക്കാറില്ല (Never drink tea after noon)", "ഞാൻ പാരാഗ്ലൈഡിംഗ് ചെയ്തിട്ടുണ്ട് (Gone paragliding in the hills)", "എനിക്ക് പാട്ടുപാടാൻ ഒട്ടും അറിയില്ല (Can't sing a single note)"], lieIndex: 1 },
+          { statements: ["എനിക്ക് പുളിയുള്ള മാങ്ങ കണ്ടാൽ വായിൽ വെള്ളം വരും (Mouth waters at sour mango)", "ഞാൻ 700 പേജുള്ള നോവൽ ഒറ്റ രാത്രിയിൽ വായിച്ചു തീർത്തു (Read a 700-page novel in one night)", "ഞാൻ പഴയ നാണയങ്ങൾ ശേഖരിക്കാറുണ്ടായിരുന്നു (Used to collect old coins)"], lieIndex: 1 },
+          { statements: ["ഞാൻ കല്യാണത്തിന് പോയി വേദിയിൽ കയറാതെ തിരിച്ചുവന്നു (Went to a wedding just for food)", "എനിക്ക് എല്ലാ കേരള ജില്ലകളും 10 സെക്കൻഡിൽ പറയാൻ പറ്റും (Can name all 14 districts in 10s)", "ഞാൻ ഒരിക്കലും കാർ ഓടിച്ചിട്ടില്ല (Have never driven a car)"], lieIndex: 1 },
+          { statements: ["ഞാൻ മുടി സ്വന്തമായി വെട്ടി അബദ്ധം പറ്റിയിട്ടുണ്ട് (Ruined a DIY haircut)", "ഞാൻ ഗിന്നസ് റെക്കോർഡ് പരിപാടിയിൽ പങ്കെടുത്തിട്ടുണ്ട് (Participated in a Guinness record event)", "എനിക്ക് ഉച്ചയ്ക്ക് ഉറങ്ങാൻ ഇഷ്ടമാണ് (Love afternoon naps)"], lieIndex: 1 },
+          { statements: ["എനിക്ക് കപ്പയും മീൻകറിയും ജീവനാണ് (Kappa & fish curry is life)", "ഞാൻ ഫ്ലൈറ്റിൽ പൈലറ്റ് ക്യാബിനിൽ ഇരുന്നിട്ടുണ്ട് (Sat inside a flight cockpit)", "ഞാൻ ക്ലാസ്സിൽ ഒളിച്ചിരുന്ന് മിഠായി തിന്നിട്ടുണ്ട് (Ate snacks secretly in class)"], lieIndex: 1 },
+          { statements: ["ഞാൻ 5 കിലോമീറ്റർ നടന്ന് സ്കൂളിൽ പോയിട്ടുണ്ട് (Walked 5 km to school once)", "എനിക്ക് ചെറുപ്പത്തിൽ മൂന്നു നായ്ക്കൾ ഉണ്ടായിരുന്നു (Had 3 dogs growing up)", "ഞാൻ റോക്കറ്റ് വിക്ഷേപണം നേരിട്ട് കണ്ടിട്ടുണ്ട് (Watched a rocket launch live)"], lieIndex: 2 },
+          { statements: ["ഞാൻ ഒരിക്കൽ പേന കടിച്ചു മഷി വായിലാക്കി (Bit a pen and got ink in mouth)", "ഞാൻ ഫ്രഞ്ച് ഭാഷ പഠിച്ചിട്ടുണ്ട് (Studied French fluently)", "എനിക്ക് രാത്രി സിനിമ കാണാൻ ഇഷ്ടമാണ് (Love late-night movies)"], lieIndex: 1 },
+        ];
+
+        function createInitialTtState(totalRounds = 1) {
+          return {
+            totalRounds: normalizeTtTotalRounds(totalRounds),
+            round: 1,
+            turnIndex: 0,
+            turnOrder: [],
+            players: [],
+            speakerId: "",
+            stage: "writing", // writing | voting | reveal
+            statements: [], // shuffled [s0, s1, s2]
+            lieIndex: 0, // 0 | 1 | 2 in shuffled order
+            votes: {}, // voterId -> 0 | 1 | 2
+            stageEndsAt: 0,
+            stageTimeLeft: TT_WRITE_SECONDS,
+            turnPoints: {}, // playerId -> number
+            fooledCount: 0,
+            scores: {}, // playerId -> cumulative number (supports negatives)
+            chatMessages: [], // [{ id, type, senderId, senderName, avatar, text, createdAt }]
+            turnHistory: [], // [{ turnNum, round, speakerId, speakerName, statements, lieIndex, fooledCount, totalGuessers, turnPoints, votes }]
+            usedBotSetIndices: [],
+            winnerIds: [],
+            winners: {},
+            lastStageSfxKey: "",
+          };
+        }
+
         function createInitialPicState(totalRounds = 2, drawSeconds = 60, wordLang = "bilingual") {
           return {
             totalRounds: normalizePicTotalRounds(totalRounds),
@@ -2668,8 +2844,8 @@
         const state = {
           localPlayerId,
           view: "hub", // hub | setup (within title phase)
-          gameType: "npat", // npat | bingo | kallan_police | imposter | pictionary
-          phase: "title", // title | lobby | handoff | playing | appeal | results | gameover | bingo_setup | bingo_playing | kp_playing | imp_playing | pic_playing
+          gameType: "npat", // npat | bingo | kallan_police | imposter | pictionary | two_truths
+          phase: "title", // title | lobby | handoff | playing | appeal | results | gameover | bingo_setup | bingo_playing | kp_playing | imp_playing | pic_playing | tt_playing
           mode: initialJoinCode ? "online" : "solo", // solo | pass_and_play | online
           language: "bilingual",
           totalRounds: 3,
@@ -2722,6 +2898,16 @@
           picBrushColor: "#0f172a",
           picBrushSize: "medium",
           picScoresModalOpen: false,
+          // Two Truths & One Lie (രണ്ട് സത്യവും ഒരു നുണയും) settings & active match state
+          ttTotalRounds: 1, // 1 | 2
+          ttBotCount: 3, // 3 | 4 (4 or 5 total players in Solo)
+          tt: createInitialTtState(1),
+          ttDrafts: ["", "", ""],
+          ttLieSelection: 2,
+          ttValidationError: "",
+          ttChatDraft: "",
+          ttScoresModalOpen: false,
+          ttIdeaCursor: 0,
           // Active local session
           activePlayers: [],
           currentRound: 1,
@@ -3323,6 +3509,9 @@
               picWordLang: normalizePicWordLang(state.picWordLang),
               picBotCount: state.picBotCount === 2 ? 2 : 3,
               pic: state.gameType === "pictionary" ? state.pic : null,
+              ttTotalRounds: normalizeTtTotalRounds(state.ttTotalRounds),
+              ttBotCount: state.ttBotCount === 4 ? 4 : 3,
+              tt: state.gameType === "two_truths" ? state.tt : null,
               activePlayers: state.activePlayers,
               currentRound: state.currentRound,
               targetLetter: state.targetLetter,
@@ -3444,84 +3633,98 @@
           if (saved.impCategory) state.impCategory = normalizeImpCategory(saved.impCategory);
           if ([3, 5].includes(Number(saved.impTotalRounds))) state.impTotalRounds = normalizeImpTotalRounds(saved.impTotalRounds);
           if ([3, 4].includes(Number(saved.impBotCount))) state.impBotCount = Number(saved.impBotCount);
-          if ([2, 3].includes(Number(saved.picTotalRounds))) state.picTotalRounds = normalizePicTotalRounds(saved.picTotalRounds);
-          if ([45, 60, 90].includes(Number(saved.picDrawSeconds))) state.picDrawSeconds = normalizePicDrawSeconds(saved.picDrawSeconds);
-          if (saved.picWordLang) state.picWordLang = normalizePicWordLang(saved.picWordLang);
-          if ([2, 3].includes(Number(saved.picBotCount))) state.picBotCount = Number(saved.picBotCount);
+              if ([2, 3].includes(Number(saved.picTotalRounds))) state.picTotalRounds = normalizePicTotalRounds(saved.picTotalRounds);
+              if ([45, 60, 90].includes(Number(saved.picDrawSeconds))) state.picDrawSeconds = normalizePicDrawSeconds(saved.picDrawSeconds);
+              if (saved.picWordLang) state.picWordLang = normalizePicWordLang(saved.picWordLang);
+              if ([2, 3].includes(Number(saved.picBotCount))) state.picBotCount = Number(saved.picBotCount);
+              if ([1, 2].includes(Number(saved.ttTotalRounds))) state.ttTotalRounds = normalizeTtTotalRounds(saved.ttTotalRounds);
+              if ([3, 4].includes(Number(saved.ttBotCount))) state.ttBotCount = Number(saved.ttBotCount);
 
-          const restoredAnswers = { ...createEmptyAnswers() };
-          if (saved.answers && typeof saved.answers === "object") {
-            CATEGORIES.forEach((cat) => {
-              if (typeof saved.answers[cat.id] === "string") restoredAnswers[cat.id] = saved.answers[cat.id];
-            });
-          }
+              const restoredAnswers = { ...createEmptyAnswers() };
+              if (saved.answers && typeof saved.answers === "object") {
+                CATEGORIES.forEach((cat) => {
+                  if (typeof saved.answers[cat.id] === "string") restoredAnswers[cat.id] = saved.answers[cat.id];
+                });
+              }
 
-          if (saved.mode === "online") {
-            const roomCode = typeof saved.savedRoomCode === "string" ? saved.savedRoomCode.trim().toUpperCase() : "";
-            const useTab = Boolean(saved.usingTabSync);
-            if (!roomCode || (!db && !useTab)) {
-              clearSavedGameState();
-              return;
-            }
-            // Restore savedPlayerId on reload/reopen so client ID matches room.playersMap immediately
-            const restoredPlayerId = typeof saved.savedPlayerId === "string" ? saved.savedPlayerId.trim() : "";
-            const restoredPlayerName = typeof saved.savedPlayerName === "string" && saved.savedPlayerName.trim()
-              ? saved.savedPlayerName.trim()
-              : (typeof saved.onlineName === "string" ? saved.onlineName.trim() : "");
-            if (restoredPlayerId) {
-              setActiveLocalPlayerId(restoredPlayerId, restoredFromSession);
-            }
-            if (restoredPlayerName && !state.onlineName) {
-              state.onlineName = restoredPlayerName;
-            }
-            if (saved.gameType === "bingo" && saved.bingo && typeof saved.bingo === "object") {
-              const restoredSize = normalizeBingoGridSize(saved.bingo.gridSize || state.bingoGridSize);
-              state.bingoGridSize = restoredSize;
-              state.bingo = { ...createInitialBingoState(restoredSize), ...saved.bingo, gridSize: restoredSize };
-            }
-            if (saved.gameType === "kallan_police" && saved.kp && typeof saved.kp === "object") {
-              const restoredRounds = normalizeKpTotalRounds(saved.kp.totalRounds || state.kpTotalRounds);
-              state.kpTotalRounds = restoredRounds;
-              state.kp = { ...createInitialKpState(restoredRounds), ...saved.kp, totalRounds: restoredRounds };
-            }
-            if (saved.gameType === "imposter" && saved.imp && typeof saved.imp === "object") {
-              const restoredRounds = normalizeImpTotalRounds(saved.imp.totalRounds || state.impTotalRounds);
-              const restoredCat = normalizeImpCategory(saved.imp.category || state.impCategory);
-              state.impTotalRounds = restoredRounds;
-              state.impCategory = restoredCat;
-              // Never trust stale local cluesMap/votesMap over Firebase on auto-resume; live snapshot is authoritative
-              state.imp = {
-                ...createInitialImpState(restoredRounds, restoredCat),
-                ...saved.imp,
-                totalRounds: restoredRounds,
-                category: restoredCat,
-                cluesMap: {},
-                votesMap: {},
-                lastStageSfxKey: "",
-              };
-              state.impClueDraft = "";
-              state.impRevealFlipped = saved.imp.stage && saved.imp.stage !== "reveal_word";
-              impPendingLocalClue = null;
-              impPendingLocalVote = null;
-            }
-            if (saved.gameType === "pictionary" && saved.pic && typeof saved.pic === "object") {
-              const restoredRounds = normalizePicTotalRounds(saved.pic.totalRounds || state.picTotalRounds);
-              const restoredSec = normalizePicDrawSeconds(saved.pic.drawSeconds || state.picDrawSeconds);
-              const restoredLang = normalizePicWordLang(saved.pic.wordLang || state.picWordLang);
-              state.picTotalRounds = restoredRounds;
-              state.picDrawSeconds = restoredSec;
-              state.picWordLang = restoredLang;
-              state.pic = {
-                ...createInitialPicState(restoredRounds, restoredSec, restoredLang),
-                ...saved.pic,
-                totalRounds: restoredRounds,
-                drawSeconds: restoredSec,
-                wordLang: restoredLang,
-                lastStageSfxKey: "",
-              };
-              state.picGuessDraft = "";
-              state.picPrivateHint = "";
-            }
+              if (saved.mode === "online") {
+                const roomCode = typeof saved.savedRoomCode === "string" ? saved.savedRoomCode.trim().toUpperCase() : "";
+                const useTab = Boolean(saved.usingTabSync);
+                if (!roomCode || (!db && !useTab)) {
+                  clearSavedGameState();
+                  return;
+                }
+                // Restore savedPlayerId on reload/reopen so client ID matches room.playersMap immediately
+                const restoredPlayerId = typeof saved.savedPlayerId === "string" ? saved.savedPlayerId.trim() : "";
+                const restoredPlayerName = typeof saved.savedPlayerName === "string" && saved.savedPlayerName.trim()
+                  ? saved.savedPlayerName.trim()
+                  : (typeof saved.onlineName === "string" ? saved.onlineName.trim() : "");
+                if (restoredPlayerId) {
+                  setActiveLocalPlayerId(restoredPlayerId, restoredFromSession);
+                }
+                if (restoredPlayerName && !state.onlineName) {
+                  state.onlineName = restoredPlayerName;
+                }
+                if (saved.gameType === "bingo" && saved.bingo && typeof saved.bingo === "object") {
+                  const restoredSize = normalizeBingoGridSize(saved.bingo.gridSize || state.bingoGridSize);
+                  state.bingoGridSize = restoredSize;
+                  state.bingo = { ...createInitialBingoState(restoredSize), ...saved.bingo, gridSize: restoredSize };
+                }
+                if (saved.gameType === "kallan_police" && saved.kp && typeof saved.kp === "object") {
+                  const restoredRounds = normalizeKpTotalRounds(saved.kp.totalRounds || state.kpTotalRounds);
+                  state.kpTotalRounds = restoredRounds;
+                  state.kp = { ...createInitialKpState(restoredRounds), ...saved.kp, totalRounds: restoredRounds };
+                }
+                if (saved.gameType === "imposter" && saved.imp && typeof saved.imp === "object") {
+                  const restoredRounds = normalizeImpTotalRounds(saved.imp.totalRounds || state.impTotalRounds);
+                  const restoredCat = normalizeImpCategory(saved.imp.category || state.impCategory);
+                  state.impTotalRounds = restoredRounds;
+                  state.impCategory = restoredCat;
+                  // Never trust stale local cluesMap/votesMap over Firebase on auto-resume; live snapshot is authoritative
+                  state.imp = {
+                    ...createInitialImpState(restoredRounds, restoredCat),
+                    ...saved.imp,
+                    totalRounds: restoredRounds,
+                    category: restoredCat,
+                    cluesMap: {},
+                    votesMap: {},
+                    lastStageSfxKey: "",
+                  };
+                  state.impClueDraft = "";
+                  state.impRevealFlipped = saved.imp.stage && saved.imp.stage !== "reveal_word";
+                  impPendingLocalClue = null;
+                  impPendingLocalVote = null;
+                }
+                if (saved.gameType === "pictionary" && saved.pic && typeof saved.pic === "object") {
+                  const restoredRounds = normalizePicTotalRounds(saved.pic.totalRounds || state.picTotalRounds);
+                  const restoredSec = normalizePicDrawSeconds(saved.pic.drawSeconds || state.picDrawSeconds);
+                  const restoredLang = normalizePicWordLang(saved.pic.wordLang || state.picWordLang);
+                  state.picTotalRounds = restoredRounds;
+                  state.picDrawSeconds = restoredSec;
+                  state.picWordLang = restoredLang;
+                  state.pic = {
+                    ...createInitialPicState(restoredRounds, restoredSec, restoredLang),
+                    ...saved.pic,
+                    totalRounds: restoredRounds,
+                    drawSeconds: restoredSec,
+                    wordLang: restoredLang,
+                    lastStageSfxKey: "",
+                  };
+                  state.picGuessDraft = "";
+                  state.picPrivateHint = "";
+                }
+                if (saved.gameType === "two_truths" && saved.tt && typeof saved.tt === "object") {
+                  const restoredRounds = normalizeTtTotalRounds(saved.tt.totalRounds || state.ttTotalRounds);
+                  state.ttTotalRounds = restoredRounds;
+                  state.tt = {
+                    ...createInitialTtState(restoredRounds),
+                    ...saved.tt,
+                    totalRounds: restoredRounds,
+                    lastStageSfxKey: "",
+                  };
+                  state.ttChatDraft = "";
+                  state.ttValidationError = "";
+                }
             state.usingTabSync = useTab;
             pendingOnlineRestore = {
               roomCode,
@@ -3633,6 +3836,28 @@
             if (state.phase === "pic_playing") {
               startPicTimerLoop();
               maybeSchedulePicBotBehavior();
+            }
+            return;
+          }
+
+          // Local Two Truths & One Lie restore
+          if (state.gameType === "two_truths") {
+            if (!saved.tt || typeof saved.tt !== "object") {
+              clearSavedGameState();
+              return;
+            }
+            const restoredRounds = normalizeTtTotalRounds(saved.tt.totalRounds || state.ttTotalRounds);
+            state.ttTotalRounds = restoredRounds;
+            state.tt = {
+              ...createInitialTtState(restoredRounds),
+              ...saved.tt,
+              totalRounds: restoredRounds,
+            };
+            state.activePlayers = Array.isArray(saved.activePlayers) ? saved.activePlayers : [];
+            state.phase = saved.phase;
+            if (state.phase === "tt_playing") {
+              startTtTimerLoop();
+              maybeScheduleTtBotBehavior();
             }
             return;
           }
@@ -4031,6 +4256,7 @@
           const prevImpRound = state.room ? Number(state.room.impRound || 0) : 0;
           const prevImpVotesLen = state.room && state.room.impVotesMap ? Object.keys(state.room.impVotesMap).length : 0;
           const prevPic = state.room && state.room.pictionary && typeof state.room.pictionary === "object" ? state.room.pictionary : null;
+          const prevTt = state.room && state.room.twoTruths && typeof state.room.twoTruths === "object" ? state.room.twoTruths : null;
 
           state.room = incoming;
           state.mode = "online";
@@ -4044,9 +4270,142 @@
                 ? "imposter"
                 : incoming.gameType === "pictionary"
                   ? "pictionary"
-                  : "npat";
+                  : incoming.gameType === "two_truths"
+                    ? "two_truths"
+                    : "npat";
           state.phase = incoming.phase;
           state.onlineError = "";
+
+          if (incoming.gameType === "two_truths") {
+            const wasResumingOnline = Boolean(pendingOnlineRestore && pendingOnlineRestore.roomCode === roomCode);
+            pendingOnlineRestore = null;
+            stopReadyCountdown();
+            stopTimer();
+            stopBingoTimers();
+            stopKpTimers();
+            stopImpTimers();
+            stopPicTimers();
+
+            const ttDoc = incoming.twoTruths && typeof incoming.twoTruths === "object" ? incoming.twoTruths : {};
+            const totalR = normalizeTtTotalRounds(ttDoc.totalRounds || state.ttTotalRounds);
+            state.ttTotalRounds = totalR;
+
+            const prevTtChatLen = prevTt && Array.isArray(prevTt.chatMessages) ? prevTt.chatMessages.length : 0;
+            const prevTtVotesLen = prevTt && prevTt.votes && typeof prevTt.votes === "object" ? Object.keys(prevTt.votes).length : 0;
+            const prevTtStage = prevTt ? (prevTt.stage || "") : "";
+            const prevTtRound = prevTt ? Number(prevTt.round || 0) : -1;
+            const prevTtTurn = prevTt ? Number(prevTt.turnIndex || 0) : -1;
+
+            const stageKey = `${roomCode}:R${Number(ttDoc.round || 1)}:T${Number(ttDoc.turnIndex || 0)}:${ttDoc.stage || "writing"}`;
+            const stageChanged = state.tt.lastStageSfxKey !== stageKey;
+
+            state.tt.totalRounds = totalR;
+            state.tt.round = Number(ttDoc.round || 1);
+            state.tt.turnIndex = Number(ttDoc.turnIndex || 0);
+            state.tt.turnOrder = Array.isArray(ttDoc.turnOrder) ? ttDoc.turnOrder : [];
+            state.tt.speakerId = ttDoc.speakerId || "";
+            state.tt.stage = ttDoc.stage || "writing";
+            state.tt.statements = Array.isArray(ttDoc.statements) ? ttDoc.statements : [];
+            state.tt.lieIndex = Number.isInteger(Number(ttDoc.lieIndex)) ? Number(ttDoc.lieIndex) : 0;
+            state.tt.votes = ttDoc.votes && typeof ttDoc.votes === "object" ? { ...ttDoc.votes } : {};
+            state.tt.stageEndsAt = Number(ttDoc.stageEndsAt || 0);
+            state.tt.turnPoints = ttDoc.turnPoints && typeof ttDoc.turnPoints === "object" ? { ...ttDoc.turnPoints } : {};
+            state.tt.fooledCount = Number(ttDoc.fooledCount || 0);
+            state.tt.scores = ttDoc.scores && typeof ttDoc.scores === "object" ? { ...ttDoc.scores } : {};
+            state.tt.chatMessages = Array.isArray(ttDoc.chatMessages) ? ttDoc.chatMessages : [];
+            state.tt.turnHistory = Array.isArray(ttDoc.turnHistory) ? ttDoc.turnHistory : [];
+            state.tt.winnerIds = Array.isArray(ttDoc.winnerIds) ? ttDoc.winnerIds : [];
+            state.tt.winners = ttDoc.winners && typeof ttDoc.winners === "object" ? ttDoc.winners : {};
+
+            if (incoming.phase === "tt_playing") {
+              if (stageChanged) {
+                state.tt.lastStageSfxKey = stageKey;
+                if (state.tt.stage === "writing") {
+                  state.ttDrafts = ["", "", ""];
+                  state.ttLieSelection = 2;
+                  state.ttValidationError = "";
+                  state.ttChatDraft = "";
+                  state.ttScoresModalOpen = false;
+                  window.scrollTo(0, 0);
+                  if (!wasResumingOnline && state.tt.speakerId === activeId) {
+                    soundFx.playTtYourTurn();
+                    triggerHaptic([110, 50, 110]);
+                  }
+                } else if (state.tt.stage === "voting") {
+                  state.ttValidationError = "";
+                  window.scrollTo(0, 0);
+                  if (!wasResumingOnline) {
+                    soundFx.playTtVoteAlert();
+                    triggerHaptic(75);
+                  }
+                } else if (state.tt.stage === "reveal") {
+                  state.ttValidationError = "";
+                  window.scrollTo(0, 0);
+                  if (!wasResumingOnline) {
+                    soundFx.playTtReveal();
+                    triggerHaptic([60, 40, 90]);
+                  }
+                }
+              }
+
+              const votesNowLen = Object.keys(state.tt.votes).length;
+              if (votesNowLen > prevTtVotesLen && prevTtStage === "voting" && !stageChanged) {
+                soundFx.playPop();
+              }
+
+              // Host auto-advances Voting -> Reveal as soon as all guessers have voted
+              const ordered = getOrderedRoomPlayers(incoming);
+              const guesserIds = ordered.map((p) => p.id).filter((pid) => pid && pid !== state.tt.speakerId);
+              const allGuessed = guesserIds.length > 0 && guesserIds.every((pid) => {
+                const v = state.tt.votes[pid];
+                return v === 0 || v === 1 || v === 2;
+              });
+              if (incoming.hostId === activeId && state.tt.stage === "voting" && allGuessed) {
+                endOnlineTtVoting(roomCode, incoming);
+              }
+
+              startTtTimerLoop();
+
+              // Never interrupt the Spotlight Speaker's typing if only chat/reactions changed during Writing stage
+              const activeTagId = document.activeElement ? document.activeElement.id : "";
+              const isSpeakerTyping =
+                prevPhase === "tt_playing" &&
+                !stageChanged &&
+                state.tt.stage === "writing" &&
+                state.tt.speakerId === activeId &&
+                /^tt-stmt-[012]$/.test(activeTagId);
+              if (isSpeakerTyping && prevTtStage === state.tt.stage && prevTtRound === state.tt.round && prevTtTurn === state.tt.turnIndex) {
+                if (prevTtChatLen !== state.tt.chatMessages.length) {
+                  updateTtChatListDomOnly(state.tt.chatMessages);
+                }
+                saveGameState();
+                return;
+              }
+            } else {
+              stopTtTimers();
+              if (incoming.phase === "gameover" && prevPhase !== "gameover") {
+                soundFx.playVictory();
+                triggerHaptic([40, 40, 80]);
+              }
+            }
+
+            if (incoming.phase === "lobby" && incoming.recentReactions && typeof incoming.recentReactions === "object") {
+              const nowMs = Date.now();
+              for (const entry of Object.values(incoming.recentReactions)) {
+                if (!entry || !entry.id || seenLobbyReactionIds.has(entry.id)) continue;
+                seenLobbyReactionIds.add(entry.id);
+                const age = nowMs - (entry.createdAt || 0);
+                if ((prevPhase === "lobby" && age < 15000) || (prevPhase !== "lobby" && age < 4000)) {
+                  spawnFloatingReaction(entry.emoji || "🔥", entry.senderName || "");
+                }
+              }
+            }
+
+            render();
+            return;
+          }
+
+          stopTtTimers();
 
           if (incoming.gameType === "pictionary") {
             const wasResumingOnline = Boolean(pendingOnlineRestore && pendingOnlineRestore.roomCode === roomCode);
@@ -4923,11 +5282,12 @@
           const isKallanPolice = state.gameType === "kallan_police";
           const isImposter = state.gameType === "imposter";
           const isPictionary = state.gameType === "pictionary";
+          const isTwoTruths = state.gameType === "two_truths";
 
           const basePayload = {
             roomCode: code,
             hostId: myClientId,
-            gameType: isBingo ? "bingo" : isKallanPolice ? "kallan_police" : isImposter ? "imposter" : isPictionary ? "pictionary" : "npat",
+            gameType: isBingo ? "bingo" : isKallanPolice ? "kallan_police" : isImposter ? "imposter" : isPictionary ? "pictionary" : isTwoTruths ? "two_truths" : "npat",
             phase: "lobby",
             language: state.language,
             totalRounds: state.totalRounds,
@@ -5020,6 +5380,26 @@
               chatMessages: [],
               turnHistory: [],
               usedPictionaryWords: [],
+              winnerIds: [],
+              winners: {},
+            },
+            // Two Truths & One Lie room fields (stored cleanly inside room.twoTruths)
+            twoTruths: {
+              totalRounds: normalizeTtTotalRounds(state.ttTotalRounds),
+              round: 0,
+              turnIndex: 0,
+              turnOrder: [],
+              speakerId: "",
+              stage: "writing",
+              statements: [],
+              lieIndex: 0,
+              votes: {},
+              stageEndsAt: 0,
+              turnPoints: {},
+              fooledCount: 0,
+              scores: {},
+              chatMessages: [],
+              turnHistory: [],
               winnerIds: [],
               winners: {},
             },
@@ -5172,6 +5552,12 @@
                   render();
                   return;
                 }
+                if (data.gameType === "two_truths" && !existingPlayer && existingCount >= 12) {
+                  state.onlineBusy = false;
+                  state.onlineError = "This Two Truths room is full (max 12 players).";
+                  render();
+                  return;
+                }
                 const assignedAvatar =
                   existingPlayer && existingPlayer.avatar
                     ? existingPlayer.avatar
@@ -5223,6 +5609,12 @@
             if (localTabRoom.gameType === "pictionary" && !existingPlayer && existingCount >= 12) {
               state.onlineBusy = false;
               state.onlineError = "This Pictionary room is full (max 12 players).";
+              render();
+              return;
+            }
+            if (localTabRoom.gameType === "two_truths" && !existingPlayer && existingCount >= 12) {
+              state.onlineBusy = false;
+              state.onlineError = "This Two Truths room is full (max 12 players).";
               render();
               return;
             }
@@ -5570,6 +5962,7 @@
           stopKpTimers();
           stopImpTimers();
           stopPicTimers();
+          stopTtTimers();
           detachRoomListener();
           clearSavedGameState();
           state.room = null;
@@ -5578,6 +5971,12 @@
           state.pic = createInitialPicState(state.picTotalRounds, state.picDrawSeconds, state.picWordLang);
           state.picGuessDraft = "";
           state.picPrivateHint = "";
+          state.tt = createInitialTtState(state.ttTotalRounds);
+          state.ttDrafts = ["", "", ""];
+          state.ttLieSelection = 2;
+          state.ttValidationError = "";
+          state.ttChatDraft = "";
+          state.ttScoresModalOpen = false;
           state.submittedOnline = false;
           state.readyCountdownEndsAt = 0;
           state.reviewMenuOpen = false;
@@ -5619,6 +6018,7 @@
           stopKpTimers();
           stopImpTimers();
           stopPicTimers();
+          stopTtTimers();
           detachRoomListener();
           clearSavedGameState();
           state.room = null;
@@ -5632,6 +6032,12 @@
           state.pic = createInitialPicState(state.picTotalRounds, state.picDrawSeconds, state.picWordLang);
           state.picGuessDraft = "";
           state.picPrivateHint = "";
+          state.tt = createInitialTtState(state.ttTotalRounds);
+          state.ttDrafts = ["", "", ""];
+          state.ttLieSelection = 2;
+          state.ttValidationError = "";
+          state.ttChatDraft = "";
+          state.ttScoresModalOpen = false;
           clearReviewChatToasts();
           state.submittedOnline = false;
           state.paused = false;
@@ -5698,6 +6104,10 @@
           }
           if (state.gameType === "pictionary") {
             startLocalPicGame();
+            return;
+          }
+          if (state.gameType === "two_truths") {
+            startLocalTtGame();
             return;
           }
           const botAvatars = getBotAvatars(state.botCount);
@@ -10409,9 +10819,906 @@
         }
 
         // =====================================================================
+        // 6G. TWO TRUTHS & ONE LIE (രണ്ട് സത്യവും ഒരു നുണയും) ENGINE
+        // =====================================================================
+        let ttTickInterval = null;
+        let ttBotTimeouts = [];
+        let ttOnlineActionLock = false;
+
+        function stopTtTimers() {
+          if (ttTickInterval) {
+            clearInterval(ttTickInterval);
+            ttTickInterval = null;
+          }
+          ttBotTimeouts.forEach((id) => clearTimeout(id));
+          ttBotTimeouts = [];
+          ttOnlineActionLock = false;
+        }
+
+        function getLocalTtPlayerId() {
+          return state.mode === "online" ? localPlayerId : "human_1";
+        }
+
+        function shuffleTtStatements(s0, s1, s2, rawLieIdx) {
+          const lieNum = Number.isInteger(Number(rawLieIdx)) && Number(rawLieIdx) >= 0 && Number(rawLieIdx) <= 2
+            ? Number(rawLieIdx)
+            : 2;
+          const items = [
+            { text: String(s0 || "").trim(), isLie: lieNum === 0 },
+            { text: String(s1 || "").trim(), isLie: lieNum === 1 },
+            { text: String(s2 || "").trim(), isLie: lieNum === 2 },
+          ];
+          for (let i = items.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [items[i], items[j]] = [items[j], items[i]];
+          }
+          const lieIndex = items.findIndex((it) => it.isLie);
+          return {
+            statements: items.map((it) => it.text),
+            lieIndex: lieIndex >= 0 ? lieIndex : 0,
+          };
+        }
+
+        function computeTtTurnResults(players, speakerId, votesMap, lieIndex) {
+          const lieIdx = Number.isInteger(Number(lieIndex)) && Number(lieIndex) >= 0 && Number(lieIndex) <= 2
+            ? Number(lieIndex)
+            : 0;
+          const votes = votesMap && typeof votesMap === "object" ? votesMap : {};
+          const turnPoints = {};
+          let fooledCount = 0;
+          let correctCount = 0;
+          let totalGuessers = 0;
+
+          (Array.isArray(players) ? players : []).forEach((pl) => {
+            const pid = String(pl.id || pl.playerId || "");
+            if (!pid) return;
+            if (pid === speakerId) {
+              turnPoints[pid] = 0;
+              return;
+            }
+            totalGuessers += 1;
+            const rawVote = votes[pid];
+            const vote = rawVote !== undefined && rawVote !== null && Number.isInteger(Number(rawVote)) && Number(rawVote) >= 0 && Number(rawVote) <= 2
+              ? Number(rawVote)
+              : null;
+            if (vote === lieIdx) {
+              turnPoints[pid] = 400;
+              correctCount += 1;
+            } else if (vote !== null) {
+              turnPoints[pid] = -100;
+              fooledCount += 1;
+            } else {
+              // Did not vote
+              turnPoints[pid] = -100;
+            }
+          });
+
+          if (speakerId) {
+            turnPoints[speakerId] = fooledCount * 200;
+          }
+
+          return { turnPoints, fooledCount, correctCount, totalGuessers };
+        }
+
+        function buildTtStandingsList(players, scoresMap, turnHistory = []) {
+          const list = (Array.isArray(players) ? players : []).map((p, idx) => {
+            const pid = String(p.id || p.playerId || "");
+            const rawScore = scoresMap && scoresMap[pid] !== undefined ? Number(scoresMap[pid]) : 0;
+            const score = Number.isFinite(rawScore) ? rawScore : 0;
+            let correctGuesses = 0;
+            let fooledTotal = 0;
+            (Array.isArray(turnHistory) ? turnHistory : []).forEach((th) => {
+              if (!th) return;
+              if (th.speakerId === pid) {
+                fooledTotal += Number(th.fooledCount || 0);
+              } else if (th.turnPoints && Number(th.turnPoints[pid]) > 0) {
+                correctGuesses += 1;
+              }
+            });
+            return {
+              playerId: pid,
+              playerName: p.name || "Player",
+              avatar: getPlayerAvatar(p, idx),
+              isBot: Boolean(p.isBot),
+              totalScore: score,
+              correctGuesses,
+              fooledTotal,
+            };
+          });
+
+          list.sort((a, b) => {
+            if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+            if (b.fooledTotal !== a.fooledTotal) return b.fooledTotal - a.fooledTotal;
+            if (b.correctGuesses !== a.correctGuesses) return b.correctGuesses - a.correctGuesses;
+            return a.playerName.localeCompare(b.playerName);
+          });
+
+          let currentRank = 1;
+          list.forEach((item, idx) => {
+            if (idx > 0 && item.totalScore < list[idx - 1].totalScore) {
+              currentRank = idx + 1;
+            }
+            item.rank = currentRank;
+          });
+          return list;
+        }
+
+        function applyTtIdeaHelper() {
+          if (state.phase !== "tt_playing") return;
+          const idx = state.ttIdeaCursor % TT_IDEA_HELPER_SETS.length;
+          state.ttIdeaCursor += 1;
+          const preset = TT_IDEA_HELPER_SETS[idx];
+          state.ttDrafts = [...preset.statements];
+          state.ttLieSelection = preset.lieIndex;
+          state.ttValidationError = "";
+          soundFx.playPop();
+          render();
+        }
+
+        function updateTtChatListDomOnly(messages) {
+          const listEl = document.getElementById("tt-chat-list");
+          if (!listEl) return;
+          const msgs = (Array.isArray(messages) ? messages : []).slice(-40);
+          if (msgs.length === 0) {
+            listEl.innerHTML = `<p class="text-center text-slate-400 py-3">Reactions &amp; comments appear here...</p>`;
+            return;
+          }
+          listEl.innerHTML = msgs.map((m) => {
+            if (m.type === "system") {
+              return `<div class="rounded-md bg-slate-100/90 px-2.5 py-1 text-[11px] font-semibold text-slate-600">${escapeHtml(m.text)}</div>`;
+            }
+            return `
+              <div class="flex items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
+                <span class="text-sm leading-none shrink-0 mt-0.5" aria-hidden="true">${escapeHtml(m.avatar || "💬")}</span>
+                <div class="min-w-0 flex-1">
+                  <span class="font-bold text-slate-900">${escapeHtml(m.senderName || "Player")}:</span>
+                  <span class="text-slate-700 break-words ml-1">${escapeHtml(m.text)}</span>
+                </div>
+              </div>`;
+          }).join("");
+          listEl.scrollTop = listEl.scrollHeight;
+        }
+
+        function pickTtBotStatementSet(usedIndices = []) {
+          const usedSet = new Set(Array.isArray(usedIndices) ? usedIndices : []);
+          const available = [];
+          for (let i = 0; i < TT_BOT_STATEMENTS.length; i++) {
+            if (!usedSet.has(i)) available.push(i);
+          }
+          const pool = available.length > 0 ? available : TT_BOT_STATEMENTS.map((_, i) => i);
+          const pickedIdx = pool[Math.floor(Math.random() * pool.length)];
+          return {
+            set: TT_BOT_STATEMENTS[pickedIdx],
+            nextUsed: available.length > 0 ? [...usedSet, pickedIdx] : [pickedIdx],
+          };
+        }
+
+        // ---- Local Solo vs Smart Bots Two Truths Engine ----
+        function startLocalTtGame() {
+          stopReadyCountdown();
+          stopTimer();
+          stopBingoTimers();
+          stopKpTimers();
+          stopImpTimers();
+          stopPicTimers();
+          stopTtTimers();
+
+          const botCount = state.ttBotCount === 4 ? 4 : 3;
+          const totalRounds = normalizeTtTotalRounds(state.ttTotalRounds);
+          const botAvatars = getBotAvatars(botCount);
+          const players = [
+            { id: "human_1", name: state.soloName.trim() || "Player 1", avatar: state.playerAvatar || LOBBY_AVATARS[0], isBot: false },
+            ...Array.from({ length: botCount }, (_, i) => ({
+              id: `bot_${i + 1}`,
+              name: BOT_NAMES[i] || `Bot ${i + 1}`,
+              avatar: botAvatars[i] || LOBBY_AVATARS[(i + 1) % LOBBY_AVATARS.length],
+              isBot: true,
+            })),
+          ];
+
+          const scores = {};
+          players.forEach((p) => { scores[p.id] = 0; });
+
+          state.gameType = "two_truths";
+          state.mode = "solo";
+          state.activePlayers = players;
+          state.tt = createInitialTtState(totalRounds);
+          state.tt.players = players;
+          state.tt.turnOrder = players.map((p) => p.id);
+          state.tt.scores = scores;
+          state.ttDrafts = ["", "", ""];
+          state.ttLieSelection = 2;
+          state.ttValidationError = "";
+          state.ttChatDraft = "";
+          state.ttScoresModalOpen = false;
+          state.phase = "tt_playing";
+          window.scrollTo(0, 0);
+
+          beginLocalTtTurn(1, 0);
+        }
+
+        function beginLocalTtTurn(roundNum, turnIndex) {
+          stopTtTimers();
+          const tt = state.tt;
+          const speakerId = tt.turnOrder[turnIndex] || tt.players[0].id;
+          const speaker = tt.players.find((p) => p.id === speakerId) || tt.players[0];
+
+          tt.round = roundNum;
+          tt.turnIndex = turnIndex;
+          tt.speakerId = speakerId;
+          tt.stage = "writing";
+          tt.statements = [];
+          tt.lieIndex = 0;
+          tt.votes = {};
+          tt.turnPoints = {};
+          tt.fooledCount = 0;
+          tt.stageEndsAt = Date.now() + TT_WRITE_SECONDS * 1000;
+          tt.stageTimeLeft = TT_WRITE_SECONDS;
+          tt.chatMessages = [
+            {
+              id: `sys_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              type: "system",
+              text: `Round ${roundNum}/${tt.totalRounds} · ${speaker.name} is in the Spotlight!`,
+              createdAt: Date.now(),
+            },
+          ];
+
+          state.ttDrafts = ["", "", ""];
+          state.ttLieSelection = 2;
+          state.ttValidationError = "";
+          state.ttChatDraft = "";
+          state.ttScoresModalOpen = false;
+          window.scrollTo(0, 0);
+
+          if (speakerId === "human_1") {
+            soundFx.playTtYourTurn();
+            triggerHaptic([110, 50, 110]);
+          } else {
+            soundFx.playStart();
+          }
+
+          render();
+          startTtTimerLoop();
+          maybeScheduleTtBotBehavior();
+        }
+
+        function beginLocalTtVoting(shuffledObj) {
+          stopTtTimers();
+          const tt = state.tt;
+          if (tt.stage !== "writing") return;
+          const speaker = tt.players.find((p) => p.id === tt.speakerId);
+
+          tt.stage = "voting";
+          tt.statements = shuffledObj.statements;
+          tt.lieIndex = shuffledObj.lieIndex;
+          tt.votes = {};
+          tt.stageEndsAt = Date.now() + TT_VOTE_SECONDS * 1000;
+          tt.stageTimeLeft = TT_VOTE_SECONDS;
+          tt.chatMessages = [
+            ...tt.chatMessages.slice(-39),
+            {
+              id: `sys_vote_${Date.now()}`,
+              type: "system",
+              text: `🕵️ ${speaker ? speaker.name : "Speaker"}'s 3 statements are live! Spot the LIE in 30s!`,
+              createdAt: Date.now(),
+            },
+          ];
+
+          state.ttValidationError = "";
+          window.scrollTo(0, 0);
+          soundFx.playTtVoteAlert();
+          triggerHaptic(75);
+          render();
+          startTtTimerLoop();
+          maybeScheduleTtBotBehavior();
+        }
+
+        function maybeScheduleTtBotBehavior() {
+          ttBotTimeouts.forEach((id) => clearTimeout(id));
+          ttBotTimeouts = [];
+          if (state.mode !== "solo" || state.phase !== "tt_playing") return;
+
+          const tt = state.tt;
+          const speaker = tt.players.find((p) => p.id === tt.speakerId);
+          if (!speaker) return;
+
+          // Case 1: Bot is writing 2 truths & 1 lie
+          if (tt.stage === "writing" && speaker.isBot) {
+            const delay = 2200 + Math.floor(Math.random() * 1700);
+            const tId = setTimeout(() => {
+              if (state.phase !== "tt_playing" || state.tt.stage !== "writing" || state.tt.speakerId !== speaker.id) return;
+              const picked = pickTtBotStatementSet(state.tt.usedBotSetIndices);
+              state.tt.usedBotSetIndices = picked.nextUsed;
+              const s = picked.set;
+              const shuffled = shuffleTtStatements(s.statements[0], s.statements[1], s.statements[2], s.lieIndex);
+              beginLocalTtVoting(shuffled);
+            }, delay);
+            ttBotTimeouts.push(tId);
+            return;
+          }
+
+          // Case 2: Non-speaker bots send friendly encouragement while human writes
+          if (tt.stage === "writing" && !speaker.isBot) {
+            const bots = tt.players.filter((p) => p.isBot && p.id !== tt.speakerId);
+            if (bots.length > 0) {
+              const cheeringBot = bots[Math.floor(Math.random() * bots.length)];
+              const tCheer = setTimeout(() => {
+                if (state.phase !== "tt_playing" || state.tt.stage !== "writing") return;
+                const msgText = TT_QUICK_ENCOURAGEMENTS[Math.floor(Math.random() * TT_QUICK_ENCOURAGEMENTS.length)];
+                state.tt.chatMessages = [
+                  ...state.tt.chatMessages.slice(-39),
+                  {
+                    id: `bot_cheer_${Date.now()}`,
+                    type: "chat",
+                    senderId: cheeringBot.id,
+                    senderName: cheeringBot.name,
+                    avatar: cheeringBot.avatar,
+                    text: msgText,
+                    createdAt: Date.now(),
+                  },
+                ];
+                updateTtChatListDomOnly(state.tt.chatMessages);
+              }, 2600 + Math.floor(Math.random() * 2500));
+              ttBotTimeouts.push(tCheer);
+            }
+            return;
+          }
+
+          // Case 3: Bots vote on which statement is the Lie
+          if (tt.stage === "voting") {
+            const bots = tt.players.filter((p) => p.isBot && p.id !== tt.speakerId && state.tt.votes[p.id] === undefined);
+            bots.forEach((bot, idx) => {
+              const delay = 2000 + idx * 1400 + Math.floor(Math.random() * 1900);
+              const tVote = setTimeout(() => {
+                if (state.phase !== "tt_playing" || state.tt.stage !== "voting") return;
+                if (state.tt.votes[bot.id] !== undefined) return;
+                // Realistic ~55% chance to spot the Lie, ~45% chance to get fooled by one of the 2 Truths
+                const lieIdx = Number(state.tt.lieIndex);
+                const truthIndices = [0, 1, 2].filter((i) => i !== lieIdx);
+                const choice = Math.random() < 0.55
+                  ? lieIdx
+                  : truthIndices[Math.floor(Math.random() * truthIndices.length)];
+                processLocalTtVote(bot.id, choice);
+              }, delay);
+              ttBotTimeouts.push(tVote);
+            });
+          }
+        }
+
+        function processLocalTtVote(voterId, choiceIdx) {
+          const tt = state.tt;
+          if (state.phase !== "tt_playing" || tt.stage !== "voting") return;
+          if (voterId === tt.speakerId) return;
+          if (tt.votes[voterId] === 0 || tt.votes[voterId] === 1 || tt.votes[voterId] === 2) return;
+          const c = Number(choiceIdx);
+          if (![0, 1, 2].includes(c)) return;
+
+          tt.votes = { ...tt.votes, [voterId]: c };
+          if (voterId === "human_1") {
+            soundFx.playPop();
+            triggerHaptic(30);
+          }
+
+          const guessers = tt.players.filter((p) => p.id !== tt.speakerId);
+          const allVoted = guessers.length > 0 && guessers.every((p) => [0, 1, 2].includes(tt.votes[p.id]));
+          if (allVoted) {
+            finalizeLocalTtTurnReveal();
+            return;
+          }
+          render();
+        }
+
+        function finalizeLocalTtTurnReveal() {
+          stopTtTimers();
+          const tt = state.tt;
+          if (tt.stage !== "voting") return;
+
+          const { turnPoints, fooledCount, totalGuessers } = computeTtTurnResults(
+            tt.players,
+            tt.speakerId,
+            tt.votes,
+            tt.lieIndex
+          );
+
+          const nextScores = { ...(tt.scores || {}) };
+          tt.players.forEach((pl) => {
+            nextScores[pl.id] = Number(nextScores[pl.id] || 0) + Number(turnPoints[pl.id] || 0);
+          });
+
+          const speakerObj = tt.players.find((p) => p.id === tt.speakerId);
+          tt.turnPoints = turnPoints;
+          tt.fooledCount = fooledCount;
+          tt.scores = nextScores;
+          tt.turnHistory = [
+            ...tt.turnHistory,
+            {
+              turnNum: tt.turnHistory.length + 1,
+              round: tt.round,
+              speakerId: tt.speakerId,
+              speakerName: speakerObj ? speakerObj.name : "Speaker",
+              statements: [...tt.statements],
+              lieIndex: tt.lieIndex,
+              fooledCount,
+              totalGuessers,
+              turnPoints: { ...turnPoints },
+              votes: { ...tt.votes },
+            },
+          ];
+          tt.stage = "reveal";
+          tt.stageEndsAt = Date.now() + TT_REVEAL_SECONDS * 1000;
+          tt.stageTimeLeft = TT_REVEAL_SECONDS;
+          tt.chatMessages = [
+            ...tt.chatMessages.slice(-39),
+            {
+              id: `sys_rev_${Date.now()}`,
+              type: "system",
+              text: fooledCount > 0
+                ? `🎭 ${speakerObj ? speakerObj.name : "Speaker"} fooled ${fooledCount} player${fooledCount === 1 ? "" : "s"}! (+${fooledCount * 200} bluff pts)`
+                : `🕵️ Everyone caught ${speakerObj ? speakerObj.name : "Speaker"}'s Lie! (0 bluff pts)`,
+              createdAt: Date.now(),
+            },
+          ];
+
+          window.scrollTo(0, 0);
+          soundFx.playTtReveal();
+          triggerHaptic([60, 40, 90]);
+          render();
+          startTtTimerLoop();
+        }
+
+        function advanceLocalTtNextTurn() {
+          const tt = state.tt;
+          const nextTurnIdx = tt.turnIndex + 1;
+          if (nextTurnIdx < tt.turnOrder.length) {
+            beginLocalTtTurn(tt.round, nextTurnIdx);
+            return;
+          }
+          if (tt.round < tt.totalRounds) {
+            beginLocalTtTurn(tt.round + 1, 0);
+            return;
+          }
+
+          stopTtTimers();
+          const standings = buildTtStandingsList(tt.players, tt.scores, tt.turnHistory);
+          const winners = standings.filter((s) => s.rank === 1);
+          tt.winnerIds = winners.map((w) => w.playerId);
+          const winnersMap = {};
+          winners.forEach((w) => { winnersMap[w.playerId] = w; });
+          tt.winners = winnersMap;
+          state.phase = "gameover";
+          soundFx.playVictory();
+          triggerHaptic([40, 40, 80]);
+          render();
+        }
+
+        // ---- Online Two Truths & One Lie (Firebase Firestore & Tab Sync) ----
+        async function updateOnlineTtSettings(patchObj) {
+          if (!state.room || state.room.hostId !== myClientId) return;
+          const dotted = {};
+          Object.entries(patchObj || {}).forEach(([k, v]) => {
+            dotted[`twoTruths.${k}`] = v;
+          });
+          try {
+            await updateOnlineRoomDoc(state.room.roomCode, dotted);
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to update Two Truths settings.");
+            render();
+          }
+        }
+
+        async function startOnlineTtMatch() {
+          if (!state.room || state.room.hostId !== myClientId) return;
+          const r = state.room;
+          const players = getOrderedRoomPlayers(r);
+          if (players.length < 3 || players.length > 12) {
+            state.onlineError = "Two Truths & One Lie requires 3 to 12 players in the room.";
+            render();
+            return;
+          }
+          const ttCfg = r.twoTruths || {};
+          const totalRounds = normalizeTtTotalRounds(ttCfg.totalRounds || state.ttTotalRounds);
+          const turnOrder = players.map((p) => p.id);
+          const scores = {};
+          players.forEach((p) => { scores[p.id] = 0; });
+          const firstSpeakerId = turnOrder[0];
+
+          try {
+            await updateOnlineRoomDoc(r.roomCode, {
+              phase: "tt_playing",
+              twoTruths: {
+                totalRounds,
+                round: 1,
+                turnIndex: 0,
+                turnOrder,
+                speakerId: firstSpeakerId,
+                stage: "writing",
+                statements: [],
+                lieIndex: 0,
+                votes: {},
+                stageEndsAt: Date.now() + TT_WRITE_SECONDS * 1000,
+                turnPoints: {},
+                fooledCount: 0,
+                scores,
+                chatMessages: [
+                  {
+                    id: `sys_tt_start_${Date.now()}`,
+                    type: "system",
+                    text: `Round 1/${totalRounds} · ${players[0].name} is in the Spotlight!`,
+                    createdAt: Date.now(),
+                  },
+                ],
+                turnHistory: [],
+                winnerIds: [],
+                winners: {},
+              },
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to start Two Truths match.");
+            render();
+          }
+        }
+
+        async function submitTtStatements(autoSubmitOnTimeout = false) {
+          if (state.phase !== "tt_playing") return;
+          const isOnline = state.mode === "online" && state.room;
+          const myId = getLocalTtPlayerId();
+          const ttDoc = isOnline ? (state.room.twoTruths || {}) : state.tt;
+          if (ttDoc.stage !== "writing") return;
+          if (!autoSubmitOnTimeout && ttDoc.speakerId !== myId) return;
+          if (autoSubmitOnTimeout && isOnline && ttDoc.speakerId !== myId && state.room.hostId !== myId) return;
+
+          let s0 = String(state.ttDrafts[0] || "").trim();
+          let s1 = String(state.ttDrafts[1] || "").trim();
+          let s2 = String(state.ttDrafts[2] || "").trim();
+          let lieIdx = Number(state.ttLieSelection);
+
+          if (!autoSubmitOnTimeout) {
+            if (!s0 || !s1 || !s2) {
+              state.ttValidationError = "⚠️ ദയവായി മൂന്ന് കാര്യങ്ങളും എഴുതുക · Please fill in all 3 statements!";
+              soundFx.playValidationError();
+              triggerHaptic(90);
+              render();
+              const missingIdx = !s0 ? 0 : !s1 ? 1 : 2;
+              focusAndShakeInput(`tt-stmt-${missingIdx}`);
+              return;
+            }
+            if (![0, 1, 2].includes(lieIdx)) {
+              state.ttValidationError = "⚠️ ഏതാണ് നുണ എന്ന് തിരഞ്ഞെടുക്കുക · Please mark 1 statement as the Lie!";
+              soundFx.playValidationError();
+              triggerHaptic(90);
+              render();
+              return;
+            }
+          } else {
+            // Auto-fill any blanks from Idea Helper if timer ran out
+            if (!s0 || !s1 || !s2 || ![0, 1, 2].includes(lieIdx)) {
+              const preset = TT_IDEA_HELPER_SETS[Math.floor(Math.random() * TT_IDEA_HELPER_SETS.length)];
+              if (!s0) s0 = preset.statements[0];
+              if (!s1) s1 = preset.statements[1];
+              if (!s2) s2 = preset.statements[2];
+              if (![0, 1, 2].includes(lieIdx)) lieIdx = preset.lieIndex;
+            }
+          }
+
+          state.ttValidationError = "";
+          const shuffled = shuffleTtStatements(s0, s1, s2, lieIdx);
+
+          if (!isOnline) {
+            beginLocalTtVoting(shuffled);
+            return;
+          }
+
+          if (ttOnlineActionLock) return;
+          ttOnlineActionLock = true;
+          const ordered = getOrderedRoomPlayers(state.room);
+          const speakerObj = ordered.find((p) => p.id === ttDoc.speakerId);
+          const speakerName = (speakerObj && speakerObj.name) || "Speaker";
+
+          try {
+            await updateOnlineRoomDoc(state.room.roomCode, {
+              "twoTruths.stage": "voting",
+              "twoTruths.statements": shuffled.statements,
+              "twoTruths.lieIndex": shuffled.lieIndex,
+              "twoTruths.votes": {},
+              "twoTruths.stageEndsAt": Date.now() + TT_VOTE_SECONDS * 1000,
+              "twoTruths.chatMessages": createOnlineArrayUnion([
+                {
+                  id: `sys_vote_${Date.now()}`,
+                  type: "system",
+                  text: `🕵️ ${speakerName}'s 3 statements are live! Spot the LIE in 30s!`,
+                  createdAt: Date.now(),
+                },
+              ]),
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to submit statements.");
+            render();
+          } finally {
+            setTimeout(() => { ttOnlineActionLock = false; }, 350);
+          }
+        }
+
+        async function submitTtVote(choiceIdx) {
+          if (state.phase !== "tt_playing") return;
+          const c = Number(choiceIdx);
+          if (![0, 1, 2].includes(c)) return;
+          const myId = getLocalTtPlayerId();
+
+          if (state.mode !== "online" || !state.room) {
+            processLocalTtVote(myId, c);
+            return;
+          }
+
+          const r = state.room;
+          const ttDoc = r.twoTruths || {};
+          if (ttDoc.stage !== "voting") return;
+          if (ttDoc.speakerId === myId) return;
+          if (ttDoc.votes && [0, 1, 2].includes(ttDoc.votes[myId])) return;
+
+          soundFx.playPop();
+          triggerHaptic(30);
+          try {
+            await updateOnlineRoomDoc(r.roomCode, {
+              [`twoTruths.votes.${myId}`]: c,
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to submit vote.");
+            render();
+          }
+        }
+
+        async function sendTtChatOrReaction(rawText) {
+          if (state.phase !== "tt_playing") return;
+          const text = String(rawText || "").trim().slice(0, 140);
+          if (!text) return;
+          const myId = getLocalTtPlayerId();
+          const isOnline = state.mode === "online" && state.room;
+          const players = isOnline ? getOrderedRoomPlayers(state.room) : (state.tt.players || []);
+          const meIdx = players.findIndex((p) => p.id === myId);
+          const me = meIdx >= 0 ? players[meIdx] : null;
+          const msg = {
+            id: `ttc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            type: "chat",
+            senderId: myId,
+            senderName: (me && me.name) || (isOnline ? state.onlineName : state.soloName) || "Player",
+            avatar: getPlayerAvatar(me, meIdx >= 0 ? meIdx : 0),
+            text,
+            createdAt: Date.now(),
+          };
+
+          state.ttChatDraft = "";
+          const chatInp = document.getElementById("tt-chat-input");
+          if (chatInp) chatInp.value = "";
+          soundFx.playPop();
+
+          if (!isOnline) {
+            state.tt.chatMessages = [...state.tt.chatMessages.slice(-39), msg];
+            render();
+            return;
+          }
+
+          try {
+            await updateOnlineRoomDoc(state.room.roomCode, {
+              "twoTruths.chatMessages": createOnlineArrayUnion([msg]),
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to send message.");
+            render();
+          }
+        }
+
+        async function endOnlineTtVoting(roomCode, roomData) {
+          if (ttOnlineActionLock) return;
+          const r = roomData || state.room;
+          if (!r || !r.twoTruths || r.twoTruths.stage !== "voting") return;
+          if (r.hostId !== localPlayerId) return;
+          ttOnlineActionLock = true;
+
+          const ttDoc = r.twoTruths;
+          const players = getOrderedRoomPlayers(r);
+          const { turnPoints, fooledCount, totalGuessers } = computeTtTurnResults(
+            players,
+            ttDoc.speakerId,
+            ttDoc.votes || {},
+            ttDoc.lieIndex
+          );
+
+          const nextScores = { ...(ttDoc.scores || {}) };
+          players.forEach((pl) => {
+            nextScores[pl.id] = Number(nextScores[pl.id] || 0) + Number(turnPoints[pl.id] || 0);
+          });
+
+          const speakerObj = players.find((p) => p.id === ttDoc.speakerId);
+          const history = Array.isArray(ttDoc.turnHistory) ? [...ttDoc.turnHistory] : [];
+          history.push({
+            turnNum: history.length + 1,
+            round: Number(ttDoc.round || 1),
+            speakerId: ttDoc.speakerId || "",
+            speakerName: speakerObj ? speakerObj.name : "Speaker",
+            statements: Array.isArray(ttDoc.statements) ? [...ttDoc.statements] : [],
+            lieIndex: Number(ttDoc.lieIndex || 0),
+            fooledCount,
+            totalGuessers,
+            turnPoints,
+            votes: ttDoc.votes && typeof ttDoc.votes === "object" ? { ...ttDoc.votes } : {},
+          });
+
+          try {
+            await updateOnlineRoomDoc(roomCode, {
+              "twoTruths.stage": "reveal",
+              "twoTruths.stageEndsAt": Date.now() + TT_REVEAL_SECONDS * 1000,
+              "twoTruths.turnPoints": turnPoints,
+              "twoTruths.fooledCount": fooledCount,
+              "twoTruths.scores": nextScores,
+              "twoTruths.turnHistory": history,
+              "twoTruths.chatMessages": createOnlineArrayUnion([
+                {
+                  id: `sys_rev_${Date.now()}`,
+                  type: "system",
+                  text: fooledCount > 0
+                    ? `🎭 ${speakerObj ? speakerObj.name : "Speaker"} fooled ${fooledCount} player${fooledCount === 1 ? "" : "s"}! (+${fooledCount * 200} bluff pts)`
+                    : `🕵️ Everyone spotted ${speakerObj ? speakerObj.name : "Speaker"}'s Lie! (0 bluff pts)`,
+                  createdAt: Date.now(),
+                },
+              ]),
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to reveal Two Truths votes.");
+            render();
+          } finally {
+            setTimeout(() => { ttOnlineActionLock = false; }, 350);
+          }
+        }
+
+        async function advanceOnlineTtNextTurn(roomCode, roomData) {
+          if (ttOnlineActionLock) return;
+          const r = roomData || state.room;
+          if (!r || !r.twoTruths || r.twoTruths.stage !== "reveal") return;
+          if (r.hostId !== localPlayerId) return;
+          ttOnlineActionLock = true;
+
+          const ttDoc = r.twoTruths;
+          const players = getOrderedRoomPlayers(r);
+          const turnOrder = Array.isArray(ttDoc.turnOrder) && ttDoc.turnOrder.length > 0
+            ? ttDoc.turnOrder.filter((id) => players.some((p) => p.id === id))
+            : players.map((p) => p.id);
+          const currentRound = Number(ttDoc.round || 1);
+          const totalRounds = normalizeTtTotalRounds(ttDoc.totalRounds || state.ttTotalRounds);
+          const nextTurnIdx = Number(ttDoc.turnIndex || 0) + 1;
+
+          try {
+            if (nextTurnIdx < turnOrder.length || currentRound < totalRounds) {
+              const targetRound = nextTurnIdx < turnOrder.length ? currentRound : currentRound + 1;
+              const targetTurnIdx = nextTurnIdx < turnOrder.length ? nextTurnIdx : 0;
+              const nextSpeakerId = turnOrder[targetTurnIdx] || players[0].id;
+              const nextSpeaker = players.find((p) => p.id === nextSpeakerId) || players[0];
+
+              await updateOnlineRoomDoc(roomCode, {
+                "twoTruths.round": targetRound,
+                "twoTruths.turnIndex": targetTurnIdx,
+                "twoTruths.turnOrder": turnOrder,
+                "twoTruths.speakerId": nextSpeakerId,
+                "twoTruths.stage": "writing",
+                "twoTruths.statements": [],
+                "twoTruths.lieIndex": 0,
+                "twoTruths.votes": {},
+                "twoTruths.turnPoints": {},
+                "twoTruths.fooledCount": 0,
+                "twoTruths.stageEndsAt": Date.now() + TT_WRITE_SECONDS * 1000,
+                "twoTruths.chatMessages": [
+                  {
+                    id: `sys_turn_${Date.now()}`,
+                    type: "system",
+                    text: `Round ${targetRound}/${totalRounds} · ${nextSpeaker.name} is in the Spotlight!`,
+                    createdAt: Date.now(),
+                  },
+                ],
+              });
+            } else {
+              const standings = buildTtStandingsList(players, ttDoc.scores || {}, ttDoc.turnHistory || []);
+              const winners = standings.filter((s) => s.rank === 1);
+              const winnersMap = {};
+              winners.forEach((w) => { winnersMap[w.playerId] = w; });
+              await updateOnlineRoomDoc(roomCode, {
+                phase: "gameover",
+                "twoTruths.winnerIds": winners.map((w) => w.playerId),
+                "twoTruths.winners": winnersMap,
+              });
+            }
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to advance Two Truths turn.");
+            render();
+          } finally {
+            setTimeout(() => { ttOnlineActionLock = false; }, 350);
+          }
+        }
+
+        function startTtTimerLoop() {
+          if (ttTickInterval) clearInterval(ttTickInterval);
+          const tick = () => {
+            if (state.phase !== "tt_playing") {
+              stopTtTimers();
+              return;
+            }
+            const isOnline = state.mode === "online" && state.room && state.room.twoTruths;
+            const ttData = isOnline ? state.room.twoTruths : state.tt;
+            const endsAt = Number(ttData.stageEndsAt || 0);
+            const rem = endsAt > 0 ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0;
+            state.tt.stageTimeLeft = rem;
+
+            // Update timer badge, reveal countdown & progress bar surgically without interrupting input focus
+            const timerEl = document.getElementById("tt-timer-badge");
+            if (timerEl) {
+              timerEl.textContent = `${rem}s`;
+              timerEl.className = "inline-flex h-8 sm:h-9 items-center font-mono-tabular text-xs sm:text-sm font-extrabold px-2 sm:px-2.5 rounded-lg border whitespace-nowrap " +
+                (rem <= 8 && ttData.stage !== "reveal"
+                  ? "border-rose-300 bg-rose-50 text-rose-700"
+                  : "border-slate-200 bg-slate-50 text-slate-900");
+            }
+            const revealTimerEl = document.getElementById("tt-reveal-timer");
+            if (revealTimerEl) revealTimerEl.textContent = `${rem}s`;
+            const barEl = document.getElementById("tt-timer-bar");
+            if (barEl) {
+              const totalSec = ttData.stage === "writing"
+                ? TT_WRITE_SECONDS
+                : ttData.stage === "voting"
+                  ? TT_VOTE_SECONDS
+                  : TT_REVEAL_SECONDS;
+              const pct = Math.max(0, Math.min(100, (rem / Math.max(1, totalSec)) * 100));
+              barEl.style.width = `${pct}%`;
+            }
+
+            if (ttData.stage === "voting" && rem > 0 && rem <= 5 && rem !== lastUrgentSecond) {
+              lastUrgentSecond = rem;
+              soundFx.playUrgentTick();
+            }
+
+            if (endsAt > 0 && Date.now() >= endsAt) {
+              if (isOnline) {
+                const isHost = state.room.hostId === localPlayerId;
+                const isSpeaker = ttData.speakerId === localPlayerId;
+                if (ttData.stage === "writing" && (isSpeaker || isHost)) {
+                  submitTtStatements(true);
+                } else if (ttData.stage === "voting" && isHost) {
+                  endOnlineTtVoting(state.room.roomCode, state.room);
+                } else if (ttData.stage === "reveal" && isHost) {
+                  advanceOnlineTtNextTurn(state.room.roomCode, state.room);
+                }
+              } else {
+                if (ttData.stage === "writing") {
+                  submitTtStatements(true);
+                } else if (ttData.stage === "voting") {
+                  finalizeLocalTtTurnReveal();
+                } else if (ttData.stage === "reveal") {
+                  advanceLocalTtNextTurn();
+                }
+              }
+            }
+          };
+          tick();
+          ttTickInterval = setInterval(tick, 350);
+        }
+
+        // =====================================================================
         // 7. VIEW RENDERERS
         // =====================================================================
         function renderGameEmblem(gameType, sizeCls = "h-12 w-12") {
+          if (gameType === "two_truths") {
+            return `
+              <svg viewBox="0 0 64 64" class="${sizeCls} shrink-0" aria-hidden="true">
+                <rect x="4" y="6" width="56" height="52" rx="14" fill="#0F766E"></rect>
+                <rect x="9" y="11" width="46" height="42" rx="9" fill="#F0FDFA"></rect>
+                <circle cx="22" cy="24" r="5.5" fill="#10B981"></circle>
+                <path d="M19.5 24l1.7 1.8 3.3-3.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                <rect x="31" y="21.5" width="16" height="5" rx="2.5" fill="#99F6E4"></rect>
+                <circle cx="22" cy="34" r="5.5" fill="#10B981"></circle>
+                <path d="M19.5 34l1.7 1.8 3.3-3.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                <rect x="31" y="31.5" width="16" height="5" rx="2.5" fill="#99F6E4"></rect>
+                <circle cx="22" cy="44" r="5.5" fill="#E11D48"></circle>
+                <path d="M20 42l4 4m0-4l-4 4" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path>
+                <rect x="31" y="41.5" width="16" height="5" rx="2.5" fill="#FECDD3"></rect>
+              </svg>`;
+          }
           if (gameType === "pictionary") {
             return `
               <svg viewBox="0 0 64 64" class="${sizeCls} shrink-0" aria-hidden="true">
@@ -10578,6 +11885,16 @@
               subtitle: "ചിത്രം വരയ്ക്കുക, വാക്ക് കണ്ടുപിടിക്കുക · 2–12 Players",
               meta: "Solo vs Smart Bots · Online (2–12 Players)",
             },
+            {
+              id: "two_truths",
+              kicker: "Bluff & Spot · സത്യവും നുണയും",
+              kickerCls: "text-teal-700",
+              hoverBorder: "hover:border-teal-500/70 focus-visible:outline-teal-600",
+              ctaCls: "text-teal-700 group-hover:text-teal-800",
+              title: "രണ്ട് സത്യവും ഒരു നുണയും (Two Truths & One Lie)",
+              subtitle: "മൂന്ന് കാര്യങ്ങൾ പറയുക, ഏതാണ് നുണ എന്ന് കണ്ടെത്തുക · 3–12 Players",
+              meta: "Solo vs Smart Bots · Online (3–12 Players)",
+            },
           ];
 
           return `
@@ -10667,6 +11984,7 @@
           const isKp = state.gameType === "kallan_police";
           const isImp = state.gameType === "imposter";
           const isPic = state.gameType === "pictionary";
+          const isTt = state.gameType === "two_truths";
           const modeTab = (id, label) => `
             <button type="button" data-action="set-mode" data-mode="${id}"
               class="flex min-h-[42px] items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
@@ -10683,7 +12001,23 @@
                     class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
                 </div>
                 ${renderAvatarSelector(false)}
-                ${isPic ? `
+                ${isTt ? `
+                  <div class="space-y-3 border-t border-slate-100 pt-4">
+                    <div>
+                      <span class="block text-sm font-semibold text-slate-800">AI Bots at the Spotlight Table</span>
+                      <div class="mt-1.5 grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1">
+                        ${[3, 4].map((c) => `
+                          <button type="button" data-action="set-tt-bot-count" data-count="${c}"
+                            class="rounded-md py-2 text-xs font-semibold ${state.ttBotCount === c ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
+                            ${c} Bots (${c + 1} Players)
+                          </button>`).join("")}
+                      </div>
+                    </div>
+                    <div class="rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-3 text-xs text-teal-950 space-y-1">
+                      <p class="font-bold">Solo vs Smart Bots Ready · ${state.ttBotCount} Clever Bots</p>
+                      <p class="text-[11px] text-teal-900/90">Bots write hilarious Malayalam + English truths &amp; lies on their turn and vote realistically when you're in the Spotlight!</p>
+                    </div>
+                  </div>` : isPic ? `
                   <div class="space-y-3 border-t border-slate-100 pt-4">
                     <div>
                       <span class="block text-sm font-semibold text-slate-800">AI Bots at the Canvas</span>
@@ -10743,7 +12077,7 @@
                     </div>
                   </div>`}
               </div>`;
-          } else if (state.mode === "pass_and_play" && !isBingo && !isKp && !isImp && !isPic) {
+          } else if (state.mode === "pass_and_play" && !isBingo && !isKp && !isImp && !isPic && !isTt) {
             modePanel = `
               <div class="space-y-3 border-t border-slate-100 pt-5">
                 <div class="flex items-center justify-between">
@@ -10791,7 +12125,7 @@
                 <div class="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
                   <button type="button" data-action="create-online-room" ${state.onlineBusy ? "disabled" : ""}
                     class="min-h-[44px] rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors">
-                    ${state.onlineBusy ? "Connecting..." : (isBingo ? "Create Bingo Room" : isKp ? "Create Kallan Police Room" : isImp ? "Create Imposter Room" : isPic ? "Create Pictionary Room" : "Create Online Room")}
+                    ${state.onlineBusy ? "Connecting..." : (isBingo ? "Create Bingo Room" : isKp ? "Create Kallan Police Room" : isImp ? "Create Imposter Room" : isPic ? "Create Pictionary Room" : isTt ? "Create Two Truths Room" : "Create Online Room")}
                   </button>
                   <div>
                     <div class="flex gap-2">
@@ -10815,13 +12149,15 @@
                   </div>
                 </div>
                 <p class="text-xs text-slate-500">
-                  ${isPic
-                    ? "Supports 2 to 12 friends drawing & guessing live across phones or laptops via Firebase Firestore or same-browser Tab Sync."
-                    : isImp
-                      ? "Supports 4 to 12 friends (2 Imposters automatically with 8+ players) via Firebase Firestore or same-browser Tab Sync."
-                      : isKp
-                        ? "Supports 4 to 8 friends across phones, tablets, or laptops via Firebase Firestore or same-browser Tab Sync."
-                        : `Play across phones, tablets, or laptops in real time via Firebase Firestore (${escapeHtml(firebaseConfig.projectId)}) or same-browser Tab Sync.`}
+                  ${isTt
+                    ? "Supports 3 to 12 friends playing live across phones or laptops via Firebase Firestore or same-browser Tab Sync."
+                    : isPic
+                      ? "Supports 2 to 12 friends drawing & guessing live across phones or laptops via Firebase Firestore or same-browser Tab Sync."
+                      : isImp
+                        ? "Supports 4 to 12 friends (2 Imposters automatically with 8+ players) via Firebase Firestore or same-browser Tab Sync."
+                        : isKp
+                          ? "Supports 4 to 8 friends across phones, tablets, or laptops via Firebase Firestore or same-browser Tab Sync."
+                          : `Play across phones, tablets, or laptops in real time via Firebase Firestore (${escapeHtml(firebaseConfig.projectId)}) or same-browser Tab Sync.`}
                 </p>
               </div>`;
           }
@@ -10835,8 +12171,46 @@
           const activePicRounds = normalizePicTotalRounds(state.picTotalRounds);
           const activePicSec = normalizePicDrawSeconds(state.picDrawSeconds);
           const activePicLang = normalizePicWordLang(state.picWordLang);
+          const activeTtRounds = normalizeTtTotalRounds(state.ttTotalRounds);
 
-          const rulesCardHtml = isPic
+          const rulesCardHtml = isTt
+            ? `
+              <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900">2. Two Truths &amp; One Lie Settings</h2>
+                  <p class="mt-0.5 text-xs text-slate-500">60s Write · 30s Vote · 15s Reveal · Bilingual (ML + EN)</p>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="block text-xs font-semibold text-slate-600">Rounds · റൗണ്ടുകൾ</span>
+                    <span class="font-mono-tabular text-[11px] font-semibold text-teal-700">${activeTtRounds} ${activeTtRounds === 1 ? "Round" : "Rounds"} (1 turn each / round)</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select Two Truths rounds">
+                    ${[1, 2].map((r) => `
+                      <button type="button" data-action="set-tt-rounds" data-rounds="${r}"
+                        aria-pressed="${activeTtRounds === r}"
+                        class="rounded-md py-2.5 font-mono-tabular text-xs font-bold transition-colors ${
+                          activeTtRounds === r ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        }">
+                        ${r} ${r === 1 ? "Round" : "Rounds"}
+                      </button>`).join("")}
+                  </div>
+                </div>
+
+                <div class="space-y-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-600 leading-relaxed">
+                  <p><strong class="text-emerald-800">Spotting the Lie:</strong> Players who guess the Speaker's Lie earn <strong class="font-mono-tabular">+400 pts</strong>.</p>
+                  <p><strong class="text-rose-700">Fooled / No Vote:</strong> Picking a Truth or missing the 30s vote loses <strong class="font-mono-tabular text-rose-700">-100 pts</strong>.</p>
+                  <p><strong class="text-teal-800">Speaker Bluff Bonus:</strong> The Speaker earns <strong class="font-mono-tabular">+200 pts</strong> for every player fooled (<strong class="font-mono-tabular">0</strong> if everyone spots the Lie).</p>
+                </div>
+
+                ${state.mode !== "online" ? `
+                  <button type="button" data-action="start-local"
+                    class="min-h-[46px] w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
+                    Start Two Truths · കളി തുടങ്ങുക
+                  </button>` : ""}
+              </section>`
+            : isPic
             ? `
               <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
                 <div>
@@ -11175,30 +12549,34 @@
                 <section class="flex items-start gap-4 border-b border-slate-200 pb-5">
                   ${renderGameEmblem(state.gameType, "h-12 w-12 sm:h-14 sm:w-14")}
                   <div class="min-w-0">
-                    <p class="text-xs font-semibold tracking-wide ${isPic ? "text-violet-700" : isImp ? "text-rose-700" : isKp ? "text-blue-700" : isBingo ? "text-amber-700" : "text-emerald-700"}">
-                      ${isPic
-                        ? "ചിത്രം വരയ്ക്കുക, വാക്ക് കണ്ടുപിടിക്കുക · 2–12 Players"
-                        : isImp
-                          ? "സൂചന നൽകുക, ഒറ്റുകാരനെ കണ്ടെത്തുക · 4–12 Players"
-                          : isKp
-                            ? "രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് · 4–8 Players"
-                            : isBingo
-                              ? `ബിംഗോ · ${activeBingoCfg.mlTitle} (${activeBingoCfg.range}) · Classic & Party`
-                              : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
+                    <p class="text-xs font-semibold tracking-wide ${isTt ? "text-teal-700" : isPic ? "text-violet-700" : isImp ? "text-rose-700" : isKp ? "text-blue-700" : isBingo ? "text-amber-700" : "text-emerald-700"}">
+                      ${isTt
+                        ? "മൂന്ന് കാര്യങ്ങൾ പറയുക, ഏതാണ് നുണ എന്ന് കണ്ടെത്തുക · 3–12 Players"
+                        : isPic
+                          ? "ചിത്രം വരയ്ക്കുക, വാക്ക് കണ്ടുപിടിക്കുക · 2–12 Players"
+                          : isImp
+                            ? "സൂചന നൽകുക, ഒറ്റുകാരനെ കണ്ടെത്തുക · 4–12 Players"
+                            : isKp
+                              ? "രാജാവ് · മന്ത്രി · കള്ളൻ · പോലീസ് · 4–8 Players"
+                              : isBingo
+                                ? `ബിംഗോ · ${activeBingoCfg.mlTitle} (${activeBingoCfg.range}) · Classic & Party`
+                                : "പേര് · സ്ഥലം · മൃഗം · പൂവ് · സാധനം"}
                     </p>
                     <h1 class="mt-0.5 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                      ${isPic ? "വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ · Pictionary" : isImp ? "ഒറ്റുകാരൻ · Imposter / Spy" : isKp ? "കള്ളൻ പോലീസ് · Kallan Police" : isBingo ? "ബിംഗോ · Bingo" : "പേര് സാധനം മൃഗം സ്ഥലം"}
+                      ${isTt ? "രണ്ട് സത്യവും ഒരു നുണയും · Two Truths & One Lie" : isPic ? "വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ · Pictionary" : isImp ? "ഒറ്റുകാരൻ · Imposter / Spy" : isKp ? "കള്ളൻ പോലീസ് · Kallan Police" : isBingo ? "ബിംഗോ · Bingo" : "പേര് സാധനം മൃഗം സ്ഥലം"}
                     </h1>
                     <p class="mt-1 text-xs sm:text-sm text-slate-600">
-                      ${isPic
-                        ? `${activePicRounds} Rounds · ${activePicSec}s draw timer · ${activePicLang === "bilingual" ? "Bilingual (ML + EN)" : activePicLang === "malayalam" ? "മലയാളം മാത്രം" : "English Only"}`
-                        : isImp
-                          ? `${activeImpRounds} Rounds · ${activeImpCatObj.en} · +500 pts catch · +1000 pts spy escape`
-                          : isKp
-                            ? `${activeKpRounds} Rounds · Secret chit flip · Catch the Kallan or lose 500 pts!`
-                            : isBingo
-                              ? `${activeBingoCfg.title} grid (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win`
-                              : "Name, Place, Animal, Thing · 10 pts unique · 5 pts shared · 0 pts blank"}
+                      ${isTt
+                        ? `${activeTtRounds} ${activeTtRounds === 1 ? "Round" : "Rounds"} · 60s write · 30s vote · +400 spot Lie · +200/fooled bluff`
+                        : isPic
+                          ? `${activePicRounds} Rounds · ${activePicSec}s draw timer · ${activePicLang === "bilingual" ? "Bilingual (ML + EN)" : activePicLang === "malayalam" ? "മലയാളം മാത്രം" : "English Only"}`
+                          : isImp
+                            ? `${activeImpRounds} Rounds · ${activeImpCatObj.en} · +500 pts catch · +1000 pts spy escape`
+                            : isKp
+                              ? `${activeKpRounds} Rounds · Secret chit flip · Catch the Kallan or lose 500 pts!`
+                              : isBingo
+                                ? `${activeBingoCfg.title} grid (${activeBingoCfg.range}) · Complete ${activeBingoCfg.targetLines} lines to win`
+                                : "Name, Place, Animal, Thing · 10 pts unique · 5 pts shared · 0 pts blank"}
                     </p>
                   </div>
                 </section>
@@ -11208,9 +12586,9 @@
                   <section class="space-y-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs lg:col-span-7">
                     <div>
                       <h2 class="text-sm font-bold text-slate-900">1. Choose Play Mode</h2>
-                      <div class="mt-3 grid ${isBingo || isKp || isImp || isPic ? "grid-cols-2" : "grid-cols-3"} gap-1 rounded-lg bg-slate-100 p-1">
-                        ${modeTab("solo", isPic ? "Solo vs Smart Bots" : "Solo vs Bot")}
-                        ${!isBingo && !isKp && !isImp && !isPic ? modeTab("pass_and_play", "Pass & Play") : ""}
+                      <div class="mt-3 grid ${isBingo || isKp || isImp || isPic || isTt ? "grid-cols-2" : "grid-cols-3"} gap-1 rounded-lg bg-slate-100 p-1">
+                        ${modeTab("solo", isPic || isTt ? "Solo vs Smart Bots" : "Solo vs Bot")}
+                        ${!isBingo && !isKp && !isImp && !isPic && !isTt ? modeTab("pass_and_play", "Pass & Play") : ""}
                         ${modeTab("online", "Online Room")}
                       </div>
                     </div>
@@ -11222,15 +12600,17 @@
               </div>
 
               <p class="mt-8 pt-2 text-center text-xs text-slate-500">
-                ${isPic
-                  ? "Draw on mobile touch or mouse · Guess in English or മലയാളം · Works across Solo vs Smart Bots & Online (2–12P)"
-                  : isImp
-                    ? "Give clever 1–2 word clues without giving away the secret word · Vote out the Spy · Works across Solo (4–5P) & Online (4–12P)"
-                    : isKp
-                      ? "Flip your secret paper chit · Police has 35s to catch the Kallan · Works across Solo (4P) & Online (4–8P)"
-                      : isBingo
-                        ? `Tap to fill ${activeBingoCfg.range} or Auto-Fill · Complete ${activeBingoCfg.targetLines} lines to win · Works across Solo & Online rooms`
-                        : "Enter to jump between categories · Esc to pause · Works with English or Malayalam input"}
+                ${isTt
+                  ? "Write 2 truths &amp; 1 clever lie · Vote out the lie · Works across Solo vs Smart Bots &amp; Online (3–12P)"
+                  : isPic
+                    ? "Draw on mobile touch or mouse · Guess in English or മലയാളം · Works across Solo vs Smart Bots & Online (2–12P)"
+                    : isImp
+                      ? "Give clever 1–2 word clues without giving away the secret word · Vote out the Spy · Works across Solo (4–5P) & Online (4–12P)"
+                      : isKp
+                        ? "Flip your secret paper chit · Police has 35s to catch the Kallan · Works across Solo (4P) & Online (4–8P)"
+                        : isBingo
+                          ? `Tap to fill ${activeBingoCfg.range} or Auto-Fill · Complete ${activeBingoCfg.targetLines} lines to win · Works across Solo & Online rooms`
+                          : "Enter to jump between categories · Esc to pause · Works with English or Malayalam input"}
               </p>
             </main>`;
         }
@@ -11255,7 +12635,7 @@
 
                 <form id="quick-join-form" class="p-5 space-y-4">
                   <p class="text-xs text-slate-600">
-                    Enter any room code — you will automatically join the host's game (Word Game, Bingo, Kallan Police, Imposter, or Pictionary).
+                    Enter any room code — you will automatically join the host's game (Word Game, Bingo, Kallan Police, Imposter, Pictionary, or Two Truths).
                   </p>
 
                   <div>
@@ -11317,6 +12697,7 @@
           const isKpRoom = r.gameType === "kallan_police";
           const isImpRoom = r.gameType === "imposter";
           const isPicRoom = r.gameType === "pictionary";
+          const isTtRoom = r.gameType === "two_truths";
           const bingoGridSize = normalizeBingoGridSize(r.gridSize || state.bingoGridSize);
           const bingoGridCfg = getBingoGridConfig(bingoGridSize);
           const bingoSub = r.bingoSubMode === "party" ? "party" : "classic";
@@ -11329,10 +12710,13 @@
           const picTotalRounds = normalizePicTotalRounds(picCfg.totalRounds || state.picTotalRounds);
           const picDrawSec = normalizePicDrawSeconds(picCfg.drawSeconds || state.picDrawSeconds);
           const picWordLang = normalizePicWordLang(picCfg.wordLang || state.picWordLang);
+          const ttCfg = r.twoTruths && typeof r.twoTruths === "object" ? r.twoTruths : {};
+          const ttTotalRounds = normalizeTtTotalRounds(ttCfg.totalRounds || state.ttTotalRounds);
           const players = getOrderedRoomPlayers(r);
           const kpCanStart = players.length >= 4 && players.length <= 8;
           const impCanStart = players.length >= 4 && players.length <= 12;
           const picCanStart = players.length >= 2 && players.length <= 12;
+          const ttCanStart = players.length >= 3 && players.length <= 12;
           const kpActiveRoles = getKpRolesForCount(Math.max(4, Math.min(8, players.length)));
           const isHost = r.hostId === myClientId;
           const readyCount = players.filter((p) => Boolean(p.ready)).length;
@@ -11352,20 +12736,22 @@
               <section class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <p class="text-xs font-semibold ${isPicRoom ? "text-violet-700" : isImpRoom ? "text-rose-700" : "text-emerald-700"}">
-                      ${isPicRoom ? "വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ · Pictionary Lobby" : isImpRoom ? "ഒറ്റുകാരൻ · Imposter / Spy Lobby" : isKpRoom ? "കള്ളൻ പോലീസ് · Kallan Police Lobby" : isBingoRoom ? "ബിംഗോ · Online Bingo Lobby" : "Online Multiplayer Lobby"} · ${state.usingTabSync ? "Tab Sync" : "Firebase Firestore"}
+                    <p class="text-xs font-semibold ${isTtRoom ? "text-teal-700" : isPicRoom ? "text-violet-700" : isImpRoom ? "text-rose-700" : "text-emerald-700"}">
+                      ${isTtRoom ? "രണ്ട് സത്യവും ഒരു നുണയും · Two Truths Lobby" : isPicRoom ? "വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ · Pictionary Lobby" : isImpRoom ? "ഒറ്റുകാരൻ · Imposter / Spy Lobby" : isKpRoom ? "കള്ളൻ പോലീസ് · Kallan Police Lobby" : isBingoRoom ? "ബിംഗോ · Online Bingo Lobby" : "Online Multiplayer Lobby"} · ${state.usingTabSync ? "Tab Sync" : "Firebase Firestore"}
                     </p>
                     <h1 class="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-slate-900">Room ${escapeHtml(r.roomCode)}</h1>
                     <p class="mt-0.5 text-xs text-slate-500 font-mono-tabular">
-                      ${isPicRoom
-                        ? `${picTotalRounds} rounds · ${picDrawSec}s draw time · ${picWordLang === "bilingual" ? "ML + EN" : picWordLang === "malayalam" ? "മലയാളം" : "English"} · 2–12 players (${players.length} joined)`
-                        : isImpRoom
-                          ? `${impTotalRounds} rounds · ${impCatObj.en} · 4–12 players (${players.length} joined · ${players.length >= 8 ? "2 Imposters" : "1 Imposter"})`
-                          : isKpRoom
-                            ? `${kpTotalRounds} rounds · 4–8 players (${players.length} joined) · 35s Police timer`
-                            : isBingoRoom
-                              ? `${bingoGridCfg.title} (${bingoGridCfg.range}) · ${bingoGridCfg.targetLines} lines to win · ${bingoSub === "party" ? "Auto-Caller Party (5s)" : `Classic Turn-Based (${bingoTurnSec}s turn)`}`
-                              : `${r.totalRounds} rounds · ${r.timerSeconds}s per round · ${r.letterMode === "manual" ? `Starting: ${escapeHtml(r.manualLetter || r.targetLetter || getDefaultLetter(r.language))}` : (r.language === "malayalam" ? "Random Malayalam letter" : "Random letter")}`}
+                      ${isTtRoom
+                        ? `${ttTotalRounds} ${ttTotalRounds === 1 ? "round" : "rounds"} · 60s write · 30s vote · 3–12 players (${players.length} joined)`
+                        : isPicRoom
+                          ? `${picTotalRounds} rounds · ${picDrawSec}s draw time · ${picWordLang === "bilingual" ? "ML + EN" : picWordLang === "malayalam" ? "മലയാളം" : "English"} · 2–12 players (${players.length} joined)`
+                          : isImpRoom
+                            ? `${impTotalRounds} rounds · ${impCatObj.en} · 4–12 players (${players.length} joined · ${players.length >= 8 ? "2 Imposters" : "1 Imposter"})`
+                            : isKpRoom
+                              ? `${kpTotalRounds} rounds · 4–8 players (${players.length} joined) · 35s Police timer`
+                              : isBingoRoom
+                                ? `${bingoGridCfg.title} (${bingoGridCfg.range}) · ${bingoGridCfg.targetLines} lines to win · ${bingoSub === "party" ? "Auto-Caller Party (5s)" : `Classic Turn-Based (${bingoTurnSec}s turn)`}`
+                                : `${r.totalRounds} rounds · ${r.timerSeconds}s per round · ${r.letterMode === "manual" ? `Starting: ${escapeHtml(r.manualLetter || r.targetLetter || getDefaultLetter(r.language))}` : (r.language === "malayalam" ? "Random Malayalam letter" : "Random letter")}`}
                     </p>
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -11389,7 +12775,7 @@
                   <section id="lobby-players-card" class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h2 class="font-display text-base font-extrabold text-slate-900">Connected Players (${players.length}${isPicRoom || isImpRoom ? "/12" : isKpRoom ? "/8" : ""})</h2>
+                        <h2 class="font-display text-base font-extrabold text-slate-900">Connected Players (${players.length}${isTtRoom || isPicRoom || isImpRoom ? "/12" : isKpRoom ? "/8" : ""})</h2>
                         <p class="text-xs text-slate-500">Tap your avatar to customize it and toggle Ready when you're set.</p>
                       </div>
                       <span class="rounded-md border px-2.5 py-1 font-mono-tabular text-xs font-bold ${
@@ -11640,13 +13026,41 @@
                           </p>` : ""}
                       </div>` : ""}
 
+                    ${isTtRoom ? `
+                      <div class="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="text-xs font-bold text-slate-800">Two Truths &amp; One Lie · രണ്ട് സത്യവും ഒരു നുണയും</span>
+                          <span class="text-[11px] font-medium text-slate-500">${isHost ? "Room Admin controls" : "Selected by Room Admin"}</span>
+                        </div>
+                        ${isHost ? `
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-slate-600">Total Rounds</span>
+                            <div class="inline-flex gap-1 rounded-lg bg-slate-200/70 p-0.5">
+                              ${[1, 2].map((numR) => `
+                                <button type="button" data-action="lobby-tt-rounds" data-rounds="${numR}"
+                                  class="rounded-md px-3 py-1 font-mono-tabular text-xs font-bold ${ttTotalRounds === numR ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
+                                  ${numR} ${numR === 1 ? "Round" : "Rounds"}
+                                </button>`).join("")}
+                            </div>
+                          </div>` : `
+                          <p class="text-xs font-semibold text-slate-700">${ttTotalRounds} ${ttTotalRounds === 1 ? "Round" : "Rounds"} · 60s write · 30s vote · 15s reveal</p>`}
+                        ${!ttCanStart ? `
+                          <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                            Waiting for ${3 - players.length} more ${3 - players.length === 1 ? "player" : "players"} to join (3–12 players required).
+                          </p>` : ""}
+                      </div>` : ""}
+
                     <p class="text-xs text-slate-500">
                       Share code <span class="font-mono-tabular font-bold text-slate-800">${escapeHtml(r.roomCode)}</span> with friends on any device to join this lobby.
                     </p>
 
                     <div class="flex flex-col gap-3 pt-1 sm:flex-row">
                       ${isHost
-                        ? (isPicRoom
+                        ? (isTtRoom
+                            ? `<button type="button" data-action="start-online-tt" ${ttCanStart ? "" : "disabled"} class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors">
+                                Start Two Truths · ${ttTotalRounds} ${ttTotalRounds === 1 ? "Round" : "Rounds"} (${players.length}/3–12 Players)
+                              </button>`
+                            : isPicRoom
                             ? `<button type="button" data-action="start-online-pic" ${picCanStart ? "" : "disabled"} class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors">
                                 Start Pictionary · ${picTotalRounds} Rounds (${players.length}/2–12 Players)
                               </button>`
@@ -11665,7 +13079,7 @@
                             : `<button type="button" data-action="start-online-round" class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
                                 Start Round 1${players.length > 1 ? ` (${readyCount}/${players.length} Ready)` : ""}
                               </button>`)
-                        : `<div class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600">Waiting for host to start${isPicRoom ? " Pictionary" : isImpRoom ? " Imposter / Spy" : isKpRoom ? " Kallan Police" : isBingoRoom ? " Bingo" : " Round 1"}...</div>`}
+                        : `<div class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600">Waiting for host to start${isTtRoom ? " Two Truths &amp; One Lie" : isPicRoom ? " Pictionary" : isImpRoom ? " Imposter / Spy" : isKpRoom ? " Kallan Police" : isBingoRoom ? " Bingo" : " Round 1"}...</div>`}
                       <button type="button" data-action="leave-online-room" class="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">Leave Room</button>
                     </div>
                   </section>
@@ -13106,6 +14520,458 @@
             </main>
             ${stageModalHtml}
             ${scoresModalHtml}`;
+        }
+
+        function renderTtPlaying() {
+          const isOnline = state.mode === "online" && state.room && state.room.twoTruths;
+          const tt = isOnline ? state.room.twoTruths : state.tt;
+          const players = isOnline ? getOrderedRoomPlayers(state.room) : (Array.isArray(state.tt.players) ? state.tt.players : []);
+          const myId = getLocalTtPlayerId();
+          const isHost = !isOnline || state.room.hostId === myId;
+          const speakerId = tt.speakerId || (players[0] && players[0].id) || "";
+          const isSpeaker = speakerId === myId;
+          const speakerIdx = Math.max(0, players.findIndex((p) => p.id === speakerId));
+          const speaker = players[speakerIdx] || { id: speakerId, name: "Speaker", avatar: "🎭" };
+          const speakerAvatar = getPlayerAvatar(speaker, speakerIdx);
+
+          const totalRounds = normalizeTtTotalRounds(tt.totalRounds || state.ttTotalRounds);
+          const roundNum = Number(tt.round || 1);
+          const turnOrder = Array.isArray(tt.turnOrder) && tt.turnOrder.length > 0 ? tt.turnOrder : players.map((p) => p.id);
+          const turnCount = Math.max(1, turnOrder.length);
+          const turnNum = Math.min(turnCount, Number(tt.turnIndex || 0) + 1);
+          const stage = tt.stage || "writing";
+
+          const endsAt = Number(tt.stageEndsAt || 0);
+          const timeLeft = endsAt > 0 ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : Number(state.tt.stageTimeLeft || 0);
+          const totalStageSec = stage === "writing" ? TT_WRITE_SECONDS : stage === "voting" ? TT_VOTE_SECONDS : TT_REVEAL_SECONDS;
+          const barPct = Math.max(0, Math.min(100, (timeLeft / Math.max(1, totalStageSec)) * 100));
+
+          const statements = Array.isArray(tt.statements) ? tt.statements : [];
+          const lieIndex = Number.isInteger(Number(tt.lieIndex)) ? Number(tt.lieIndex) : 0;
+          const votes = tt.votes && typeof tt.votes === "object" ? tt.votes : {};
+          const turnPoints = tt.turnPoints && typeof tt.turnPoints === "object" ? tt.turnPoints : {};
+          const standings = buildTtStandingsList(players, tt.scores || {}, tt.turnHistory || []);
+          const chatMessages = Array.isArray(tt.chatMessages) ? tt.chatMessages.slice(-40) : [];
+
+          const guessers = players.filter((p) => p.id !== speakerId);
+          const votedCount = guessers.filter((p) => [0, 1, 2].includes(votes[p.id])).length;
+          const myVote = [0, 1, 2].includes(votes[myId]) ? Number(votes[myId]) : null;
+          const hasVoted = myVote !== null;
+
+          const chatListHtml = chatMessages.length === 0
+            ? `<p class="text-center text-slate-400 py-3">Reactions &amp; comments appear here...</p>`
+            : chatMessages.map((m) => {
+                if (m.type === "system") {
+                  return `<div class="rounded-md bg-slate-100/90 px-2.5 py-1 text-[11px] font-semibold text-slate-600">${escapeHtml(m.text)}</div>`;
+                }
+                return `
+                  <div class="flex items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
+                    <span class="text-sm leading-none shrink-0 mt-0.5" aria-hidden="true">${escapeHtml(m.avatar || "💬")}</span>
+                    <div class="min-w-0 flex-1">
+                      <span class="font-bold text-slate-900">${escapeHtml(m.senderName || "Player")}:</span>
+                      <span class="text-slate-700 break-words ml-1">${escapeHtml(m.text)}</span>
+                    </div>
+                  </div>`;
+              }).join("");
+
+          const chatPanelHtml = `
+            <section aria-label="Turn Chat & Reactions" class="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+              <div class="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
+                <h2 class="font-display text-xs sm:text-sm font-extrabold text-slate-900">Turn Chat &amp; Reactions · അഭിപ്രായങ്ങൾ</h2>
+                <span class="font-mono-tabular text-[11px] font-semibold text-slate-500">${chatMessages.length} msgs</span>
+              </div>
+              <div id="tt-chat-list" class="max-h-44 sm:max-h-52 min-h-[84px] overflow-y-auto px-3 py-2.5 space-y-1.5 text-xs bg-white">
+                ${chatListHtml}
+              </div>
+              <div class="border-t border-slate-100 bg-slate-50/40 px-3 py-2 flex flex-wrap gap-1.5">
+                ${(stage === "writing" ? TT_QUICK_ENCOURAGEMENTS : TT_REVEAL_REACTIONS).map((chip) => `
+                  <button type="button" data-action="tt-send-reaction" data-text="${escapeHtml(chip)}"
+                    class="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-teal-400 hover:bg-teal-50 hover:text-teal-900 transition-colors">
+                    ${escapeHtml(chip)}
+                  </button>`).join("")}
+              </div>
+              <form id="tt-chat-form" class="border-t border-slate-200 bg-slate-50/70 p-2.5 flex items-center gap-2">
+                <input id="tt-chat-input" type="text" maxlength="140" autocomplete="off"
+                  placeholder="Write a reaction or comment..."
+                  value="${escapeHtml(state.ttChatDraft || "")}"
+                  class="min-h-[40px] flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20" />
+                <button type="submit"
+                  class="min-h-[40px] shrink-0 rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-white hover:bg-teal-800 transition-colors">
+                  Send
+                </button>
+              </form>
+            </section>`;
+
+          let stageBodyHtml = "";
+
+          if (stage === "writing") {
+            if (isSpeaker) {
+              stageBodyHtml = `
+                <section class="rounded-2xl border border-teal-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+                  <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+                    <div>
+                      <p class="text-[11px] font-bold uppercase tracking-wider text-teal-700">🎭 Spotlight Turn · നിങ്ങളുടെ ഊഴം</p>
+                      <h1 class="mt-0.5 font-display text-lg sm:text-2xl font-extrabold text-slate-900">
+                        Write 2 Truths &amp; 1 Lie · 2 സത്യവും 1 നുണയും എഴുതുക
+                      </h1>
+                      <p class="mt-0.5 text-xs text-slate-600">
+                        Enter 3 statements below (Malayalam, English, or Manglish) and mark which one is the <strong>Lie</strong>. Order shuffles automatically!
+                      </p>
+                    </div>
+                    <button type="button" data-action="tt-idea-helper"
+                      class="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 shadow-xs hover:bg-amber-100 active:scale-[0.98] transition-all">
+                      <span>💡 Idea Helper</span>
+                    </button>
+                  </div>
+
+                  <div class="space-y-3">
+                    ${[0, 1, 2].map((idx) => {
+                      const isLie = Number(state.ttLieSelection) === idx;
+                      return `
+                        <div class="rounded-xl border p-3 sm:p-3.5 transition-colors ${
+                          isLie ? "border-rose-300 bg-rose-50/45" : "border-slate-200 bg-slate-50/50"
+                        }">
+                          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <label for="tt-stmt-${idx}" class="text-xs font-bold text-slate-800">
+                              Statement ${idx + 1} · വാചകം ${idx + 1}
+                            </label>
+                            <button type="button" data-action="tt-mark-lie" data-idx="${idx}"
+                              aria-pressed="${isLie}"
+                              class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                isLie
+                                  ? "border-rose-600 bg-rose-600 text-white shadow-xs"
+                                  : "border-slate-300 bg-white text-slate-700 hover:border-rose-400 hover:text-rose-700"
+                              }">
+                              <span>${isLie ? "🕵️ ഇതാണ് നുണ · Marked as LIE" : "Mark as Lie · നുണയായി തിരഞ്ഞെടുക്കുക"}</span>
+                            </button>
+                          </div>
+                          <input id="tt-stmt-${idx}" type="text" maxlength="140" autocomplete="off"
+                            data-tt-idx="${idx}"
+                            placeholder="${idx === 2 ? "e.g., ഞാൻ 5 ഭാഷകൾ സംസാരിക്കും (Lie)..." : "Write a believable statement..."}"
+                            value="${escapeHtml((state.ttDrafts && state.ttDrafts[idx]) || "")}"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base font-medium text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20" />
+                        </div>`;
+                    }).join("")}
+                  </div>
+
+                  ${state.ttValidationError ? `
+                    <p role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+                      ${escapeHtml(state.ttValidationError)}
+                    </p>` : ""}
+
+                  <button type="button" data-action="tt-submit-statements"
+                    class="min-h-[48px] w-full rounded-xl bg-teal-700 px-5 py-3.5 text-sm sm:text-base font-extrabold text-white shadow-sm hover:bg-teal-800 active:scale-[0.99] transition-all">
+                    Submit 2 Truths &amp; 1 Lie · സമർപ്പിക്കുക →
+                  </button>
+                </section>
+                ${chatPanelHtml}`;
+            } else {
+              stageBodyHtml = `
+                <section class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm text-center space-y-4">
+                  <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-teal-200 bg-teal-50 text-3xl shadow-xs">
+                    ${escapeHtml(speakerAvatar)}
+                  </div>
+                  <div>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-teal-700">Spotlight Speaker · തയ്യാറെടുക്കുന്നു</p>
+                    <h1 class="mt-1 font-display text-xl sm:text-2xl font-extrabold text-slate-900">
+                      ${escapeHtml(speaker.name)} is writing 2 Truths &amp; 1 Lie...
+                    </h1>
+                    <p class="mt-1 text-xs sm:text-sm text-slate-600">
+                      ${escapeHtml(speaker.name)} മൂന്ന് കാര്യങ്ങൾ എഴുതുകയാണ് — send an encouragement while you wait!
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    ${TT_QUICK_ENCOURAGEMENTS.map((txt) => `
+                      <button type="button" data-action="tt-send-reaction" data-text="${escapeHtml(txt)}"
+                        class="rounded-full border border-teal-200 bg-teal-50/70 px-3.5 py-2 text-xs font-bold text-teal-900 hover:bg-teal-100 active:scale-95 transition-all">
+                        ${escapeHtml(txt)}
+                      </button>`).join("")}
+                  </div>
+                </section>
+                ${chatPanelHtml}`;
+            }
+          } else if (stage === "voting") {
+            const optionLetters = ["A", "B", "C"];
+            stageBodyHtml = `
+              <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 text-2xl">${escapeHtml(speakerAvatar)}</div>
+                    <div class="min-w-0">
+                      <p class="text-[11px] font-bold uppercase tracking-wider text-teal-700">Spot the Lie · ഏതാണ് നുണ?</p>
+                      <h1 class="font-display text-lg sm:text-xl font-extrabold text-slate-900 truncate">
+                        ${escapeHtml(speaker.name)}'s 3 Statements
+                      </h1>
+                    </div>
+                  </div>
+                  <span class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono-tabular text-xs font-bold text-slate-700">
+                    ${votedCount}/${guessers.length} voted
+                  </span>
+                </div>
+
+                ${isSpeaker ? `
+                  <div class="rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-xs font-semibold text-teal-900">
+                    🎭 Keep a straight face! Everyone else has 30s to spot which statement is your Lie.
+                  </div>` : hasVoted ? `
+                  <div class="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs font-bold text-emerald-900">
+                    ✓ Vote locked on Option ${optionLetters[myVote]}! Waiting for the remaining players (${votedCount}/${guessers.length})...
+                  </div>` : `
+                  <div class="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-bold text-amber-950">
+                    🕵️ Tap the statement you think is the <strong>LIE (നുണ)</strong>! (+400 pts if right · -100 pts if fooled)
+                  </div>`}
+
+                <div class="space-y-3">
+                  ${[0, 1, 2].map((idx) => {
+                    const text = statements[idx] || "";
+                    const isPicked = myVote === idx;
+                    const isSpeakerSecretLie = isSpeaker && idx === lieIndex;
+                    const disabled = isSpeaker || hasVoted;
+                    return `
+                      <button type="button" data-action="tt-vote-choice" data-choice="${idx}" ${disabled ? "disabled" : ""}
+                        class="w-full text-left rounded-xl border-2 p-3.5 sm:p-4 transition-all ${
+                          isPicked
+                            ? "border-teal-600 bg-teal-50/90 ring-2 ring-teal-500/25 shadow-sm"
+                            : isSpeakerSecretLie
+                              ? "border-rose-300 bg-rose-50/50"
+                              : disabled
+                                ? "border-slate-200 bg-slate-50/70 opacity-85"
+                                : "border-slate-200 bg-white hover:border-teal-500 hover:bg-teal-50/35 active:scale-[0.99] shadow-xs"
+                        }">
+                        <div class="flex items-start gap-3">
+                          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-sm font-extrabold ${
+                            isPicked
+                              ? "bg-teal-700 text-white"
+                              : isSpeakerSecretLie
+                                ? "bg-rose-600 text-white"
+                                : "bg-slate-100 text-slate-800"
+                          }">${optionLetters[idx]}</span>
+                          <div class="min-w-0 flex-1">
+                            <p class="text-sm sm:text-base font-bold text-slate-900 leading-snug break-words">${escapeHtml(text)}</p>
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                              ${isPicked
+                                ? `<span class="inline-flex items-center rounded-md bg-teal-700 px-2 py-0.5 text-[11px] font-bold text-white">✓ Your Vote</span>`
+                                : isSpeakerSecretLie
+                                  ? `<span class="inline-flex items-center rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">🕵️ Your Secret Lie</span>`
+                                  : !disabled
+                                    ? `<span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">Tap to Vote as LIE →</span>`
+                                    : ""}
+                            </div>
+                          </div>
+                        </div>
+                      </button>`;
+                  }).join("")}
+                </div>
+              </section>`;
+          } else {
+            // stage === "reveal"
+            const optionLetters = ["A", "B", "C"];
+            const fooledCount = Number(tt.fooledCount || 0);
+            const speakerBluffPts = Number(turnPoints[speakerId] || 0);
+            const nonVoters = guessers.filter((p) => ![0, 1, 2].includes(votes[p.id]));
+
+            stageBodyHtml = `
+              <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+                <div class="rounded-xl border px-4 py-3.5 text-center ${
+                  fooledCount > 0 ? "border-rose-200 bg-gradient-to-br from-rose-50 via-white to-amber-50" : "border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50"
+                }">
+                  <p class="text-[11px] font-bold uppercase tracking-wider ${fooledCount > 0 ? "text-rose-700" : "text-emerald-700"}">
+                    Reveal &amp; Bluff Result · ഉത്തരം ഇതായിരുന്നു!
+                  </p>
+                  <h1 class="mt-1 font-display text-lg sm:text-2xl font-extrabold text-slate-900">
+                    ${fooledCount > 0
+                      ? `🎭 ${escapeHtml(speaker.name)} fooled ${fooledCount} player${fooledCount === 1 ? "" : "s"}! (+${speakerBluffPts} pts)`
+                      : `🕵️ Everyone spotted ${escapeHtml(speaker.name)}'s Lie! (+0 bluff pts)`}
+                  </h1>
+                </div>
+
+                <div class="space-y-3">
+                  ${[0, 1, 2].map((idx) => {
+                    const isLieCard = idx === lieIndex;
+                    const votersForOption = guessers.filter((p) => Number(votes[p.id]) === idx);
+                    return `
+                      <div class="rounded-xl border-2 p-3.5 sm:p-4 ${
+                        isLieCard ? "border-rose-400 bg-rose-50/75" : "border-emerald-300 bg-emerald-50/55"
+                      }">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                          <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold ${
+                              isLieCard ? "bg-rose-600 text-white" : "bg-emerald-700 text-white"
+                            }">${optionLetters[idx]}</span>
+                            <p class="text-sm sm:text-base font-bold text-slate-900 leading-snug break-words">${escapeHtml(statements[idx] || "")}</p>
+                          </div>
+                          <span class="shrink-0 rounded-md px-2.5 py-1 text-[11px] font-extrabold ${
+                            isLieCard ? "bg-rose-600 text-white" : "bg-emerald-700 text-white"
+                          }">
+                            ${isLieCard ? "❌ നുണ · THE LIE" : "✅ സത്യം · TRUTH"}
+                          </span>
+                        </div>
+
+                        <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span class="font-bold text-slate-600">Voted by:</span>
+                          ${votersForOption.length === 0
+                            ? `<span class="text-slate-400 font-medium">No votes</span>`
+                            : votersForOption.map((vp) => {
+                                const vIdx = players.findIndex((x) => x.id === vp.id);
+                                return `
+                                  <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
+                                    isLieCard
+                                      ? "border-emerald-300 bg-white text-emerald-800"
+                                      : "border-rose-300 bg-white text-rose-800"
+                                  }">
+                                    <span>${escapeHtml(getPlayerAvatar(vp, vIdx >= 0 ? vIdx : 0))}</span>
+                                    <span>${escapeHtml(vp.name)}</span>
+                                    <span class="font-mono-tabular font-extrabold">${isLieCard ? "+400" : "-100"}</span>
+                                  </span>`;
+                              }).join("")}
+                        </div>
+                      </div>`;
+                  }).join("")}
+                </div>
+
+                ${nonVoters.length > 0 ? `
+                  <div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
+                    <strong>Did not vote (-100 pts):</strong>
+                    ${nonVoters.map((nv) => escapeHtml(nv.name)).join(", ")}
+                  </div>` : ""}
+
+                <div class="rounded-xl border border-slate-200 bg-slate-50/75 p-3">
+                  <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-2">Turn Points</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${players.map((pl, idx) => {
+                      const pts = Number(turnPoints[pl.id] || 0);
+                      return `
+                        <span class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                          pts > 0
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                            : pts < 0
+                              ? "border-rose-200 bg-rose-50 text-rose-800"
+                              : "border-slate-200 bg-white text-slate-600"
+                        }">
+                          <span>${escapeHtml(getPlayerAvatar(pl, idx))}</span>
+                          <span>${escapeHtml(pl.name)}</span>
+                          <span class="font-mono-tabular font-extrabold">${pts > 0 ? `+${pts}` : pts}</span>
+                        </span>`;
+                    }).join("")}
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <span class="text-xs font-medium text-slate-600">
+                    Next turn in <strong id="tt-reveal-timer" class="font-mono-tabular text-slate-900">${timeLeft}s</strong>...
+                  </span>
+                  ${isHost ? `
+                    <button type="button" data-action="tt-next-turn-now"
+                      class="min-h-[42px] rounded-xl bg-teal-700 px-5 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-xs hover:bg-teal-800 transition-colors">
+                      Next Turn →
+                    </button>` : ""}
+                </div>
+              </section>
+              ${chatPanelHtml}`;
+          }
+
+          const ttScoresModalHtml = state.ttScoresModalOpen
+            ? `
+              <div id="tt-scores-modal" role="dialog" aria-modal="true" aria-labelledby="tt-scores-title"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[1px]">
+                <div data-action="close-tt-scores" class="absolute inset-0"></div>
+                <div class="screen-enter relative z-10 w-full max-w-md max-h-[82dvh] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+                  <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 bg-slate-50/80">
+                    <div>
+                      <p class="text-[11px] font-bold text-teal-700">രണ്ട് സത്യവും ഒരു നുണയും · Round ${roundNum}/${totalRounds}</p>
+                      <h2 id="tt-scores-title" class="font-display text-base sm:text-lg font-extrabold text-slate-900">🏆 Leaderboard · സ്കോർബോർഡ്</h2>
+                    </div>
+                    <button type="button" data-action="close-tt-scores" aria-label="Close leaderboard"
+                      class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">
+                      ✕
+                    </button>
+                  </div>
+                  <div class="flex-1 overflow-y-auto p-4 space-y-2">
+                    <ul class="space-y-2">
+                      ${standings.map((s) => {
+                        const isMeRow = s.playerId === myId;
+                        const isCurrentSpeaker = s.playerId === speakerId;
+                        return `
+                          <li class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm ${
+                            isCurrentSpeaker ? "border-teal-200 bg-teal-50/75" : "border-slate-200/80 bg-slate-50/50"
+                          }">
+                            <div class="flex items-center gap-2 min-w-0">
+                              <span class="w-6 font-mono-tabular text-xs font-extrabold ${
+                                s.rank === 1 ? "text-amber-700" : s.rank === 2 ? "text-slate-600" : s.rank === 3 ? "text-orange-700" : "text-slate-400"
+                              }">#${s.rank}</span>
+                              <span class="text-lg leading-none" aria-hidden="true">${escapeHtml(s.avatar)}</span>
+                              <div class="min-w-0">
+                                <p class="truncate font-semibold text-slate-900">
+                                  ${escapeHtml(s.playerName)}${isMeRow ? ` <span class="text-[11px] font-bold text-emerald-700">(You)</span>` : ""}
+                                </p>
+                                <p class="font-mono-tabular text-[10px] text-slate-500">
+                                  ${s.fooledTotal || 0} fooled · ${s.correctGuesses || 0} caught
+                                </p>
+                              </div>
+                            </div>
+                            <span class="font-mono-tabular font-extrabold shrink-0 ${s.totalScore < 0 ? "text-rose-700" : "text-slate-900"}">${s.totalScore} pts</span>
+                          </li>`;
+                      }).join("")}
+                    </ul>
+                  </div>
+                  <div class="border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 flex items-center justify-between">
+                    <span class="font-mono-tabular text-xs font-semibold text-slate-500">${players.length} Players</span>
+                    <button type="button" data-action="close-tt-scores"
+                      class="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-bold text-white hover:bg-slate-800">
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>`
+            : "";
+
+          return `
+            <main class="mx-auto max-w-3xl px-3 py-3 sm:px-6 sm:py-6 space-y-4">
+              <header class="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div class="flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-4 sm:py-2.5">
+                  <button type="button" data-action="request-exit-game"
+                    aria-label="Leave game"
+                    class="inline-flex h-8 sm:h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold text-slate-700 hover:bg-slate-50">
+                    <span aria-hidden="true">←</span>
+                    <span>Exit</span>
+                  </button>
+
+                  <div class="flex-1 min-w-0 text-center px-1">
+                    <p class="font-mono-tabular text-[10px] sm:text-xs font-bold text-teal-700 truncate">
+                      R${roundNum}/${totalRounds} · Turn ${turnNum}/${turnCount}
+                    </p>
+                    <p class="text-[11px] sm:text-xs font-semibold text-slate-700 truncate leading-tight">
+                      🎭 ${escapeHtml(speaker.name)}${isSpeaker ? " (You)" : ""}
+                    </p>
+                  </div>
+
+                  <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <button type="button" data-action="open-tt-scores"
+                      aria-label="Open live leaderboard"
+                      class="inline-flex h-8 sm:h-9 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold text-amber-900 hover:bg-amber-100 whitespace-nowrap">
+                      <span aria-hidden="true">🏆</span>
+                      <span>Scores</span>
+                    </button>
+                    <span id="tt-timer-badge" class="inline-flex h-8 sm:h-9 items-center font-mono-tabular text-xs sm:text-sm font-extrabold px-2 sm:px-2.5 rounded-lg border whitespace-nowrap ${
+                      timeLeft <= 8 && stage !== "reveal" ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 bg-slate-50 text-slate-900"
+                    }">${timeLeft}s</span>
+                    <button type="button" data-action="toggle-mute" aria-label="${soundFx.isMuted() ? "Unmute sound" : "Mute sound"}"
+                      class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-xs sm:text-sm text-slate-700 hover:bg-slate-50">
+                      ${soundFx.isMuted() ? "🔇" : "🔊"}
+                    </button>
+                  </div>
+                </div>
+                <div class="h-1 sm:h-1.5 w-full bg-slate-100">
+                  <div id="tt-timer-bar" class="h-full transition-[width] duration-300 ${
+                    stage === "writing" ? "bg-teal-600" : stage === "voting" ? (timeLeft <= 8 ? "bg-rose-500" : "bg-amber-500") : "bg-emerald-600"
+                  }" style="width:${barPct}%"></div>
+                </div>
+              </header>
+
+              ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
+
+              ${stageBodyHtml}
+            </main>
+            ${ttScoresModalHtml}`;
         }
 
         function renderImpPlaying() {
@@ -14609,6 +16475,7 @@
           const isKallanPolice = isOnline ? state.room.gameType === "kallan_police" : state.gameType === "kallan_police";
           const isImposter = isOnline ? state.room.gameType === "imposter" : state.gameType === "imposter";
           const isPictionary = isOnline ? state.room.gameType === "pictionary" : state.gameType === "pictionary";
+          const isTwoTruths = isOnline ? state.room.gameType === "two_truths" : state.gameType === "two_truths";
 
           const AVATAR_PALETTES = [
             { bg: "bg-amber-100", ring: "ring-amber-300", hex: "#FEF3C7" },
@@ -14618,6 +16485,91 @@
             { bg: "bg-violet-100", ring: "ring-violet-300", hex: "#EDE9FE" },
             { bg: "bg-orange-100", ring: "ring-orange-300", hex: "#FFEDD5" },
           ];
+
+          if (isTwoTruths) {
+            const activeLocalId = getLocalTtPlayerId();
+            const ttRoom = isOnline ? (state.room.twoTruths || {}) : state.tt;
+            const players = isOnline ? getOrderedRoomPlayers(state.room) : (Array.isArray(state.tt.players) ? state.tt.players : []);
+            const scoresMap = ttRoom.scores || {};
+            const ttTurnHistory = Array.isArray(ttRoom.turnHistory) ? ttRoom.turnHistory : [];
+            const ttTotalRounds = normalizeTtTotalRounds(ttRoom.totalRounds || state.ttTotalRounds);
+
+            const standings = buildTtStandingsList(players, scoresMap, ttTurnHistory).map((s, idx) => ({
+              ...s,
+              avatarPalette: AVATAR_PALETTES[idx % AVATAR_PALETTES.length],
+            }));
+
+            const winners = standings.filter((s) => s.rank === 1);
+            const localWinnerEntry = winners.find((w) => w.playerId === activeLocalId) || null;
+            const winner = localWinnerEntry || winners[0] || standings[0] || null;
+            const isLocalWinner = Boolean(localWinnerEntry);
+
+            let headline = "Two Truths & One Lie Results";
+            let winnerIdentityLine = "";
+            let exportHeadline = "Two Truths & One Lie Results";
+            if (winners.length > 1) {
+              const coNames = winners.map((w) => w.playerName).join(" & ");
+              exportHeadline = `Co-Winners: ${coNames}`;
+              if (isLocalWinner) {
+                headline = "🎉 Co-Winners! You Won! · നിങ്ങളും വിജയിച്ചു!";
+                winnerIdentityLine = winners
+                  .map((w) => `${w.avatar || ""} ${w.playerName}${w.playerId === activeLocalId ? " (You)" : ""}`.trim())
+                  .join("  ·  ");
+              } else {
+                headline = `🏆 Co-Winners: ${coNames}!`;
+                winnerIdentityLine = `${coNames} വിജയിച്ചു! · Tied Champion Score`;
+              }
+            } else if (winner) {
+              exportHeadline = `${winner.playerName} Won! · ${winner.playerName} വിജയിച്ചു!`;
+              if (isLocalWinner) {
+                headline = "🎉 You Won! · നിങ്ങൾ വിജയിച്ചു!";
+                winnerIdentityLine = `${winner.avatar || ""} ${winner.playerName} (You)`.trim();
+              } else {
+                headline = `${winner.playerName} Won! · ${winner.playerName} വിജയിച്ചു!`;
+                winnerIdentityLine = `${winner.avatar || ""} ${winner.playerName}`.trim();
+              }
+            }
+
+            const top3 = standings.slice(0, 3);
+            const hasMultiWinners = winners.length > 1;
+            const slots = hasMultiWinners
+              ? top3.map((entry, idx) => ({ ...entry, tier: entry.rank === 1 ? 1 : Math.min(3, idx + 1) }))
+              : top3.length === 3
+                ? [
+                    { ...top3[1], tier: 2 },
+                    { ...top3[0], tier: 1 },
+                    { ...top3[2], tier: 3 },
+                  ]
+                : top3.length === 2
+                  ? [
+                      { ...top3[1], tier: 2 },
+                      { ...top3[0], tier: 1 },
+                    ]
+                  : top3.map((entry, idx) => ({ ...entry, tier: idx + 1 }));
+
+            return {
+              isBingo: false,
+              isKallanPolice: false,
+              isImposter: false,
+              isPictionary: false,
+              isTwoTruths: true,
+              isOnline,
+              localPlayerId: activeLocalId,
+              isLocalWinner,
+              resultsList: [],
+              standings,
+              winners,
+              winner,
+              headline,
+              winnerIdentityLine,
+              exportHeadline,
+              slots,
+              roundHistoryEntries: [],
+              totalChallenged: 0,
+              ttTotalRounds,
+              ttTurnHistory,
+            };
+          }
 
           if (isPictionary) {
             const activeLocalId = getLocalPicPlayerId();
@@ -16525,7 +18477,280 @@
           return canvas.toDataURL("image/png");
         }
 
+        function renderTtScoreboardCanvas(data, dpr) {
+          const { standings = [], winner, headline, slots = [], ttTurnHistory = [], ttTotalRounds = 1 } = data;
+          const W = 1080;
+          const OUTER_PAD = 36;
+          const CARD_X = OUTER_PAD;
+          const CARD_W = W - OUTER_PAD * 2;
+          const INNER_PAD = 36;
+          const CONTENT_X = CARD_X + INNER_PAD;
+          const CONTENT_W = CARD_W - INNER_PAD * 2;
+
+          const FONT_DISPLAY = '"Bricolage Grotesque", "Noto Sans Malayalam", "Plus Jakarta Sans", system-ui, sans-serif';
+          const FONT_SANS = '"Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif';
+          const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+
+          const HEADER_H = 188;
+          const PODIUM_STAGE_H = slots.length > 0 ? 316 : 0;
+          const TABLE_HEADER_H = 44;
+          const TABLE_ROW_H = 48;
+          const TABLE_SECTION_H = 38 + TABLE_HEADER_H + Math.max(1, standings.length) * TABLE_ROW_H;
+          const FOOTER_H = 46;
+
+          const CARD_H =
+            INNER_PAD +
+            HEADER_H +
+            (PODIUM_STAGE_H ? 26 + PODIUM_STAGE_H : 0) +
+            28 +
+            TABLE_SECTION_H +
+            26 +
+            FOOTER_H +
+            INNER_PAD;
+          const H = CARD_H + OUTER_PAD * 2;
+
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(W * dpr);
+          canvas.height = Math.round(H * dpr);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return "";
+          ctx.scale(dpr, dpr);
+          ctx.textBaseline = "middle";
+
+          ctx.fillStyle = "#F1F5F9";
+          ctx.fillRect(0, 0, W, H);
+
+          ctx.save();
+          ctx.shadowColor = "rgba(15, 23, 42, 0.08)";
+          ctx.shadowBlur = 24;
+          ctx.shadowOffsetY = 8;
+          drawRoundedRectPath(ctx, CARD_X, OUTER_PAD, CARD_W, CARD_H, 22);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.restore();
+
+          drawRoundedRectPath(ctx, CARD_X, OUTER_PAD, CARD_W, CARD_H, 22);
+          ctx.strokeStyle = "#E2E8F0";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          let y = OUTER_PAD + INNER_PAD;
+          const headerGrad = ctx.createLinearGradient(CONTENT_X, y, CONTENT_X + CONTENT_W, y + HEADER_H);
+          headerGrad.addColorStop(0, "#115E59");
+          headerGrad.addColorStop(0.55, "#0F766E");
+          headerGrad.addColorStop(1, "#047857");
+          drawRoundedRectPath(ctx, CONTENT_X, y, CONTENT_W, HEADER_H, 16);
+          ctx.fillStyle = headerGrad;
+          ctx.fill();
+
+          ctx.fillStyle = "#99F6E4";
+          ctx.font = `700 14px ${FONT_SANS}`;
+          ctx.textAlign = "left";
+          ctx.fillText("രണ്ട് സത്യവും ഒരു നുണയും  ·  TWO TRUTHS & ONE LIE", CONTENT_X + 28, y + 32);
+
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#CCFBF1";
+          ctx.font = `700 13px ${FONT_MONO}`;
+          ctx.fillText(`${ttTotalRounds} ${ttTotalRounds === 1 ? "ROUND" : "ROUNDS"} · ${ttTurnHistory.length} TURNS`, CONTENT_X + CONTENT_W - 28, y + 32);
+
+          ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.font = `700 16px ${FONT_SANS}`;
+          ctx.textAlign = "left";
+          ctx.fillText("Bluff & Deduction Party Game · Final Scorecard", CONTENT_X + 28, y + 58);
+
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = `800 36px ${FONT_DISPLAY}`;
+          ctx.fillText(truncateCanvasText(ctx, data.exportHeadline || headline, CONTENT_W - 56), CONTENT_X + 28, y + 108);
+
+          if (winner) {
+            const sub = `${winner.avatar || ""} ${winner.playerName}  ·  ${winner.totalScore} pts  ·  ${winner.fooledTotal || 0} Fooled  ·  ${winner.correctGuesses || 0} Caught`.trim();
+            ctx.fillStyle = "#FDE68A";
+            ctx.font = `700 16px ${FONT_MONO}`;
+            ctx.fillText(truncateCanvasText(ctx, sub, CONTENT_W - 56), CONTENT_X + 28, y + 152);
+          }
+
+          y += HEADER_H + 26;
+
+          if (slots.length > 0) {
+            const stageBg = ctx.createLinearGradient(CONTENT_X, y, CONTENT_X, y + PODIUM_STAGE_H);
+            stageBg.addColorStop(0, "#FFFBEB");
+            stageBg.addColorStop(0.5, "#FFFFFF");
+            stageBg.addColorStop(1, "#F8FAFC");
+            drawRoundedRectPath(ctx, CONTENT_X, y, CONTENT_W, PODIUM_STAGE_H, 16);
+            ctx.fillStyle = stageBg;
+            ctx.fill();
+            ctx.strokeStyle = "#E2E8F0";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            const stageBottomY = y + PODIUM_STAGE_H - 12;
+            const gap = 22;
+            const slotCount = slots.length;
+            const stagePadX = 34;
+            const usableW = CONTENT_W - stagePadX * 2;
+            const slotW = slotCount === 1
+              ? Math.min(340, usableW)
+              : slotCount === 2
+                ? Math.min(300, (usableW - gap) / 2)
+                : (usableW - gap * (slotCount - 1)) / slotCount;
+            const totalSlotsW = slotW * slotCount + gap * (slotCount - 1);
+            const startX = CONTENT_X + (CONTENT_W - totalSlotsW) / 2;
+
+            slots.forEach((entry, idx) => {
+              const tier = entry.tier || entry.rank;
+              const isGold = tier === 1;
+              const isSilver = tier === 2;
+              const sx = startX + idx * (slotW + gap);
+              const cx = sx + slotW / 2;
+              const pedH = isGold ? 116 : isSilver ? 88 : 66;
+              const pedTopY = stageBottomY - pedH;
+
+              const pedGrad = ctx.createLinearGradient(sx, pedTopY, sx, stageBottomY);
+              if (isGold) {
+                pedGrad.addColorStop(0, "#FCD34D");
+                pedGrad.addColorStop(0.55, "#FBBF24");
+                pedGrad.addColorStop(1, "#F59E0B");
+              } else if (isSilver) {
+                pedGrad.addColorStop(0, "#E2E8F0");
+                pedGrad.addColorStop(0.45, "#CBD5E1");
+                pedGrad.addColorStop(1, "#94A3B8");
+              } else {
+                pedGrad.addColorStop(0, "#FED7AA");
+                pedGrad.addColorStop(0.55, "#FDBA74");
+                pedGrad.addColorStop(1, "#FB923C");
+              }
+
+              drawRoundedRectPath(ctx, sx, pedTopY, slotW, pedH, 12);
+              ctx.fillStyle = pedGrad;
+              ctx.fill();
+              ctx.strokeStyle = isGold ? "#D97706" : isSilver ? "#64748B" : "#EA580C";
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+
+              const ordinalLabel = formatRankOrdinal(entry.rank);
+              ctx.textAlign = "center";
+              ctx.fillStyle = isGold ? "#451A03" : isSilver ? "#0F172A" : "#431407";
+              ctx.font = `800 ${isGold ? 28 : isSilver ? 24 : 21}px ${FONT_DISPLAY}`;
+              ctx.fillText(ordinalLabel, cx, pedTopY + (isGold ? 34 : isSilver ? 28 : 22));
+
+              ctx.font = `800 ${isGold ? 22 : 18}px ${FONT_MONO}`;
+              ctx.fillText(`${entry.totalScore} pts`, cx, pedTopY + (isGold ? 72 : isSilver ? 60 : 46));
+
+              ctx.fillStyle = "#0F172A";
+              ctx.font = `800 ${isGold ? 18 : 16}px ${FONT_DISPLAY}`;
+              ctx.fillText(truncateCanvasText(ctx, entry.playerName, slotW - 14), cx, pedTopY - 36);
+
+              ctx.fillStyle = "#64748B";
+              ctx.font = `600 12px ${FONT_MONO}`;
+              ctx.fillText(`${entry.fooledTotal || 0}F · ${entry.correctGuesses || 0}C`, cx, pedTopY - 16);
+
+              const avatarR = isGold ? 34 : 28;
+              const avatarCy = pedTopY - 36 - 16 - avatarR;
+              ctx.beginPath();
+              ctx.arc(cx, avatarCy, avatarR, 0, Math.PI * 2);
+              ctx.fillStyle = isGold ? "#FEF3C7" : isSilver ? "#E2E8F0" : "#FFEDD5";
+              ctx.fill();
+              ctx.lineWidth = 4;
+              ctx.strokeStyle = isGold ? "#F59E0B" : isSilver ? "#64748B" : "#F97316";
+              ctx.stroke();
+
+              ctx.font = `${isGold ? 34 : 28}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+              ctx.fillText(entry.avatar || "🎭", cx, avatarCy + 2);
+            });
+
+            y += PODIUM_STAGE_H + 28;
+          }
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#0F172A";
+          ctx.font = `800 17px ${FONT_DISPLAY}`;
+          ctx.fillText("Final Standings · രണ്ട് സത്യവും ഒരു നുണയും", CONTENT_X, y + 14);
+          y += 34;
+
+          const tableTop = y;
+          const tableH = TABLE_HEADER_H + Math.max(1, standings.length) * TABLE_ROW_H;
+          ctx.save();
+          drawRoundedRectPath(ctx, CONTENT_X, tableTop, CONTENT_W, tableH, 12);
+          ctx.clip();
+
+          ctx.fillStyle = "#F1F5F9";
+          ctx.fillRect(CONTENT_X, tableTop, CONTENT_W, TABLE_HEADER_H);
+
+          ctx.fillStyle = "#475569";
+          ctx.font = `700 13px ${FONT_SANS}`;
+          ctx.textAlign = "left";
+          ctx.fillText("Rank", CONTENT_X + 18, tableTop + TABLE_HEADER_H / 2);
+          ctx.fillText("Player", CONTENT_X + 96, tableTop + TABLE_HEADER_H / 2);
+          ctx.textAlign = "center";
+          ctx.fillText("Bluffs / Lies Caught", CONTENT_X + CONTENT_W - 220, tableTop + TABLE_HEADER_H / 2);
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#0F172A";
+          ctx.fillText("Total Points", CONTENT_X + CONTENT_W - 20, tableTop + TABLE_HEADER_H / 2);
+
+          standings.forEach((s, idx) => {
+            const ry = tableTop + TABLE_HEADER_H + idx * TABLE_ROW_H;
+            const midY = ry + TABLE_ROW_H / 2;
+            ctx.fillStyle = s.rank === 1 ? "#FFFBEB" : idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF";
+            ctx.fillRect(CONTENT_X, ry, CONTENT_W, TABLE_ROW_H);
+
+            ctx.strokeStyle = "#E2E8F0";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(CONTENT_X, ry);
+            ctx.lineTo(CONTENT_X + CONTENT_W, ry);
+            ctx.stroke();
+
+            ctx.textAlign = "left";
+            ctx.fillStyle = s.rank === 1 ? "#B45309" : s.rank === 2 ? "#475569" : s.rank === 3 ? "#C2410C" : "#64748B";
+            ctx.font = `700 14px ${FONT_MONO}`;
+            ctx.fillText(formatRankOrdinal(s.rank), CONTENT_X + 18, midY);
+
+            ctx.fillStyle = "#0F172A";
+            ctx.font = `700 15px ${FONT_SANS}`;
+            ctx.fillText(truncateCanvasText(ctx, `${s.avatar || ""} ${s.playerName}`.trim(), 380), CONTENT_X + 96, midY);
+
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#475569";
+            ctx.font = `600 13px ${FONT_MONO}`;
+            ctx.fillText(`${s.fooledTotal || 0} Fooled · ${s.correctGuesses || 0} Caught`, CONTENT_X + CONTENT_W - 220, midY);
+
+            ctx.textAlign = "right";
+            ctx.fillStyle = s.totalScore < 0 ? "#BE123C" : "#047857";
+            ctx.font = `800 16px ${FONT_MONO}`;
+            ctx.fillText(`${s.totalScore} pts`, CONTENT_X + CONTENT_W - 20, midY);
+          });
+          ctx.restore();
+
+          drawRoundedRectPath(ctx, CONTENT_X, tableTop, CONTENT_W, tableH, 12);
+          ctx.strokeStyle = "#CBD5E1";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          const footerY = tableTop + tableH + 22;
+          ctx.strokeStyle = "#E2E8F0";
+          ctx.beginPath();
+          ctx.moveTo(CONTENT_X, footerY);
+          ctx.lineTo(CONTENT_X + CONTENT_W, footerY);
+          ctx.stroke();
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#64748B";
+          ctx.font = `600 13px ${FONT_SANS}`;
+          ctx.fillText("രണ്ട് സത്യവും ഒരു നുണയും · Two Truths & One Lie Party Game", CONTENT_X, footerY + 24);
+
+          const dateLabel = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#94A3B8";
+          ctx.font = `600 12px ${FONT_MONO}`;
+          ctx.fillText(dateLabel, CONTENT_X + CONTENT_W, footerY + 24);
+
+          return canvas.toDataURL("image/png");
+        }
+
         function renderScoreboardCanvas(data, dpr) {
+          if (data && data.isTwoTruths) {
+            return renderTtScoreboardCanvas(data, dpr);
+          }
           if (data && data.isPictionary) {
             return renderPicScoreboardCanvas(data, dpr);
           }
@@ -16939,6 +19164,37 @@
         }
 
         function buildFallbackScoreboardSvgDataUrl(data) {
+          if (data && data.isTwoTruths) {
+            const { standings = [], headline = "Two Truths & One Lie Results", ttTurnHistory = [], ttTotalRounds = 1 } = data;
+            const W = 1080;
+            const rowH = 46;
+            const tableTop = 276;
+            const tableH = 44 + Math.max(1, standings.length) * rowH;
+            const H = tableTop + tableH + 76;
+            const safe = (v) => escapeHtml(String(v ?? ""));
+            const rowsSvg = standings.map((s, idx) => {
+              const ry = tableTop + 44 + idx * rowH;
+              return `<rect x="72" y="${ry}" width="936" height="${rowH}" fill="${s.rank === 1 ? "#FFFBEB" : idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF"}"></rect>
+                <line x1="72" y1="${ry}" x2="1008" y2="${ry}" stroke="#E2E8F0"></line>
+                <text x="92" y="${ry + 28}" font-family="monospace" font-size="14" font-weight="700" fill="#334155">${formatRankOrdinal(s.rank)}</text>
+                <text x="164" y="${ry + 28}" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#0F172A">${safe(`${s.avatar || ""} ${s.playerName}`.trim())}</text>
+                <text x="988" y="${ry + 28}" text-anchor="end" font-family="monospace" font-size="16" font-weight="800" fill="${s.totalScore < 0 ? "#BE123C" : "#047857"}">${s.totalScore} pts</text>`;
+            }).join("");
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+              <rect width="${W}" height="${H}" fill="#F1F5F9"></rect>
+              <rect x="36" y="36" width="${W - 72}" height="${H - 72}" rx="22" fill="#FFFFFF" stroke="#E2E8F0"></rect>
+              <rect x="72" y="72" width="936" height="176" rx="16" fill="#0F766E"></rect>
+              <text x="100" y="114" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#99F6E4">Two Truths &amp; One Lie · രണ്ട് സത്യവും ഒരു നുണയും · ${ttTotalRounds} ${ttTotalRounds === 1 ? "Round" : "Rounds"} (${ttTurnHistory.length} Turns)</text>
+              <text x="100" y="172" font-family="system-ui, sans-serif" font-size="34" font-weight="800" fill="#FFFFFF">${safe(data.exportHeadline || headline)}</text>
+              <rect x="72" y="${tableTop}" width="936" height="44" fill="#F1F5F9"></rect>
+              <text x="92" y="${tableTop + 27}" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">Rank</text>
+              <text x="164" y="${tableTop + 27}" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">Player</text>
+              <text x="988" y="${tableTop + 27}" text-anchor="end" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Total Points</text>
+              ${rowsSvg}
+              <rect x="72" y="${tableTop}" width="936" height="${tableH}" rx="12" fill="none" stroke="#CBD5E1"></rect>
+            </svg>`;
+            return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+          }
           if (data && data.isPictionary) {
             const { standings = [], headline = "Pictionary Results", picTurnHistory = [], picTotalRounds = 2 } = data;
             const W = 1080;
@@ -17422,6 +19678,7 @@
             isKallanPolice = false,
             isImposter = false,
             isPictionary = false,
+            isTwoTruths = false,
             isOnline,
             resultsList,
             standings,
@@ -17442,6 +19699,8 @@
             impTotalRounds = 3,
             picTurnHistory = [],
             picTotalRounds = 2,
+            ttTurnHistory = [],
+            ttTotalRounds = 1,
           } = podiumData;
           const bGridSize = normalizeBingoGridSize(bingoGridSize);
           const bTotalCells = bingoTotalCells || bGridSize * bGridSize;
@@ -17523,15 +19782,17 @@
                   ${escapeHtml(entry.playerName)}
                 </h2>
                 <p class="text-[10px] sm:text-xs font-mono-tabular text-slate-500 whitespace-nowrap">
-                  ${isPictionary
-                    ? `${entry.correctGuesses || 0}G · ${entry.drawnCount || 0}D`
-                    : isImposter
-                      ? `${entry.catches || 0}C · ${entry.imposterWins || 0}W`
-                      : isKallanPolice
-                        ? `${entry.catches || 0}C · ${entry.escapes || 0}E`
-                        : isBingo
-                          ? `${entry.markedCount || 0}/${bTotalCells} struck`
-                          : `${entry.uniqueCount}U · ${entry.sharedCount}S`}
+                  ${isTwoTruths
+                    ? `${entry.fooledTotal || 0}F · ${entry.correctGuesses || 0}C`
+                    : isPictionary
+                      ? `${entry.correctGuesses || 0}G · ${entry.drawnCount || 0}D`
+                      : isImposter
+                        ? `${entry.catches || 0}C · ${entry.imposterWins || 0}W`
+                        : isKallanPolice
+                          ? `${entry.catches || 0}C · ${entry.escapes || 0}E`
+                          : isBingo
+                            ? `${entry.markedCount || 0}/${bTotalCells} struck`
+                            : `${entry.uniqueCount}U · ${entry.sharedCount}S`}
                 </p>
 
                 <div class="mt-2.5 flex w-full flex-col items-center justify-between rounded-t-xl border-x border-t px-2 sm:px-3 text-center ${pedestalSurface}">
@@ -17547,7 +19808,32 @@
               </div>`;
           };
 
-          const historyBodyHtml = isPictionary
+          const historyBodyHtml = isTwoTruths
+            ? `
+              <div class="space-y-3">
+                ${ttTurnHistory.map((th) => {
+                  const fooled = Number(th.fooledCount || 0);
+                  const stmts = Array.isArray(th.statements) ? th.statements : [];
+                  const lIdx = Number(th.lieIndex || 0);
+                  return `
+                    <section class="rounded-lg border ${fooled > 0 ? "border-rose-200 bg-rose-50/35" : "border-teal-200 bg-teal-50/40"} p-3 space-y-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono-tabular text-xs font-extrabold text-slate-900">R${th.round} · ${escapeHtml(th.speakerName || "Speaker")}</span>
+                        <span class="rounded px-2 py-0.5 text-[10px] font-bold ${fooled > 0 ? "bg-rose-600 text-white" : "bg-emerald-700 text-white"}">
+                          ${fooled > 0 ? `${fooled} fooled · +${fooled * 200}` : "Lie caught!"}
+                        </span>
+                      </div>
+                      <ul class="space-y-1 text-[11px]">
+                        ${stmts.map((txt, idx) => `
+                          <li class="flex items-start gap-1.5 ${idx === lIdx ? "font-bold text-rose-800" : "text-slate-700"}">
+                            <span class="shrink-0">${idx === lIdx ? "❌" : "✅"}</span>
+                            <span class="break-words">${escapeHtml(txt)}</span>
+                          </li>`).join("")}
+                      </ul>
+                    </section>`;
+                }).join("")}
+              </div>`
+            : isPictionary
             ? `
               <div class="space-y-3">
                 ${picTurnHistory.map((th) => {
@@ -17797,7 +20083,41 @@
               })()
             : "";
 
-          const scoreboardTableHtml = isPictionary
+          const scoreboardTableHtml = isTwoTruths
+            ? `
+              <section class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+                <table class="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr class="border-b border-slate-200 bg-slate-50">
+                      <th class="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Rank</th>
+                      <th class="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Player</th>
+                      <th class="px-3 py-3 text-center font-semibold text-slate-700 whitespace-nowrap">Fooled</th>
+                      <th class="px-3 py-3 text-center font-semibold text-slate-700 whitespace-nowrap">Lies Caught</th>
+                      <th class="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${standings.map((s) => {
+                      const pal = s.avatarPalette || { bg: "bg-slate-100", ring: "ring-slate-200" };
+                      const isMeRow = s.playerId === podiumData.localPlayerId;
+                      return `
+                      <tr class="${s.rank === 1 ? "bg-amber-50/45" : s.rank === 2 ? "bg-slate-100/55" : ""}">
+                        <td class="px-4 py-3 font-mono-tabular text-xs font-bold whitespace-nowrap ${s.rank === 1 ? "text-amber-700" : s.rank === 2 ? "text-slate-700" : s.rank === 3 ? "text-orange-700" : "text-slate-500"}">${formatRankOrdinal(s.rank)}</td>
+                        <td class="px-4 py-3 font-semibold text-slate-900">
+                          <div class="flex items-center gap-2.5">
+                            <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${pal.bg} ring-1 ${pal.ring} text-base leading-none" aria-hidden="true">${escapeHtml(s.avatar)}</span>
+                            <span class="truncate">${escapeHtml(s.playerName)}${isMeRow ? ` <span class="text-[11px] font-bold text-emerald-700">(You)</span>` : ""}</span>
+                          </div>
+                        </td>
+                        <td class="px-3 py-3 text-center font-mono-tabular text-xs font-semibold text-teal-700">${s.fooledTotal || 0}</td>
+                        <td class="px-3 py-3 text-center font-mono-tabular text-xs font-semibold text-emerald-700">${s.correctGuesses || 0}</td>
+                        <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold ${s.totalScore < 0 ? "text-rose-700" : "text-emerald-700"}">${s.totalScore}</td>
+                      </tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </section>`
+            : isPictionary
             ? `
               <section class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                 <table class="w-full border-collapse text-left text-sm">
@@ -17986,15 +20306,17 @@
                     <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-800 px-5 py-6 sm:px-8 sm:py-7 text-center text-white">
                       <div class="flex flex-wrap items-center justify-between gap-2 text-left">
                         <p class="text-xs font-semibold text-emerald-200">
-                          ${isPictionary
-                            ? `വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ Complete · ${picTotalRounds} Rounds · ${picTurnHistory.length} Turns`
-                            : isImposter
-                              ? `ഒറ്റുകാരൻ Complete · ${impRoundHistory.length || impTotalRounds} Rounds Played`
-                              : isKallanPolice
-                                ? `കള്ളൻ പോലീസ് Complete · ${kpRoundHistory.length || kpTotalRounds} Rounds Played`
-                                : isBingo
-                                  ? `${bGridCfg.title} Bingo Complete · ${bingoCalledNumbers.length}/${bTotalCells} Called`
-                                  : `Match Complete · ${resultsList.length} ${resultsList.length === 1 ? "Round" : "Rounds"} Played`}
+                          ${isTwoTruths
+                            ? `രണ്ട് സത്യവും ഒരു നുണയും Complete · ${ttTotalRounds} ${ttTotalRounds === 1 ? "Round" : "Rounds"} · ${ttTurnHistory.length} Turns`
+                            : isPictionary
+                              ? `വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ Complete · ${picTotalRounds} Rounds · ${picTurnHistory.length} Turns`
+                              : isImposter
+                                ? `ഒറ്റുകാരൻ Complete · ${impRoundHistory.length || impTotalRounds} Rounds Played`
+                                : isKallanPolice
+                                  ? `കള്ളൻ പോലീസ് Complete · ${kpRoundHistory.length || kpTotalRounds} Rounds Played`
+                                  : isBingo
+                                    ? `${bGridCfg.title} Bingo Complete · ${bingoCalledNumbers.length}/${bTotalCells} Called`
+                                    : `Match Complete · ${resultsList.length} ${resultsList.length === 1 ? "Round" : "Rounds"} Played`}
                         </p>
                         <div class="flex items-center gap-1.5" aria-label="Confetti intensity controls">
                           <div class="inline-flex rounded-lg bg-emerald-950/55 p-0.5 border border-emerald-700/60">
@@ -18016,25 +20338,27 @@
 
                       <div class="mt-4 flex flex-col items-center">
                         <h1 id="podium-winner-headline" class="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white">${escapeHtml(headline)}</h1>
-                        ${(isBingo || isKallanPolice || isImposter || isPictionary) && podiumData.winnerIdentityLine ? `<p id="podium-winner-identity" class="mt-1.5 text-sm sm:text-base font-bold text-amber-300">${escapeHtml(podiumData.winnerIdentityLine)}</p>` : ""}
+                        ${(isBingo || isKallanPolice || isImposter || isPictionary || isTwoTruths) && podiumData.winnerIdentityLine ? `<p id="podium-winner-identity" class="mt-1.5 text-sm sm:text-base font-bold text-amber-300">${escapeHtml(podiumData.winnerIdentityLine)}</p>` : ""}
                         ${winner ? `<p class="mt-1 text-xs sm:text-sm font-semibold text-emerald-100 font-mono-tabular">${
-                          isPictionary
-                            ? `${winner.totalScore} total points · ${winner.correctGuesses || 0} correct guesses · ${winner.drawnCount || 0} sketches`
-                            : isImposter
-                              ? `${winner.totalScore} total points · ${winner.catches || 0} catches · ${winner.imposterWins || 0} spy wins`
-                              : isKallanPolice
-                                ? `${winner.totalScore} total points · ${winner.catches || 0} catches · ${winner.escapes || 0} escapes`
-                                : isBingo
-                                  ? `${Math.min(bTargetLines, winner.lines || 0)}/${bTargetLines} Lines (${bGridSize}×${bGridSize}) · ${winner.markedCount || 0}/${bTotalCells} numbers struck`
-                                  : `${winner.totalScore} total points · ${winner.uniqueCount} unique · ${winner.sharedCount} shared`
+                          isTwoTruths
+                            ? `${winner.totalScore} total points · ${winner.fooledTotal || 0} fooled · ${winner.correctGuesses || 0} lies caught`
+                            : isPictionary
+                              ? `${winner.totalScore} total points · ${winner.correctGuesses || 0} correct guesses · ${winner.drawnCount || 0} sketches`
+                              : isImposter
+                                ? `${winner.totalScore} total points · ${winner.catches || 0} catches · ${winner.imposterWins || 0} spy wins`
+                                : isKallanPolice
+                                  ? `${winner.totalScore} total points · ${winner.catches || 0} catches · ${winner.escapes || 0} escapes`
+                                  : isBingo
+                                    ? `${Math.min(bTargetLines, winner.lines || 0)}/${bTargetLines} Lines (${bGridSize}×${bGridSize}) · ${winner.markedCount || 0}/${bTotalCells} numbers struck`
+                                    : `${winner.totalScore} total points · ${winner.uniqueCount} unique · ${winner.sharedCount} shared`
                         }</p>` : ""}
                       </div>
 
                       <div class="mt-4 flex flex-wrap items-center justify-center gap-2 lg:hidden">
                         <button type="button" data-action="open-history-drawer"
                           class="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-emerald-600/70 bg-emerald-950/45 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-950/70 whitespace-nowrap">
-                          <span>${isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</span>
-                          <span class="font-mono-tabular text-[11px] text-emerald-200">${isPictionary ? `${picTurnHistory.length} turns` : isImposter ? `${impRoundHistory.length} rounds` : isKallanPolice ? `${kpRoundHistory.length} rounds` : isBingo ? `${bingoCalledNumbers.length} called` : `${resultsList.length}R · ${totalChallenged} reviewed`}</span>
+                          <span>${isTwoTruths ? "Bluff Log" : isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</span>
+                          <span class="font-mono-tabular text-[11px] text-emerald-200">${isTwoTruths ? `${ttTurnHistory.length} turns` : isPictionary ? `${picTurnHistory.length} turns` : isImposter ? `${impRoundHistory.length} rounds` : isKallanPolice ? `${kpRoundHistory.length} rounds` : isBingo ? `${bingoCalledNumbers.length} called` : `${resultsList.length}R · ${totalChallenged} reviewed`}</span>
                         </button>
                         <button type="button" data-action="export-podium-image"
                           class="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-amber-950 hover:bg-amber-300 whitespace-nowrap">
@@ -18079,20 +20403,22 @@
                   </div>
                 </div>
 
-                <aside aria-label="${isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called Numbers History" : "Game History"}" id="podium-history-sidebar" class="hidden lg:block lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 lg:sticky lg:top-6">
+                <aside aria-label="${isTwoTruths ? "Bluff Log" : isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called Numbers History" : "Game History"}" id="podium-history-sidebar" class="hidden lg:block lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 lg:sticky lg:top-6">
                   <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
                     <div>
-                      <h2 class="font-display text-base font-extrabold text-slate-900">${isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</h2>
+                      <h2 class="font-display text-base font-extrabold text-slate-900">${isTwoTruths ? "Bluff Log" : isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</h2>
                       <p class="mt-0.5 text-xs text-slate-500 font-mono-tabular">
-                        ${isPictionary
-                          ? `${picTurnHistory.length} sketches completed`
-                          : isImposter
-                            ? `${impRoundHistory.length} rounds completed`
-                            : isKallanPolice
-                              ? `${kpRoundHistory.length} rounds completed`
-                              : isBingo
-                                ? `${bingoCalledNumbers.length} numbers called`
-                                : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
+                        ${isTwoTruths
+                          ? `${ttTurnHistory.length} turns completed`
+                          : isPictionary
+                            ? `${picTurnHistory.length} sketches completed`
+                            : isImposter
+                              ? `${impRoundHistory.length} rounds completed`
+                              : isKallanPolice
+                                ? `${kpRoundHistory.length} rounds completed`
+                                : isBingo
+                                  ? `${bingoCalledNumbers.length} numbers called`
+                                  : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
                       </p>
                     </div>
                     <button type="button" data-action="export-podium-image" title="Export scoreboard as PNG"
@@ -18108,22 +20434,24 @@
               </div>
             </main>
             ${state.historyDrawerOpen ? `
-              <div id="podium-history-drawer" role="dialog" aria-modal="true" aria-label="${isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called Numbers History" : "Game History"}" class="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]">
+              <div id="podium-history-drawer" role="dialog" aria-modal="true" aria-label="${isTwoTruths ? "Bluff Log" : isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called Numbers History" : "Game History"}" class="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]">
                 <div data-action="close-history-drawer" class="flex-1"></div>
                 <div class="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
                   <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
                     <div>
-                      <h2 class="font-display text-base font-extrabold text-slate-900">${isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</h2>
+                      <h2 class="font-display text-base font-extrabold text-slate-900">${isTwoTruths ? "Bluff Log" : isPictionary ? "Sketch Log" : isImposter ? "Spy Log" : isKallanPolice ? "Round Log" : isBingo ? "Called History" : "Game History"}</h2>
                       <p class="mt-0.5 text-xs text-slate-500 font-mono-tabular">
-                        ${isPictionary
-                          ? `${picTurnHistory.length} sketches completed`
-                          : isImposter
-                            ? `${impRoundHistory.length} rounds completed`
-                            : isKallanPolice
-                              ? `${kpRoundHistory.length} rounds completed`
-                              : isBingo
-                                ? `${bingoCalledNumbers.length} numbers called`
-                                : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
+                        ${isTwoTruths
+                          ? `${ttTurnHistory.length} turns completed`
+                          : isPictionary
+                            ? `${picTurnHistory.length} sketches completed`
+                            : isImposter
+                              ? `${impRoundHistory.length} rounds completed`
+                              : isKallanPolice
+                                ? `${kpRoundHistory.length} rounds completed`
+                                : isBingo
+                                  ? `${bingoCalledNumbers.length} numbers called`
+                                  : `${resultsList.length} ${resultsList.length === 1 ? "round" : "rounds"} · ${totalChallenged} ${totalChallenged === 1 ? "word" : "words"} reviewed`}
                       </p>
                     </div>
                     <div class="flex items-center gap-2">
@@ -18147,19 +20475,21 @@
 
         function renderRulesModal() {
           if (!state.rulesOpen) return "";
-          const activeTab = ["npat", "bingo", "kallan_police", "imposter", "pictionary"].includes(state.rulesTab)
+          const activeTab = ["npat", "bingo", "kallan_police", "imposter", "pictionary", "two_truths"].includes(state.rulesTab)
             ? state.rulesTab
             : state.gameType;
           const isBingo = activeTab === "bingo";
           const isKp = activeTab === "kallan_police";
           const isImp = activeTab === "imposter";
           const isPic = activeTab === "pictionary";
+          const isTt = activeTab === "two_truths";
           const ruleTabs = [
             { id: "npat", label: "Word Game" },
             { id: "bingo", label: "Bingo" },
             { id: "kallan_police", label: "Kallan Police" },
             { id: "imposter", label: "Imposter" },
             { id: "pictionary", label: "Pictionary" },
+            { id: "two_truths", label: "Two Truths" },
           ];
           return `
             <div id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title"
@@ -18168,8 +20498,8 @@
               <div class="screen-enter relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
                 <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 bg-slate-50/70">
                   <div>
-                    <p class="text-[11px] font-semibold text-emerald-700">${isPic ? "വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ നിയമങ്ങൾ · How to Play" : isImp ? "ഒറ്റുകാരൻ നിയമങ്ങൾ · How to Play" : isKp ? "കള്ളൻ പോലീസ് നിയമങ്ങൾ · How to Play" : isBingo ? "ബിംഗോ നിയമങ്ങൾ · How to Play Bingo" : "നിയമങ്ങൾ · How to Play"}</p>
-                    <h2 id="rules-modal-title" class="font-display text-lg font-extrabold text-slate-900">${isPic ? "Pictionary / Skribbl Rules (2–12 Players)" : isImp ? "Imposter / Spy Rules (4–12 Players)" : isKp ? "Kallan Police Rules (4–8 Players)" : isBingo ? "Bingo Rules (5×5 · 7×7 · 10×10)" : "Game Rules &amp; Scoring"}</h2>
+                    <p class="text-[11px] font-semibold text-emerald-700">${isTt ? "രണ്ട് സത്യവും ഒരു നുണയും നിയമങ്ങൾ · How to Play" : isPic ? "വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ നിയമങ്ങൾ · How to Play" : isImp ? "ഒറ്റുകാരൻ നിയമങ്ങൾ · How to Play" : isKp ? "കള്ളൻ പോലീസ് നിയമങ്ങൾ · How to Play" : isBingo ? "ബിംഗോ നിയമങ്ങൾ · How to Play Bingo" : "നിയമങ്ങൾ · How to Play"}</p>
+                    <h2 id="rules-modal-title" class="font-display text-lg font-extrabold text-slate-900">${isTt ? "Two Truths &amp; One Lie (3–12 Players)" : isPic ? "Pictionary / Skribbl Rules (2–12 Players)" : isImp ? "Imposter / Spy Rules (4–12 Players)" : isKp ? "Kallan Police Rules (4–8 Players)" : isBingo ? "Bingo Rules (5×5 · 7×7 · 10×10)" : "Game Rules &amp; Scoring"}</h2>
                   </div>
                   <button type="button" data-action="close-rules" aria-label="Close rules"
                     class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">
@@ -18177,7 +20507,7 @@
                   </button>
                 </div>
                 <div class="border-b border-slate-200 bg-slate-50/40 px-4 py-2.5">
-                  <div class="grid grid-cols-2 sm:grid-cols-5 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Select game rules">
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Select game rules">
                     ${ruleTabs.map((tab) => `
                       <button type="button" role="tab" aria-selected="${activeTab === tab.id}"
                         data-action="set-rules-tab" data-tab="${tab.id}"
@@ -18187,7 +20517,24 @@
                   </div>
                 </div>
                 <div class="max-h-[68vh] overflow-y-auto p-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                  ${isPic ? `
+                  ${isTt ? `
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">1. Spotlight Turn &amp; Writing (60s)</h3>
+                      <p>Every player gets 1 turn per round (<strong>1 or 2 Rounds</strong>) in the Spotlight. Write <strong>2 true statements and 1 believable lie</strong> (use <strong>💡 Idea Helper</strong> for instant bilingual samples) and mark which one is the Lie. The 3 statements shuffle automatically before voting!</p>
+                    </div>
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">2. Spot the Lie Voting (30s)</h3>
+                      <p>Other players read cards <strong>A</strong>, <strong>B</strong>, and <strong>C</strong> and tap whichever one they suspect is the Lie. Voting wraps up early once all non-speakers lock their vote.</p>
+                    </div>
+                    <div class="space-y-1">
+                      <h3 class="font-bold text-slate-900">3. Bluff &amp; Detection Scoring</h3>
+                      <ul class="list-disc pl-5 space-y-1">
+                        <li><strong class="text-emerald-700">Spot the Lie:</strong> Players who guess the Lie correctly earn <strong>+400 pts</strong>.</li>
+                        <li><strong class="text-rose-700">Fooled / No Vote:</strong> Picking a Truth or missing the vote loses <strong class="text-rose-700">-100 pts</strong>.</li>
+                        <li><strong class="text-teal-700">Speaker Bluff Bonus:</strong> The Speaker earns <strong>+200 pts</strong> for every player fooled (<strong class="font-mono-tabular">0</strong> if nobody is fooled).</li>
+                      </ul>
+                    </div>
+                  ` : isPic ? `
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">1. Choose a Word &amp; Sketch Live (2–12 Players)</h3>
                       <p>Players take turns drawing over <strong>2 or 3 Rounds</strong>. At the start of each turn, the Drawer has <strong>8 seconds</strong> to pick from 3 everyday bilingual words, then sketches on the touch canvas using colors, brush sizes, Undo, and Clear.</p>
@@ -18568,7 +20915,17 @@
         function render() {
           const activeEl = document.activeElement;
           const preservedInputId =
-            activeEl && (activeEl.id === "review-chat-input" || activeEl.id === "lobby-chat-input" || activeEl.id === "imp-clue-input" || activeEl.id === "imp-chat-input" || activeEl.id === "pic-guess-input")
+            activeEl && (
+              activeEl.id === "review-chat-input" ||
+              activeEl.id === "lobby-chat-input" ||
+              activeEl.id === "imp-clue-input" ||
+              activeEl.id === "imp-chat-input" ||
+              activeEl.id === "pic-guess-input" ||
+              activeEl.id === "tt-chat-input" ||
+              activeEl.id === "tt-stmt-0" ||
+              activeEl.id === "tt-stmt-1" ||
+              activeEl.id === "tt-stmt-2"
+            )
               ? activeEl.id
               : "";
           const chatSelStart = preservedInputId ? activeEl.selectionStart : null;
@@ -18605,6 +20962,9 @@
           if (state.phase !== "pic_playing" && state.picScoresModalOpen) {
             state.picScoresModalOpen = false;
           }
+          if (state.phase !== "tt_playing" && state.ttScoresModalOpen) {
+            state.ttScoresModalOpen = false;
+          }
           if (!isProtectedActivePhase(state.phase) && state.backConfirmOpen) {
             state.backConfirmOpen = false;
           }
@@ -18622,6 +20982,7 @@
           else if (state.phase === "kp_playing") screenHtml = renderKpPlaying();
           else if (state.phase === "imp_playing") screenHtml = renderImpPlaying();
           else if (state.phase === "pic_playing") screenHtml = renderPicPlaying();
+          else if (state.phase === "tt_playing") screenHtml = renderTtPlaying();
           else if (state.phase === "handoff") screenHtml = renderHandoff();
           else if (state.phase === "playing") screenHtml = renderPlaying();
           else if (state.phase === "appeal") screenHtml = renderAppeal();
@@ -18634,7 +20995,7 @@
             syncPicCanvasAfterRender();
           }
 
-          if (state.phase === "appeal" || state.phase === "lobby" || state.phase === "imp_playing" || state.phase === "pic_playing") {
+          if (state.phase === "appeal" || state.phase === "lobby" || state.phase === "imp_playing" || state.phase === "pic_playing" || state.phase === "tt_playing") {
             if (state.phase === "appeal" || state.phase === "lobby") {
               const listId = state.phase === "lobby" ? "lobby-chat-list" : "review-chat-list";
               const chatList = document.getElementById(listId);
@@ -18645,6 +21006,9 @@
             } else if (state.phase === "pic_playing") {
               const picChatList = document.getElementById("pic-chat-list");
               if (picChatList) picChatList.scrollTop = picChatList.scrollHeight;
+            } else if (state.phase === "tt_playing") {
+              const ttChatList = document.getElementById("tt-chat-list");
+              if (ttChatList) ttChatList.scrollTop = ttChatList.scrollHeight;
             }
             if (preservedInputId) {
               const chatInput = document.getElementById(preservedInputId);
@@ -18752,6 +21116,20 @@
             state.picGuessDraft = t.value;
             return;
           }
+          if (t.id === "tt-chat-input") {
+            state.ttChatDraft = t.value;
+            return;
+          }
+          if (t.id === "tt-stmt-0" || t.id === "tt-stmt-1" || t.id === "tt-stmt-2") {
+            const idx = Number(t.dataset.ttIdx);
+            if ([0, 1, 2].includes(idx)) {
+              state.ttDrafts[idx] = t.value;
+              if (state.ttValidationError && state.ttDrafts.every((s) => String(s || "").trim().length > 0)) {
+                state.ttValidationError = "";
+              }
+            }
+            return;
+          }
           if (t.classList.contains("local-player-input")) {
             const pid = t.dataset.playerId;
             const p = state.localPlayers.find((x) => x.id === pid);
@@ -18842,6 +21220,11 @@
               render();
               return;
             }
+            if (state.ttScoresModalOpen) {
+              state.ttScoresModalOpen = false;
+              render();
+              return;
+            }
             if (state.historyDrawerOpen) {
               state.historyDrawerOpen = false;
               render();
@@ -18896,6 +21279,12 @@
             const text = input ? input.value : state.picGuessDraft;
             if (!String(text || "").trim()) return;
             submitPicGuess(text);
+          } else if (e.target.id === "tt-chat-form") {
+            e.preventDefault();
+            const input = document.getElementById("tt-chat-input");
+            const text = input ? input.value : state.ttChatDraft;
+            if (!String(text || "").trim()) return;
+            sendTtChatOrReaction(text);
           } else if (e.target.id === "quick-join-form") {
             e.preventDefault();
             state.mode = "online";
@@ -18924,8 +21313,8 @@
           }
           else if (act === "select-hub-game") {
             const g = btn.dataset.game;
-            state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : g === "imposter" ? "imposter" : g === "pictionary" ? "pictionary" : "npat";
-            if ((state.gameType === "bingo" || state.gameType === "kallan_police" || state.gameType === "imposter" || state.gameType === "pictionary") && state.mode === "pass_and_play") {
+            state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : g === "imposter" ? "imposter" : g === "pictionary" ? "pictionary" : g === "two_truths" ? "two_truths" : "npat";
+            if ((state.gameType === "bingo" || state.gameType === "kallan_police" || state.gameType === "imposter" || state.gameType === "pictionary" || state.gameType === "two_truths") && state.mode === "pass_and_play") {
               state.mode = "solo";
             }
             state.onlineError = firebaseInitError;
@@ -18967,11 +21356,65 @@
           }
           else if (act === "set-game-type") {
             const g = btn.dataset.game;
-            state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : g === "imposter" ? "imposter" : g === "pictionary" ? "pictionary" : "npat";
-            if ((state.gameType === "bingo" || state.gameType === "kallan_police" || state.gameType === "imposter" || state.gameType === "pictionary") && state.mode === "pass_and_play") {
+            state.gameType = g === "bingo" ? "bingo" : g === "kallan_police" ? "kallan_police" : g === "imposter" ? "imposter" : g === "pictionary" ? "pictionary" : g === "two_truths" ? "two_truths" : "npat";
+            if ((state.gameType === "bingo" || state.gameType === "kallan_police" || state.gameType === "imposter" || state.gameType === "pictionary" || state.gameType === "two_truths") && state.mode === "pass_and_play") {
               state.mode = "solo";
             }
             render();
+          }
+          else if (act === "set-tt-bot-count") {
+            state.ttBotCount = Number(btn.dataset.count) === 4 ? 4 : 3;
+            render();
+          }
+          else if (act === "set-tt-rounds") {
+            state.ttTotalRounds = normalizeTtTotalRounds(btn.dataset.rounds);
+            render();
+          }
+          else if (act === "lobby-tt-rounds") {
+            const rNum = normalizeTtTotalRounds(btn.dataset.rounds);
+            state.ttTotalRounds = rNum;
+            updateOnlineTtSettings({ totalRounds: rNum });
+          }
+          else if (act === "start-online-tt") {
+            startOnlineTtMatch();
+          }
+          else if (act === "tt-mark-lie") {
+            const idx = Number(btn.dataset.idx);
+            if ([0, 1, 2].includes(idx)) {
+              state.ttLieSelection = idx;
+              state.ttValidationError = "";
+              soundFx.playPop();
+              render();
+            }
+          }
+          else if (act === "tt-idea-helper") {
+            applyTtIdeaHelper();
+          }
+          else if (act === "tt-submit-statements") {
+            submitTtStatements(false);
+          }
+          else if (act === "tt-vote-choice") {
+            submitTtVote(btn.dataset.choice);
+          }
+          else if (act === "tt-send-reaction") {
+            sendTtChatOrReaction(btn.dataset.text || "");
+          }
+          else if (act === "open-tt-scores") {
+            state.ttScoresModalOpen = true;
+            render();
+          }
+          else if (act === "close-tt-scores") {
+            state.ttScoresModalOpen = false;
+            render();
+          }
+          else if (act === "tt-next-turn-now") {
+            if (state.mode === "online" && state.room) {
+              if (state.room.hostId === myClientId) {
+                advanceOnlineTtNextTurn(state.room.roomCode, state.room);
+              }
+            } else {
+              advanceLocalTtNextTurn();
+            }
           }
           else if (act === "set-pic-bot-count") {
             state.picBotCount = Number(btn.dataset.count) === 2 ? 2 : 3;
@@ -19245,7 +21688,7 @@
           }
           else if (act === "set-rules-tab") {
             const tab = btn.dataset.tab || "npat";
-            if (["npat", "bingo", "kallan_police", "imposter", "pictionary"].includes(tab)) {
+            if (["npat", "bingo", "kallan_police", "imposter", "pictionary", "two_truths"].includes(tab)) {
               state.rulesTab = tab;
               render();
             }
@@ -19505,6 +21948,25 @@
                     winnerIds: [],
                     winners: {},
                   },
+                  twoTruths: {
+                    totalRounds: normalizeTtTotalRounds((state.room.twoTruths && state.room.twoTruths.totalRounds) || state.ttTotalRounds),
+                    round: 0,
+                    turnIndex: 0,
+                    turnOrder: [],
+                    speakerId: "",
+                    stage: "writing",
+                    statements: [],
+                    lieIndex: 0,
+                    votes: {},
+                    stageEndsAt: 0,
+                    turnPoints: {},
+                    fooledCount: 0,
+                    scores: {},
+                    chatMessages: [],
+                    turnHistory: [],
+                    winnerIds: [],
+                    winners: {},
+                  },
                 };
                 Object.keys(state.room.playersMap || {}).forEach((pid) => {
                   resetPayload[`playersMap.${pid}.ready`] = false;
@@ -19513,11 +21975,17 @@
                 state.kp = createInitialKpState(state.kpTotalRounds);
                 state.imp = createInitialImpState(state.impTotalRounds, state.impCategory);
                 state.pic = createInitialPicState(state.picTotalRounds, state.picDrawSeconds, state.picWordLang);
+                state.tt = createInitialTtState(state.ttTotalRounds);
                 state.impClueDraft = "";
                 state.impChatDraft = "";
                 state.impPeekHidden = false;
                 state.picGuessDraft = "";
                 state.picPrivateHint = "";
+                state.ttDrafts = ["", "", ""];
+                state.ttLieSelection = 2;
+                state.ttValidationError = "";
+                state.ttChatDraft = "";
+                state.ttScoresModalOpen = false;
                 clearReviewChatToasts();
                 await updateOnlineRoomDoc(state.room.roomCode, resetPayload);
               } catch (err) {
@@ -19645,7 +22113,8 @@
             phase === "bingo_playing" ||
             phase === "kp_playing" ||
             phase === "imp_playing" ||
-            phase === "pic_playing"
+            phase === "pic_playing" ||
+            phase === "tt_playing"
           );
         }
 
@@ -19667,9 +22136,11 @@
                         ? "history-drawer"
                         : state.picScoresModalOpen
                           ? "pic-scores"
-                          : state.phase === "playing" && state.paused
-                            ? "pause"
-                            : "";
+                          : state.ttScoresModalOpen
+                            ? "tt-scores"
+                            : state.phase === "playing" && state.paused
+                              ? "pause"
+                              : "";
           return {
             phase: state.phase,
             view: state.view,
@@ -19822,6 +22293,12 @@
           }
           if (state.picScoresModalOpen) {
             state.picScoresModalOpen = false;
+            currentHistoryKey = `${currentScreen}|`;
+            render();
+            return;
+          }
+          if (state.ttScoresModalOpen) {
+            state.ttScoresModalOpen = false;
             currentHistoryKey = `${currentScreen}|`;
             render();
             return;
