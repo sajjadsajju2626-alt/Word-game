@@ -12926,9 +12926,12 @@
           if (state.phase !== "pic_playing") return false;
           const myId = getLocalPicPlayerId();
           if (state.mode === "online" && state.room && state.room.pictionary) {
-            return state.room.pictionary.stage === "drawing" && state.room.pictionary.drawerId === myId;
+            const isCurrentDrawer = Boolean(
+              state.room?.pictionary?.drawerId && state.room.pictionary.drawerId === localPlayerId
+            );
+            return state.room.pictionary.stage === "drawing" && isCurrentDrawer;
           }
-          return state.pic.stage === "drawing" && state.pic.drawerId === myId;
+          return state.pic.stage === "drawing" && Boolean(state.pic?.drawerId && state.pic.drawerId === myId);
         }
 
         async function commitPicStrokesBatch(strokeList) {
@@ -14072,9 +14075,11 @@
 
             if (picData.stage === "drawing") {
               const myId = getLocalPicPlayerId();
-              const isDrawer = picData.drawerId === myId;
+              const isCurrentDrawer = isOnline
+                ? Boolean(state.room?.pictionary?.drawerId && state.room.pictionary.drawerId === localPlayerId)
+                : Boolean(state.pic?.drawerId && state.pic.drawerId === myId);
               const wordObj = PIC_WORD_BY_ID[picData.secretWordId];
-              if (!isDrawer && wordObj) {
+              if (!isCurrentDrawer && wordObj) {
                 const revealCount = getPicHintRevealCount(rem, picData.drawSeconds || 60);
                 const hintKey = `${picData.secretWordId}:${revealCount}`;
                 if (picLastHintKey !== hintKey) {
@@ -14101,11 +14106,13 @@
             if (endsAt > 0 && Date.now() >= endsAt) {
               if (isOnline) {
                 const isHost = state.room.hostId === localPlayerId;
-                const isDrawer = picData.drawerId === localPlayerId;
-                if (picData.stage === "choose_word" && (isDrawer || isHost)) {
+                const isCurrentDrawer = Boolean(
+                  state.room?.pictionary?.drawerId && state.room.pictionary.drawerId === localPlayerId
+                );
+                if (picData.stage === "choose_word" && (isCurrentDrawer || isHost)) {
                   const autoWordId = (Array.isArray(picData.wordChoices) && picData.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id;
                   triggerOnlinePicAutoSelect(state.room.roomCode, state.room, autoWordId);
-                } else if (picData.stage === "auto_selected" && (isDrawer || isHost)) {
+                } else if (picData.stage === "auto_selected" && (isCurrentDrawer || isHost)) {
                   const chosenId = picData.autoSelectedWordId || picData.secretWordId || (Array.isArray(picData.wordChoices) && picData.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id;
                   pickPicWord(chosenId, true);
                 } else if (picData.stage === "drawing" && isHost) {
@@ -19887,12 +19894,15 @@
         }
 
         function renderPicPlaying() {
-          const isOnline = state.mode === "online" && state.room && state.room.pictionary;
+          const isOnline = state.mode === "online" && Boolean(state.room && state.room.pictionary);
           const pic = isOnline ? state.room.pictionary : state.pic;
           const players = isOnline ? getOrderedRoomPlayers(state.room) : (Array.isArray(state.pic.players) ? state.pic.players : []);
           const myId = getLocalPicPlayerId();
           const isHost = !isOnline || state.room.hostId === myId;
-          const isDrawer = pic.drawerId === myId;
+          const isCurrentDrawer = isOnline
+            ? Boolean(state.room?.pictionary?.drawerId && state.room.pictionary.drawerId === localPlayerId)
+            : Boolean(state.pic?.drawerId && state.pic.drawerId === myId);
+          const isDrawer = isCurrentDrawer;
           const drawer = players.find((p) => p.id === pic.drawerId) || players[0] || { id: "", name: "Drawer", avatar: "🎨" };
           const drawerIdx = players.findIndex((p) => p.id === drawer.id);
           const drawerAvatar = getPlayerAvatar(drawer, drawerIdx >= 0 ? drawerIdx : 0);
@@ -19934,7 +19944,11 @@
           const hintString = wordObj
             ? buildPicHintDisplay(wordObj, wordLang, pic.hintIndicesEn, pic.hintIndicesMl, revealCount)
             : "_ _ _ _ _";
-          const secretDisplay = wordObj
+          // Strictly guard secret word string: ONLY available to active drawer during drawing/auto_selected, or to everyone once stage === "turn_reveal"
+          const canRevealSecretWord =
+            (isCurrentDrawer && (stage === "drawing" || stage === "auto_selected")) ||
+            stage === "turn_reveal";
+          const secretDisplay = canRevealSecretWord && wordObj
             ? (wordLang === "english" ? wordObj.en : wordLang === "malayalam" ? wordObj.ml : `${wordObj.ml} (${wordObj.en})`)
             : "";
 
@@ -19942,10 +19956,10 @@
           let wordBannerTone = "border-slate-200/80 bg-slate-50/90";
           let wordBannerHtml = "";
           if (stage === "choose_word") {
-            wordBannerTone = isDrawer
+            wordBannerTone = isCurrentDrawer
               ? "border-violet-200/90 bg-violet-50/85"
               : "border-slate-200/80 bg-slate-50/90";
-            wordBannerHtml = isDrawer
+            wordBannerHtml = isCurrentDrawer
               ? `
                 <p class="text-[11px] font-bold uppercase tracking-wider text-violet-700 leading-snug">Your Turn · നിങ്ങളുടെ ഊഴം</p>
                 <p class="pic-word-display mt-0.5 font-display font-extrabold text-violet-950">🎨 Pick a word to draw!</p>`
@@ -19953,25 +19967,21 @@
                 <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">Preparing Round · തയ്യാറെടുക്കുന്നു</p>
                 <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-800">🎨 ${escapeHtml(drawer.name)} is choosing a word...</p>`;
           } else if (stage === "auto_selected") {
-            wordBannerTone = isDrawer
+            wordBannerTone = isCurrentDrawer
               ? "border-emerald-300 bg-emerald-50/95"
               : "border-slate-200/80 bg-slate-50/90";
-            wordBannerHtml = isDrawer
+            wordBannerHtml = isCurrentDrawer
               ? `
                 <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 leading-snug">DRAW THIS WORD · വരയ്ക്കുക</p>
                 <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-950">${escapeHtml(secretDisplay)}</p>`
               : `
                 <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">Preparing Round · തയ്യാറെടുക്കുന്നു</p>
-                <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-800">🎨 ${escapeHtml(drawer.name)} got a word! Starting soon...</p>`;
+                <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-800">🎨 ${escapeHtml(drawer.name)} is choosing a word...</p>`;
           } else if (stage === "drawing") {
-            if (isDrawer || iGuessed) {
-              wordBannerTone = isDrawer
-                ? "border-violet-200/90 bg-violet-50/85"
-                : "border-emerald-200/90 bg-emerald-50/85";
+            if (isCurrentDrawer) {
+              wordBannerTone = "border-violet-200/90 bg-violet-50/85";
               wordBannerHtml = `
-                <p class="text-[11px] font-bold uppercase tracking-wider leading-snug ${isDrawer ? "text-violet-700" : "text-emerald-700"}">
-                  ${isDrawer ? "DRAW THIS WORD · വരയ്ക്കുക" : "✓ GUESSED · ശരിയായ ഉത്തരം"}
-                </p>
+                <p class="text-[11px] font-bold uppercase tracking-wider leading-snug text-violet-700">DRAW THIS WORD · വരയ്ക്കുക</p>
                 <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-950">${escapeHtml(secretDisplay)}</p>`;
             } else {
               wordBannerTone = "border-amber-200/80 bg-amber-50/70";
@@ -19979,21 +19989,26 @@
                 <p class="text-[11px] font-bold uppercase tracking-wider text-amber-800 leading-snug">GUESS THE WORD · സൂചന</p>
                 <p id="pic-hint-word" class="pic-word-display mt-0.5 font-mono-tabular font-extrabold tracking-wider text-slate-950">${escapeHtml(hintString)}</p>`;
             }
-          } else {
+          } else if (stage === "turn_reveal") {
             wordBannerTone = "border-emerald-200/90 bg-emerald-50/85";
             wordBannerHtml = `
               <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 leading-snug">WORD REVEALED · ഉത്തരം</p>
               <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-950">${escapeHtml(wordObj ? `${wordObj.ml} (${wordObj.en})` : "—")}</p>`;
+          } else {
+            wordBannerTone = "border-slate-200/80 bg-slate-50/90";
+            wordBannerHtml = `
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">Preparing Round · തയ്യാറെടുക്കുന്നു</p>
+              <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-800">🎨 ${escapeHtml(drawer.name)} is choosing a word...</p>`;
           }
 
           // In-canvas waiting indicator (for guessers while drawer picks) + Centered Fixed Modals (Word Choice & Turn Reveal)
           let canvasOverlayHtml = "";
           let stageModalHtml = "";
           if (stage === "choose_word" || stage === "auto_selected") {
-            const choices = (Array.isArray(pic.wordChoices) ? pic.wordChoices : []).map((id) => PIC_WORD_BY_ID[id]).filter(Boolean);
-            const isAutoSelectedStage = stage === "auto_selected";
-            const autoWordId = pic.autoSelectedWordId || pic.secretWordId || (choices[0] && choices[0].id) || "";
-            if (isDrawer) {
+            if (isCurrentDrawer) {
+              const choices = (Array.isArray(pic.wordChoices) ? pic.wordChoices : []).map((id) => PIC_WORD_BY_ID[id]).filter(Boolean);
+              const isAutoSelectedStage = stage === "auto_selected";
+              const autoWordId = pic.autoSelectedWordId || pic.secretWordId || (choices[0] && choices[0].id) || "";
               stageModalHtml = `
                 <div id="pic-word-choice-modal" role="dialog" aria-modal="true" aria-labelledby="pic-choose-title"
                   class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]">
@@ -20046,10 +20061,10 @@
                 <div class="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-900/70 p-4 backdrop-blur-[2px] text-center text-white">
                   <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-inner">${escapeHtml(drawerAvatar)}</div>
                   <h2 class="mt-2.5 font-display text-base sm:text-xl font-extrabold">
-                    ${isAutoSelectedStage ? `🎨 ${escapeHtml(drawer.name)} got their word!` : `🎨 ${escapeHtml(drawer.name)} is choosing a word...`}
+                    🎨 ${escapeHtml(drawer.name)} is choosing a word...
                   </h2>
                   <p class="mt-1 text-xs text-slate-200">
-                    ${isAutoSelectedStage ? "Drawing starts in a moment · വരയ്ക്കാൻ തുടങ്ങുന്നു!" : `${escapeHtml(drawer.name)} വാക്ക് തിരഞ്ഞെടുക്കുന്നു · Get ready to guess!`}
+                    ${escapeHtml(drawer.name)} വാക്ക് തിരഞ്ഞെടുക്കുന്നു · Get ready to guess!
                   </p>
                 </div>`;
             }
@@ -20113,11 +20128,11 @@
                     <ul class="space-y-2">
                       ${standings.map((s) => {
                         const isMeRow = s.playerId === myId;
-                        const isCurrentDrawer = s.playerId === pic.drawerId;
+                        const isRowDrawer = Boolean(pic.drawerId && s.playerId === pic.drawerId);
                         const solvedRank = rankedByPlayerId[s.playerId] || null;
                         return `
                           <li class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm ${
-                            isCurrentDrawer
+                            isRowDrawer
                               ? "border-violet-200 bg-violet-50/75"
                               : solvedRank
                                 ? "border-emerald-200 bg-emerald-50/70"
@@ -20131,7 +20146,7 @@
                               <span class="truncate font-semibold text-slate-900">
                                 ${escapeHtml(s.playerName)}${isMeRow ? ` <span class="text-[11px] font-bold text-emerald-700">(You)</span>` : ""}
                               </span>
-                              ${isCurrentDrawer ? `<span class="text-[10px] font-bold text-violet-700 shrink-0">🎨 Drawing</span>` : solvedRank ? `<span class="font-mono-tabular text-[10px] font-bold text-emerald-700 shrink-0">✓ #${solvedRank.rank} +${solvedRank.points}</span>` : ""}
+                              ${isRowDrawer ? `<span class="text-[10px] font-bold text-violet-700 shrink-0">🎨 Drawing</span>` : solvedRank ? `<span class="font-mono-tabular text-[10px] font-bold text-emerald-700 shrink-0">✓ #${solvedRank.rank} +${solvedRank.points}</span>` : ""}
                             </div>
                             <span class="font-mono-tabular font-extrabold text-slate-900 shrink-0">${s.totalScore} pts</span>
                           </li>`;
