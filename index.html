@@ -5172,6 +5172,7 @@
           wbWordDraft: "",
           wbError: "",
           wbScoresModalOpen: false,
+          wbRoundBanner: null,
           // Active local session
           activePlayers: [],
           currentRound: 1,
@@ -6618,6 +6619,7 @@
             state.wbTimerSpeed = timerSpeed;
 
             const prevTurnNum = prevWb ? Number(prevWb.turnNumber || 0) : -1;
+            const prevWbRound = prevWb ? Number(prevWb.round || 1) : Number(wbDoc.round || 1);
             const prevWbStage = prevWb ? (prevWb.stage || "") : "";
             const prevHolder = prevWb ? (prevWb.holderId || "") : "";
             const prevUsedLen = prevWb && Array.isArray(prevWb.usedBombWords) ? prevWb.usedBombWords.length : 0;
@@ -6664,6 +6666,9 @@
                 if (state.wb.stage === "playing") {
                   state.wbWordDraft = "";
                   state.wbError = "";
+                  if (!wasResumingOnline && prevPhase === "wb_playing" && wordLang === "trilingual" && state.wb.round > prevWbRound) {
+                    triggerWbRoundSwitchBanner(wordLang, state.wb.round);
+                  }
                   if (!wasResumingOnline) {
                     if (state.wb.lastEventType === "pass" && state.wb.turnNumber > 1) {
                       soundFx.playWbPass();
@@ -14124,6 +14129,7 @@
         let wbTickInterval = null;
         let wbBotTimeouts = [];
         let wbTypingDebounceTimer = null;
+        let wbRoundBannerTimeout = null;
         let wbOnlineActionLock = false;
         let lastWbTickSecond = -1;
 
@@ -14138,6 +14144,11 @@
             clearTimeout(wbTypingDebounceTimer);
             wbTypingDebounceTimer = null;
           }
+          if (wbRoundBannerTimeout) {
+            clearTimeout(wbRoundBannerTimeout);
+            wbRoundBannerTimeout = null;
+          }
+          state.wbRoundBanner = null;
           wbOnlineActionLock = false;
           lastWbTickSecond = -1;
         }
@@ -14153,17 +14164,62 @@
           return 10 + Math.floor(Math.random() * 5); // 10s - 14s
         }
 
-        function pickWbPrompt(wordLang, prevPromptId = "") {
+        function getWbActiveRoundScript(wordLang, round = 1) {
           const lang = normalizeWbWordLang(wordLang);
-          let pool = [];
-          if (lang === "english") {
-            pool = WB_EN_PROMPTS;
-          } else if (lang === "malayalam") {
-            pool = WB_ML_PROMPTS;
-          } else {
-            const useEn = Math.random() < 0.5;
-            pool = useEn ? WB_EN_PROMPTS : WB_ML_PROMPTS;
+          if (lang === "english") return "en";
+          if (lang === "malayalam") return "ml";
+          const r = Math.max(1, Number(round || 1));
+          return r % 2 === 1 ? "en" : "ml";
+        }
+
+        function getWbRoundBadgeInfo(wordLang, round = 1) {
+          const r = Math.max(1, Number(round || 1));
+          const script = getWbActiveRoundScript(wordLang, r);
+          if (script === "en") {
+            return {
+              script: "en",
+              label: `Round ${r} · 🇬🇧 English Round`,
+              switchTitle: `Round ${r} · 🇬🇧 English Round!`,
+              switchSub: "All prompts this round are in English (3+ letters).",
+              pillClasses: "border-indigo-200 bg-indigo-50 text-indigo-800",
+              bannerClasses: "border-indigo-400 bg-gradient-to-r from-indigo-600 to-sky-600 text-white",
+            };
           }
+          return {
+            script: "ml",
+            label: `Round ${r} · 🇮🇳 മലയാളം / Manglish Round`,
+            switchTitle: `Round ${r} · 🇮🇳 മലയാളം / Manglish Round!`,
+            switchSub: "ഈ റൗണ്ടിൽ മലയാളം അല്ലെങ്കിൽ Manglish വാക്കുകൾ മാത്രം!",
+            pillClasses: "border-emerald-200 bg-emerald-50 text-emerald-800",
+            bannerClasses: "border-emerald-400 bg-gradient-to-r from-emerald-600 to-teal-600 text-white",
+          };
+        }
+
+        function triggerWbRoundSwitchBanner(wordLang, round) {
+          if (wbRoundBannerTimeout) {
+            clearTimeout(wbRoundBannerTimeout);
+            wbRoundBannerTimeout = null;
+          }
+          const info = getWbRoundBadgeInfo(wordLang, round);
+          state.wbRoundBanner = {
+            round: Math.max(1, Number(round || 1)),
+            script: info.script,
+            title: info.switchTitle,
+            sub: info.switchSub,
+            bannerClasses: info.bannerClasses,
+            expiresAt: Date.now() + 3400,
+          };
+          wbRoundBannerTimeout = setTimeout(() => {
+            wbRoundBannerTimeout = null;
+            state.wbRoundBanner = null;
+            const el = document.getElementById("wb-round-switch-banner");
+            if (el) el.remove();
+          }, 3400);
+        }
+
+        function pickWbPrompt(wordLang, prevPromptId = "", round = 1) {
+          const script = getWbActiveRoundScript(wordLang, round);
+          const pool = script === "en" ? WB_EN_PROMPTS : WB_ML_PROMPTS;
           const filtered = pool.filter((p) => p.id !== prevPromptId);
           const source = filtered.length > 0 ? filtered : pool;
           return source[Math.floor(Math.random() * source.length)];
@@ -14382,7 +14438,7 @@
           const livesCount = normalizeWbLives(state.wbLives);
           const speed = normalizeWbTimerSpeed(state.wbTimerSpeed);
           const dur = getWbTurnDurationSec(speed);
-          const prompt = pickWbPrompt(wordLang, "");
+          const prompt = pickWbPrompt(wordLang, "", 1);
           const turnOrder = roster.map((p) => p.id);
           const livesMap = {};
           const scoresMap = {};
@@ -14463,16 +14519,16 @@
 
           const nextHolderId = getNextSurvivingWbPlayerId(wb.turnOrder, wb.lives, actorId);
           const survivors = getSurvivingWbPlayerIds(wb.turnOrder, wb.lives);
-          const nextPrompt = pickWbPrompt(wb.wordLang, wb.promptId);
           const dur = getWbTurnDurationSec(wb.timerSpeed);
           const prevIdx = survivors.indexOf(actorId);
           const nextIdx = survivors.indexOf(nextHolderId);
+          const prevRound = Math.max(1, Number(wb.round || 1));
+          const nextRound = nextIdx <= prevIdx && survivors.length > 1 ? prevRound + 1 : prevRound;
+          const nextPrompt = pickWbPrompt(wb.wordLang, wb.promptId, nextRound);
 
           wb.holderId = nextHolderId;
           wb.turnNumber = Number(wb.turnNumber || 1) + 1;
-          if (nextIdx <= prevIdx && survivors.length > 1) {
-            wb.round = Number(wb.round || 1) + 1;
-          }
+          wb.round = nextRound;
           wb.promptId = nextPrompt.id;
           wb.promptScript = nextPrompt.script;
           wb.promptDisplay = nextPrompt.display;
@@ -14482,6 +14538,10 @@
           wb.turnDurationSec = dur;
           wb.turnTimeLeft = dur;
           wb.liveTyping = { playerId: "", playerName: "", text: "", updatedAt: 0 };
+
+          if (nextRound > prevRound && normalizeWbWordLang(wb.wordLang) === "trilingual") {
+            triggerWbRoundSwitchBanner(wb.wordLang, nextRound);
+          }
 
           state.wbWordDraft = "";
           state.wbError = "";
@@ -14555,11 +14615,13 @@
           }
 
           const nextHolderId = getNextSurvivingWbPlayerId(wb.turnOrder, wb.lives, wb.holderId);
-          const nextPrompt = pickWbPrompt(wb.wordLang, wb.promptId);
+          const prevRound = Math.max(1, Number(wb.round || 1));
+          const nextRound = prevRound + 1;
+          const nextPrompt = pickWbPrompt(wb.wordLang, wb.promptId, nextRound);
           const dur = getWbTurnDurationSec(wb.timerSpeed);
           wb.holderId = nextHolderId;
           wb.turnNumber = Number(wb.turnNumber || 1) + 1;
-          wb.round = Number(wb.round || 1) + 1;
+          wb.round = nextRound;
           wb.promptId = nextPrompt.id;
           wb.promptScript = nextPrompt.script;
           wb.promptDisplay = nextPrompt.display;
@@ -14570,6 +14632,10 @@
           wb.turnTimeLeft = dur;
           wb.stage = "playing";
           lastWbTickSecond = -1;
+
+          if (normalizeWbWordLang(wb.wordLang) === "trilingual") {
+            triggerWbRoundSwitchBanner(wb.wordLang, nextRound);
+          }
 
           if (nextHolderId === "human_1") {
             soundFx.playWbYourTurn();
@@ -14663,7 +14729,7 @@
           const startingLives = normalizeWbLives(wbDoc.startingLives || state.wbLives);
           const timerSpeed = normalizeWbTimerSpeed(wbDoc.timerSpeed || state.wbTimerSpeed);
           const dur = getWbTurnDurationSec(timerSpeed);
-          const prompt = pickWbPrompt(wordLang, "");
+          const prompt = pickWbPrompt(wordLang, "", 1);
           const turnOrder = players.map((p) => p.id);
           const livesMap = {};
           const scoresMap = {};
@@ -14784,11 +14850,12 @@
             const livesMap = wbDoc.lives || {};
             const nextHolderId = getNextSurvivingWbPlayerId(turnOrder, livesMap, myId);
             const survivors = getSurvivingWbPlayerIds(turnOrder, livesMap);
-            const nextPrompt = pickWbPrompt(wbDoc.wordLang || state.wbWordLang, wbDoc.promptId);
             const dur = getWbTurnDurationSec(wbDoc.timerSpeed || state.wbTimerSpeed);
             const prevIdx = survivors.indexOf(myId);
             const nextIdx = survivors.indexOf(nextHolderId);
-            const nextRound = nextIdx <= prevIdx && survivors.length > 1 ? Number(wbDoc.round || 1) + 1 : Number(wbDoc.round || 1);
+            const prevRound = Math.max(1, Number(wbDoc.round || 1));
+            const nextRound = nextIdx <= prevIdx && survivors.length > 1 ? prevRound + 1 : prevRound;
+            const nextPrompt = pickWbPrompt(wbDoc.wordLang || state.wbWordLang, wbDoc.promptId, nextRound);
 
             state.wbWordDraft = "";
             state.wbError = "";
@@ -14890,12 +14957,13 @@
               });
             } else {
               const nextHolderId = getNextSurvivingWbPlayerId(turnOrder, livesMap, wbDoc.holderId);
-              const nextPrompt = pickWbPrompt(wbDoc.wordLang || state.wbWordLang, wbDoc.promptId);
+              const nextRound = Math.max(1, Number(wbDoc.round || 1)) + 1;
+              const nextPrompt = pickWbPrompt(wbDoc.wordLang || state.wbWordLang, wbDoc.promptId, nextRound);
               const dur = getWbTurnDurationSec(wbDoc.timerSpeed || state.wbTimerSpeed);
               await updateOnlineRoomDoc(roomCode, {
                 "wordBomb.holderId": nextHolderId,
                 "wordBomb.turnNumber": Number(wbDoc.turnNumber || 1) + 1,
-                "wordBomb.round": Number(wbDoc.round || 1) + 1,
+                "wordBomb.round": nextRound,
                 "wordBomb.promptId": nextPrompt.id,
                 "wordBomb.promptScript": nextPrompt.script,
                 "wordBomb.promptDisplay": nextPrompt.display,
@@ -18643,6 +18711,12 @@
                   </div>`}
               </section>`;
 
+          const activeWordLang = normalizeWbWordLang(wb.wordLang || state.wbWordLang);
+          const roundInfo = getWbRoundBadgeInfo(activeWordLang, wb.round || 1);
+          const showRoundSwitchBanner = Boolean(
+            state.wbRoundBanner && Date.now() < Number(state.wbRoundBanner.expiresAt || 0)
+          );
+
           return `
             <main class="mx-auto max-w-3xl px-3 py-3 sm:px-6 sm:py-5 space-y-3.5">
               <!-- Compact Top Utility Header -->
@@ -18678,10 +18752,31 @@
                     </button>
                   </div>
                 </div>
+                <!-- Round Language Pill Bar -->
+                <div class="flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 bg-slate-50/75 px-2.5 py-1.5">
+                  <span id="wb-round-lang-pill" class="inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] sm:text-xs font-extrabold ${roundInfo.pillClasses}">
+                    ${escapeHtml(roundInfo.label)}
+                  </span>
+                  ${activeWordLang === "trilingual" ? `
+                    <span class="text-[10px] sm:text-[11px] font-semibold text-slate-500">
+                      Next Round: ${roundInfo.script === "en" ? "🇮🇳 മലയാളം / Manglish" : "🇬🇧 English"}
+                    </span>` : ""}
+                </div>
                 <div class="h-1.5 w-full bg-slate-100">
                   <div id="wb-timer-bar" class="h-full transition-all duration-200 ${isUrgent ? "bg-rose-600" : "bg-amber-500"}" style="width:${barPct}%"></div>
                 </div>
               </header>
+
+              ${showRoundSwitchBanner ? `
+                <div id="wb-round-switch-banner" role="status" aria-live="polite"
+                  class="screen-enter rounded-xl border px-3.5 py-2.5 text-center shadow-md ${state.wbRoundBanner.bannerClasses}">
+                  <p class="font-display text-sm sm:text-base font-extrabold tracking-tight">
+                    🔄 Language Switched · ${escapeHtml(state.wbRoundBanner.title)}
+                  </p>
+                  <p class="text-[11px] sm:text-xs font-semibold opacity-95">
+                    ${escapeHtml(state.wbRoundBanner.sub)}
+                  </p>
+                </div>` : ""}
 
               ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
 
@@ -24793,8 +24888,8 @@
                       <p>Players sit in a circle passing a live ticking bomb (<strong>10–14s</strong> Normal or <strong>7–10s</strong> Fast fuse). When it lands on you, type a valid <strong>3+ letter word</strong> containing the glowing prompt before the fuse runs out!</p>
                     </div>
                     <div class="space-y-1">
-                      <h3 class="font-bold text-slate-900">2. Trilingual Words &amp; Anti-Repeat</h3>
-                      <p>English prompts accept 3+ letter English dictionary words. Malayalam prompts accept either <strong>മലയാളം script</strong> or phonetic <strong>Manglish</strong> (e.g., <code>കരടി</code> / <code>karadi</code> / <code>kaaradi</code>, <code>മഴ</code> / <code>mazha</code>). Repeated words — even across scripts or spellings — are blocked for the whole match!</p>
+                      <h3 class="font-bold text-slate-900">2. Round-by-Round Trilingual &amp; Anti-Repeat</h3>
+                      <p>In <strong>Trilingual</strong> mode, language alternates per full round — <strong>Odd Rounds (1, 3, 5...)</strong> are <strong>🇬🇧 English</strong> and <strong>Even Rounds (2, 4, 6...)</strong> are <strong>🇮🇳 മലയാളം / Manglish</strong> (e.g., <code>കരടി</code> / <code>karadi</code>, <code>മഴ</code> / <code>mazha</code>). Repeated words — even across scripts or spellings — and displayed example words are blocked!</p>
                     </div>
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">3. Pass Bonuses, Explosions &amp; Last Survivor</h3>
