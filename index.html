@@ -26,6 +26,36 @@
       rel="stylesheet"
     />
     <style>
+      :root {
+        color-scheme: light;
+        --bg-main: #f8fafc;
+        --bg-card: #ffffff;
+        --bg-subtle: #f1f5f9;
+        --bg-elevated: #ffffff;
+        --bg-input: #ffffff;
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --border-color: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --ledger-dot: rgba(15, 23, 42, 0.04);
+        --notebook-line: rgba(148, 163, 184, 0.14);
+      }
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        --bg-main: #0B1120;
+        --bg-card: #1E293B;
+        --bg-subtle: #0F172A;
+        --bg-elevated: #273549;
+        --bg-input: #0F172A;
+        --text-primary: #F8FAFC;
+        --text-secondary: #CBD5E1;
+        --text-muted: #94A3B8;
+        --border-color: #334155;
+        --border-strong: #475569;
+        --ledger-dot: rgba(148, 163, 184, 0.08);
+        --notebook-line: rgba(148, 163, 184, 0.14);
+      }
       html, body {
         overscroll-behavior: none;
         overscroll-behavior-y: none;
@@ -34,9 +64,10 @@
       }
       body {
         font-family: "Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif;
-        background-color: #f8fafc;
-        color: #0f172a;
+        background-color: var(--bg-main);
+        color: var(--text-primary);
         -webkit-overflow-scrolling: touch;
+        transition: background-color 0.2s ease, color 0.2s ease;
       }
       input, textarea, select {
         font-size: 16px !important;
@@ -52,13 +83,13 @@
         font-variant-numeric: tabular-nums;
       }
       .ledger-canvas {
-        background-color: #f8fafc;
-        background-image: radial-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+        background-color: var(--bg-main);
+        background-image: radial-gradient(var(--ledger-dot) 1px, transparent 1px);
         background-size: 20px 20px;
       }
       .notebook-paper {
-        background-color: #ffffff;
-        background-image: linear-gradient(to bottom, transparent 31px, rgba(148, 163, 184, 0.14) 32px);
+        background-color: var(--bg-card);
+        background-image: linear-gradient(to bottom, transparent 31px, var(--notebook-line) 32px);
         background-size: 100% 32px;
       }
       @keyframes lobbyEmojiFloat {
@@ -588,9 +619,290 @@
           animation: none !important;
         }
       }
+
+      /* =====================================================================
+         DARK MODE HIGH-CONTRAST THEME OVERRIDES (CSS VARIABLE DRIVEN)
+         ===================================================================== */
+      html[data-theme="dark"] body {
+        background-color: var(--bg-main) !important;
+        color: var(--text-primary) !important;
+      }
+
+      /* Card & Surface Backgrounds */
+      html[data-theme="dark"] .bg-white,
+      html[data-theme="dark"] .bg-white\/95,
+      html[data-theme="dark"] .bg-white\/90,
+      html[data-theme="dark"] .bg-white\/85,
+      html[data-theme="dark"] .bg-white\/80,
+      html[data-theme="dark"] .bg-white\/70 {
+        background-color: var(--bg-card) !important;
+      }
+      html[data-theme="dark"] .bg-slate-50,
+      html[data-theme="dark"] .bg-slate-50\/90,
+      html[data-theme="dark"] .bg-slate-50\/85,
+      html[data-theme="dark"] .bg-slate-50\/80,
+      html[data-theme="dark"] .bg-slate-50\/70,
+      html[data-theme="dark"] .bg-slate-50\/60,
+      html[data-theme="dark"] .bg-slate-50\/50 {
+        background-color: var(--bg-subtle) !important;
+      }
+      html[data-theme="dark"] .bg-slate-100,
+      html[data-theme="dark"] .bg-slate-100\/90,
+      html[data-theme="dark"] .bg-slate-100\/80,
+      html[data-theme="dark"] .bg-slate-100\/70,
+      html[data-theme="dark"] .bg-slate-200,
+      html[data-theme="dark"] .bg-slate-200\/70 {
+        background-color: #0F172A !important;
+      }
+      /* Active pills inside segmented controls stand out cleanly */
+      html[data-theme="dark"] [class*="bg-slate-100"] .bg-white,
+      html[data-theme="dark"] [class*="bg-slate-200"] .bg-white {
+        background-color: var(--bg-elevated) !important;
+        color: var(--text-primary) !important;
+      }
+      html[data-theme="dark"] .hover\:bg-slate-50:hover,
+      html[data-theme="dark"] .hover\:bg-slate-100:hover,
+      html[data-theme="dark"] .hover\:bg-white:hover,
+      html[data-theme="dark"] .hover\:bg-white\/60:hover {
+        background-color: var(--bg-elevated) !important;
+      }
+
+      /* Text Hierarchy */
+      html[data-theme="dark"] .text-slate-950,
+      html[data-theme="dark"] .text-slate-900,
+      html[data-theme="dark"] .text-slate-800 {
+        color: var(--text-primary) !important;
+      }
+      html[data-theme="dark"] .text-slate-700,
+      html[data-theme="dark"] .text-slate-600 {
+        color: var(--text-secondary) !important;
+      }
+      html[data-theme="dark"] .text-slate-500,
+      html[data-theme="dark"] .text-slate-400 {
+        color: var(--text-muted) !important;
+      }
+      html[data-theme="dark"] .hover\:text-slate-900:hover,
+      html[data-theme="dark"] .hover\:text-slate-800:hover {
+        color: var(--text-primary) !important;
+      }
+
+      /* Borders & Dividers */
+      html[data-theme="dark"] .border-slate-100,
+      html[data-theme="dark"] .border-slate-200,
+      html[data-theme="dark"] .border-slate-200\/90,
+      html[data-theme="dark"] .border-slate-200\/80,
+      html[data-theme="dark"] .border-slate-200\/70,
+      html[data-theme="dark"] .border-slate-300 {
+        border-color: var(--border-color) !important;
+      }
+      html[data-theme="dark"] .hover\:border-slate-300:hover {
+        border-color: var(--border-strong) !important;
+      }
+      html[data-theme="dark"] .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+      html[data-theme="dark"] .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+        border-color: var(--border-color) !important;
+      }
+
+      /* Inputs, Textareas & Selects */
+      html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      html[data-theme="dark"] textarea,
+      html[data-theme="dark"] select {
+        background-color: var(--bg-input) !important;
+        color: var(--text-primary) !important;
+        border-color: var(--border-strong);
+      }
+      html[data-theme="dark"] input::placeholder,
+      html[data-theme="dark"] textarea::placeholder {
+        color: var(--text-muted) !important;
+      }
+      html[data-theme="dark"] input[aria-invalid="true"],
+      html[data-theme="dark"] textarea[aria-invalid="true"] {
+        border-color: #f43f5e !important;
+        background-color: rgba(244, 63, 94, 0.12) !important;
+      }
+
+      /* Tinted Pastel Callouts & Badges -> Luminous High-Contrast Dark Surfaces */
+      html[data-theme="dark"] .bg-emerald-50,
+      html[data-theme="dark"] .bg-emerald-50\/95,
+      html[data-theme="dark"] .bg-emerald-50\/85,
+      html[data-theme="dark"] .bg-emerald-50\/80,
+      html[data-theme="dark"] .bg-emerald-50\/70,
+      html[data-theme="dark"] .bg-emerald-50\/60,
+      html[data-theme="dark"] .bg-emerald-100 {
+        background-color: rgba(16, 185, 129, 0.16) !important;
+      }
+      html[data-theme="dark"] .bg-violet-50,
+      html[data-theme="dark"] .bg-violet-50\/85,
+      html[data-theme="dark"] .bg-violet-50\/80,
+      html[data-theme="dark"] .bg-violet-50\/75,
+      html[data-theme="dark"] .bg-violet-50\/70,
+      html[data-theme="dark"] .bg-violet-100 {
+        background-color: rgba(139, 92, 246, 0.18) !important;
+      }
+      html[data-theme="dark"] .bg-indigo-50,
+      html[data-theme="dark"] .bg-indigo-50\/90,
+      html[data-theme="dark"] .bg-indigo-50\/80,
+      html[data-theme="dark"] .bg-indigo-50\/70,
+      html[data-theme="dark"] .bg-indigo-100 {
+        background-color: rgba(99, 102, 241, 0.18) !important;
+      }
+      html[data-theme="dark"] .bg-amber-50,
+      html[data-theme="dark"] .bg-amber-50\/90,
+      html[data-theme="dark"] .bg-amber-50\/80,
+      html[data-theme="dark"] .bg-amber-50\/70,
+      html[data-theme="dark"] .bg-amber-100 {
+        background-color: rgba(245, 158, 11, 0.16) !important;
+      }
+      html[data-theme="dark"] .bg-orange-50,
+      html[data-theme="dark"] .bg-orange-50\/80,
+      html[data-theme="dark"] .bg-orange-50\/70,
+      html[data-theme="dark"] .bg-orange-100 {
+        background-color: rgba(249, 115, 22, 0.16) !important;
+      }
+      html[data-theme="dark"] .bg-rose-50,
+      html[data-theme="dark"] .bg-rose-50\/80,
+      html[data-theme="dark"] .bg-rose-50\/70,
+      html[data-theme="dark"] .bg-rose-100,
+      html[data-theme="dark"] .bg-red-50,
+      html[data-theme="dark"] .bg-red-50\/40,
+      html[data-theme="dark"] .bg-red-100 {
+        background-color: rgba(244, 63, 94, 0.16) !important;
+      }
+      html[data-theme="dark"] .bg-blue-50,
+      html[data-theme="dark"] .bg-blue-50\/70,
+      html[data-theme="dark"] .bg-blue-100,
+      html[data-theme="dark"] .bg-sky-50,
+      html[data-theme="dark"] .bg-sky-100 {
+        background-color: rgba(59, 130, 246, 0.16) !important;
+      }
+      html[data-theme="dark"] .bg-teal-50,
+      html[data-theme="dark"] .bg-teal-50\/70,
+      html[data-theme="dark"] .bg-teal-100 {
+        background-color: rgba(20, 184, 166, 0.16) !important;
+      }
+      /* Kallan Police / gradient cards in dark mode */
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-amber-50"],
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-emerald-50"],
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-sky-50"],
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-rose-50"],
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-teal-50"],
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-indigo-50"],
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-orange-50"],
+      html[data-theme="dark"] .bg-gradient-to-br[class*="from-violet-50"] {
+        background-image: none !important;
+        background-color: var(--bg-elevated) !important;
+      }
+
+      /* Accent Borders in Dark Mode */
+      html[data-theme="dark"] .border-emerald-200,
+      html[data-theme="dark"] .border-emerald-200\/90,
+      html[data-theme="dark"] .border-emerald-300 { border-color: rgba(52, 211, 153, 0.4) !important; }
+      html[data-theme="dark"] .border-violet-200,
+      html[data-theme="dark"] .border-violet-200\/90,
+      html[data-theme="dark"] .border-violet-300 { border-color: rgba(167, 139, 250, 0.42) !important; }
+      html[data-theme="dark"] .border-indigo-200,
+      html[data-theme="dark"] .border-indigo-300 { border-color: rgba(129, 140, 248, 0.42) !important; }
+      html[data-theme="dark"] .border-amber-200,
+      html[data-theme="dark"] .border-amber-200\/80,
+      html[data-theme="dark"] .border-amber-300 { border-color: rgba(251, 191, 36, 0.4) !important; }
+      html[data-theme="dark"] .border-orange-200,
+      html[data-theme="dark"] .border-orange-300 { border-color: rgba(251, 146, 60, 0.4) !important; }
+      html[data-theme="dark"] .border-rose-200,
+      html[data-theme="dark"] .border-rose-300,
+      html[data-theme="dark"] .border-red-200,
+      html[data-theme="dark"] .border-red-300 { border-color: rgba(251, 113, 133, 0.42) !important; }
+      html[data-theme="dark"] .border-blue-200,
+      html[data-theme="dark"] .border-blue-300,
+      html[data-theme="dark"] .border-sky-200,
+      html[data-theme="dark"] .border-sky-300 { border-color: rgba(96, 165, 250, 0.4) !important; }
+      html[data-theme="dark"] .border-teal-200,
+      html[data-theme="dark"] .border-teal-300 { border-color: rgba(45, 212, 191, 0.4) !important; }
+
+      /* Accent Text Colors -> Crisp Accessible Luminance in Dark Mode */
+      html[data-theme="dark"] .text-emerald-700,
+      html[data-theme="dark"] .text-emerald-800,
+      html[data-theme="dark"] .text-emerald-900,
+      html[data-theme="dark"] .text-emerald-950 { color: #6ee7b7 !important; }
+      html[data-theme="dark"] .text-violet-700,
+      html[data-theme="dark"] .text-violet-800,
+      html[data-theme="dark"] .text-violet-900,
+      html[data-theme="dark"] .text-violet-950 { color: #c4b5fd !important; }
+      html[data-theme="dark"] .text-indigo-700,
+      html[data-theme="dark"] .text-indigo-800,
+      html[data-theme="dark"] .text-indigo-900,
+      html[data-theme="dark"] .text-indigo-950 { color: #a5b4fc !important; }
+      html[data-theme="dark"] .text-amber-700,
+      html[data-theme="dark"] .text-amber-800,
+      html[data-theme="dark"] .text-amber-900,
+      html[data-theme="dark"] .text-amber-950 { color: #fcd34d !important; }
+      html[data-theme="dark"] .text-orange-700,
+      html[data-theme="dark"] .text-orange-800,
+      html[data-theme="dark"] .text-orange-900,
+      html[data-theme="dark"] .text-orange-950 { color: #fdba74 !important; }
+      html[data-theme="dark"] .text-rose-700,
+      html[data-theme="dark"] .text-rose-800,
+      html[data-theme="dark"] .text-rose-900,
+      html[data-theme="dark"] .text-rose-950,
+      html[data-theme="dark"] .text-red-600,
+      html[data-theme="dark"] .text-red-700,
+      html[data-theme="dark"] .text-red-800 { color: #fda4af !important; }
+      html[data-theme="dark"] .text-blue-700,
+      html[data-theme="dark"] .text-blue-800,
+      html[data-theme="dark"] .text-blue-900,
+      html[data-theme="dark"] .text-blue-950,
+      html[data-theme="dark"] .text-sky-700,
+      html[data-theme="dark"] .text-sky-800,
+      html[data-theme="dark"] .text-sky-900 { color: #93c5fd !important; }
+      html[data-theme="dark"] .text-teal-700,
+      html[data-theme="dark"] .text-teal-800,
+      html[data-theme="dark"] .text-teal-900,
+      html[data-theme="dark"] .text-teal-950 { color: #5eead4 !important; }
+
+      /* Brush size indicator dots inside Pictionary & Doodle Relay toolbars */
+      html[data-theme="dark"] [data-action="pic-set-brush"] span.rounded-full,
+      html[data-theme="dark"] [data-action="dr-set-brush"] span.rounded-full {
+        background-color: var(--text-primary) !important;
+      }
+      /* Keep eraser icon dark & readable on pure white swatch button */
+      html[data-theme="dark"] [data-action="pic-set-color"] span,
+      html[data-theme="dark"] [data-action="dr-set-color"] span {
+        color: #0f172a !important;
+      }
+
+      /* CRITICAL: Pure White (#FFFFFF) Drawing & Replay Canvases in Pictionary & Doodle Relay */
+      html[data-theme="dark"] .pic-canvas-frame,
+      html[data-theme="dark"] #pic-canvas,
+      html[data-theme="dark"] #dr-draw-canvas,
+      html[data-theme="dark"] canvas[data-dr-replay-chain] {
+        background-color: #FFFFFF !important;
+        background: #FFFFFF !important;
+      }
+
+      /* Theme Toggle Button styling */
+      .theme-toggle-btn {
+        background-color: var(--bg-card);
+        border-color: var(--border-color);
+        color: var(--text-primary);
+      }
+      .theme-toggle-btn:hover {
+        background-color: var(--bg-elevated);
+        border-color: var(--border-strong);
+      }
     </style>
+    <script>
+      (function () {
+        try {
+          var savedTheme = localStorage.getItem("akshara_theme");
+          if (savedTheme === "dark") {
+            document.documentElement.setAttribute("data-theme", "dark");
+          } else {
+            document.documentElement.setAttribute("data-theme", "light");
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="ledger-canvas min-h-screen text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+  <body class="ledger-canvas min-h-screen antialiased selection:bg-emerald-100 selection:text-emerald-900">
     <div id="app"></div>
     <div id="review-toast-stage" aria-live="polite" aria-atomic="false" class="pointer-events-none fixed inset-x-0 top-3 sm:top-4 z-50 flex flex-col items-center gap-2 px-3 sm:px-4"></div>
     <div id="lobby-reaction-stage" aria-hidden="true" class="pointer-events-none fixed inset-0 z-50 overflow-hidden"></div>
@@ -5594,8 +5906,44 @@
           return Array.from({ length: count }, (_, i) => pool[i % pool.length]);
         }
 
+        const THEME_STORAGE_KEY = "akshara_theme";
+
+        function getSavedTheme() {
+          try {
+            return localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
+          } catch {
+            return "light";
+          }
+        }
+
+        function applyTheme(theme, persist = true) {
+          const next = theme === "dark" ? "dark" : "light";
+          state.theme = next;
+          try {
+            if (document && document.documentElement) {
+              document.documentElement.setAttribute("data-theme", next);
+            }
+          } catch {}
+          if (persist) {
+            try {
+              localStorage.setItem(THEME_STORAGE_KEY, next);
+            } catch {}
+          }
+          return next;
+        }
+
+        function toggleTheme() {
+          const next = state.theme === "dark" ? "light" : "dark";
+          applyTheme(next, true);
+          soundFx.playPop();
+          render();
+        }
+
+        const initialSavedTheme = getSavedTheme();
+
         const state = {
           localPlayerId,
+          theme: initialSavedTheme, // light | dark
           view: "hub", // hub | setup (within title phase)
           gameType: "npat", // npat | bingo | kallan_police | imposter | pictionary | two_truths | word_bomb | doodle_relay
           phase: "title", // title | lobby | handoff | playing | appeal | results | gameover | bingo_setup | bingo_playing | kp_playing | imp_playing | pic_playing | tt_playing | wb_playing | dr_playing
@@ -5723,6 +6071,7 @@
           submittedOnline: false,
           onlineTimeLeft: 60,
         };
+        applyTheme(state.theme, false);
 
         const LOBBY_REACTIONS = ["🔥", "😂", "🚀", "👏", "😎"];
         const LOBBY_QUICK_CHATS = [
@@ -17221,6 +17570,18 @@
             </svg>`;
         }
 
+        function renderThemeToggle() {
+          const isDark = state.theme === "dark";
+          return `
+            <button type="button" data-action="toggle-theme"
+              aria-label="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
+              aria-pressed="${isDark}"
+              title="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
+              class="theme-toggle-btn inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border text-base leading-none shadow-xs active:scale-95 shrink-0 transition-all">
+              <span aria-hidden="true">${isDark ? "☀️" : "🌙"}</span>
+            </button>`;
+        }
+
         function renderLanguageToggle() {
           return `
             <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Display language">
@@ -17367,6 +17728,7 @@
 
                   <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
                     ${renderLanguageToggle()}
+                    ${renderThemeToggle()}
                     <button type="button" data-action="open-rules"
                       class="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0 transition-colors">
                       Rules
@@ -18170,6 +18532,7 @@
 
                   <div class="flex flex-wrap items-center gap-2">
                     ${renderLanguageToggle()}
+                    ${renderThemeToggle()}
                     <button type="button" data-action="open-rules"
                       class="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors">
                       Rules
@@ -29602,6 +29965,9 @@
             render();
             startReadyCountdown(endsAt);
             startTimer();
+          }
+          else if (act === "toggle-theme") {
+            toggleTheme();
           }
           else if (act === "open-rules") {
             state.rulesTab = state.view === "setup" ? state.gameType : (state.rulesTab || "npat");
