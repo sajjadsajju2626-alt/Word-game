@@ -1002,6 +1002,13 @@
               tone(523.25, 0.09, "sine", 0.075, 0);
               tone(783.99, 0.14, "triangle", 0.08, 0.07);
             },
+            playPicAutoSelect: () => {
+              // Distinct bright confirmation chime when the 15s timer auto-selects a word
+              tone(587.33, 0.1, "triangle", 0.095, 0);
+              tone(783.99, 0.11, "sine", 0.095, 0.09);
+              tone(1046.5, 0.16, "triangle", 0.1, 0.18);
+              tone(1318.51, 0.24, "sine", 0.095, 0.29);
+            },
             playPicCorrectGuess: () => {
               // Crisp celebratory ding-ding!
               tone(659.25, 0.1, "sine", 0.09, 0);
@@ -1866,7 +1873,8 @@
         // =====================================================================
         // 4E. PICTIONARY / SKRIBBL (വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ) WORD BANK & DOODLES
         // =====================================================================
-        const PIC_CHOOSE_SECONDS = 8;
+        const PIC_CHOOSE_SECONDS = 15;
+        const PIC_AUTO_SELECT_MS = 2500;
         const PIC_REVEAL_SECONDS = 5;
         const PIC_COLORS = [
           { id: "black", hex: "#0f172a", label: "Black" },
@@ -2885,6 +2893,82 @@
           };
         }
 
+        const PIC_USED_WORDS_STORAGE_KEY = "akshara_pictionary_used_words_v1";
+
+        function loadPersistedPicUsedWords() {
+          try {
+            const raw = localStorage.getItem(PIC_USED_WORDS_STORAGE_KEY);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            return [...new Set(parsed.filter((id) => typeof id === "string" && Boolean(PIC_WORD_BY_ID[id])))];
+          } catch {
+            return [];
+          }
+        }
+
+        function savePersistedPicUsedWords(list) {
+          try {
+            const clean = [...new Set((Array.isArray(list) ? list : []).filter((id) => typeof id === "string" && Boolean(PIC_WORD_BY_ID[id])))];
+            localStorage.setItem(PIC_USED_WORDS_STORAGE_KEY, JSON.stringify(clean));
+          } catch {}
+        }
+
+        function mergePicUsedWords(...lists) {
+          const merged = new Set();
+          lists.forEach((arr) => {
+            if (!Array.isArray(arr)) return;
+            arr.forEach((id) => {
+              if (typeof id === "string" && PIC_WORD_BY_ID[id]) merged.add(id);
+            });
+          });
+          return Array.from(merged);
+        }
+
+        function getPicGuesserSpeedPoints(order1Based) {
+          if (order1Based === 1) return 500;
+          if (order1Based === 2) return 400;
+          if (order1Based === 3) return 300;
+          return 250;
+        }
+
+        function getSortedPicCorrectGuesses(picData) {
+          const hasCorrectMap =
+            picData &&
+            picData.correctGuesses &&
+            typeof picData.correctGuesses === "object" &&
+            Object.keys(picData.correctGuesses).length > 0;
+          const rawMap = hasCorrectMap
+            ? picData.correctGuesses
+            : (picData && picData.guessedMap && typeof picData.guessedMap === "object" ? picData.guessedMap : {});
+          const drawerId = (picData && picData.drawerId) || "";
+          const seen = new Set();
+          const entries = [];
+          Object.entries(rawMap).forEach(([key, val]) => {
+            if (!val || typeof val !== "object") return;
+            const pid = String(val.playerId || key || "");
+            if (!pid || pid === drawerId || seen.has(pid)) return;
+            seen.add(pid);
+            entries.push({
+              playerId: pid,
+              name: String(val.name || "Player"),
+              guessedAt: Number(val.guessedAt || 0),
+            });
+          });
+          entries.sort((a, b) => {
+            if (a.guessedAt !== b.guessedAt) return a.guessedAt - b.guessedAt;
+            return a.playerId.localeCompare(b.playerId);
+          });
+          return entries.map((entry, idx) => {
+            const rank = idx + 1;
+            return {
+              ...entry,
+              rank,
+              points: getPicGuesserSpeedPoints(rank),
+            };
+          });
+        }
+
         function createInitialPicState(totalRounds = 2, drawSeconds = 60, wordLang = "bilingual") {
           return {
             totalRounds: normalizePicTotalRounds(totalRounds),
@@ -2895,21 +2979,23 @@
             turnOrder: [],
             players: [],
             drawerId: "",
-            stage: "choose_word", // choose_word | drawing | turn_reveal
+            stage: "choose_word", // choose_word | auto_selected | drawing | turn_reveal
             wordChoices: [],
             secretWordId: "",
+            autoSelectedWordId: "",
             stageEndsAt: 0,
             stageTimeLeft: PIC_CHOOSE_SECONDS,
             hintIndicesEn: [],
             hintIndicesMl: [],
             strokes: [], // [{ id, c, w, pts: [x0,y0,x1,y1,...] }]
-            guessedMap: {}, // playerId -> { order, points, guessedAt }
+            correctGuesses: {}, // playerId -> { playerId, name, guessedAt }
+            guessedMap: {}, // legacy mirror -> playerId -> { order, points, guessedAt }
             guessOrder: [],
             turnPoints: {}, // playerId -> number
             scores: {}, // playerId -> cumulative number
             chatMessages: [], // [{ id, type, senderId, senderName, avatar, text, createdAt }]
             turnHistory: [], // [{ turnNum, round, drawerId, drawerName, wordId, guessedCount, totalGuessers, turnPoints }]
-            usedPictionaryWords: [],
+            usedPictionaryWords: loadPersistedPicUsedWords(),
             winnerIds: [],
             winners: {},
             lastStageSfxKey: "",
@@ -6879,7 +6965,7 @@
 
             const prevStrokesLen = prevPic && Array.isArray(prevPic.strokes) ? prevPic.strokes.length : 0;
             const prevChatLen = prevPic && Array.isArray(prevPic.chatMessages) ? prevPic.chatMessages.length : 0;
-            const prevGuessedLen = prevPic && Array.isArray(prevPic.guessOrder) ? prevPic.guessOrder.length : 0;
+            const prevGuessedLen = prevPic ? getSortedPicCorrectGuesses(prevPic).length : 0;
             const prevPicStage = prevPic ? (prevPic.stage || "") : "";
             const prevPicTurn = prevPic ? Number(prevPic.turnIndex || 0) : -1;
             const prevPicRound = prevPic ? Number(prevPic.round || 0) : -1;
@@ -6905,6 +6991,7 @@
             state.pic.stage = incomingStage;
             state.pic.wordChoices = Array.isArray(picDoc.wordChoices) ? picDoc.wordChoices : [];
             state.pic.secretWordId = picDoc.secretWordId || "";
+            state.pic.autoSelectedWordId = picDoc.autoSelectedWordId || "";
             state.pic.stageEndsAt = Number(picDoc.stageEndsAt || 0);
             state.pic.hintIndicesEn = Array.isArray(picDoc.hintIndicesEn) ? picDoc.hintIndicesEn : [];
             state.pic.hintIndicesMl = Array.isArray(picDoc.hintIndicesMl) ? picDoc.hintIndicesMl : [];
@@ -6916,6 +7003,10 @@
               picPendingRemoteStrokes = null;
               state.pic.strokes = Array.isArray(picDoc.strokes) ? picDoc.strokes : [];
             }
+            state.pic.correctGuesses =
+              picDoc.correctGuesses && typeof picDoc.correctGuesses === "object"
+                ? { ...picDoc.correctGuesses }
+                : {};
             state.pic.guessedMap = picDoc.guessedMap && typeof picDoc.guessedMap === "object" ? { ...picDoc.guessedMap } : {};
             state.pic.guessOrder = Array.isArray(picDoc.guessOrder) ? picDoc.guessOrder : [];
             state.pic.turnPoints = picDoc.turnPoints && typeof picDoc.turnPoints === "object" ? { ...picDoc.turnPoints } : {};
@@ -6924,13 +7015,17 @@
             state.pic.turnHistory = Array.isArray(picDoc.turnHistory) ? picDoc.turnHistory : [];
             state.pic.usedPictionaryWords = Array.isArray(picDoc.usedPictionaryWords)
               ? picDoc.usedPictionaryWords
-              : (Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : []);
+              : (Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : loadPersistedPicUsedWords());
+            if (Array.isArray(picDoc.usedPictionaryWords)) {
+              savePersistedPicUsedWords(picDoc.usedPictionaryWords);
+            }
             state.pic.winnerIds = Array.isArray(picDoc.winnerIds) ? picDoc.winnerIds : [];
             state.pic.winners = picDoc.winners && typeof picDoc.winners === "object" ? picDoc.winners : {};
 
             if (incoming.phase === "pic_playing") {
               if (stageChanged) {
                 state.pic.lastStageSfxKey = stageKey;
+                picSubmittedCorrectTurnKey = "";
                 if (state.pic.stage === "choose_word") {
                   state.picGuessDraft = "";
                   state.picPrivateHint = "";
@@ -6941,9 +7036,17 @@
                     soundFx.playPicYourTurn();
                     triggerHaptic([120, 60, 120]);
                   }
+                } else if (state.pic.stage === "auto_selected") {
+                  state.picPrivateHint = "";
+                  if (!wasResumingOnline && state.pic.drawerId === activeId) {
+                    soundFx.playPicAutoSelect();
+                    triggerHaptic([80, 40, 120]);
+                  }
                 } else if (state.pic.stage === "drawing") {
                   state.picPrivateHint = "";
-                  if (!wasResumingOnline) soundFx.playPicWordPick();
+                  if (!wasResumingOnline && prevPicStage !== "auto_selected") {
+                    soundFx.playPicWordPick();
+                  }
                 } else if (state.pic.stage === "turn_reveal") {
                   state.picPrivateHint = "";
                   resetPicActiveStrokeState();
@@ -6951,7 +7054,7 @@
                 }
               }
 
-              const guessedNowLen = state.pic.guessOrder.length;
+              const guessedNowLen = getSortedPicCorrectGuesses(state.pic).length;
               if (guessedNowLen > prevGuessedLen && prevPicStage === "drawing" && !stageChanged) {
                 soundFx.playPicCorrectGuess();
               }
@@ -7823,17 +7926,19 @@
               stage: "choose_word",
               wordChoices: [],
               secretWordId: "",
+              autoSelectedWordId: "",
               stageEndsAt: 0,
               hintIndicesEn: [],
               hintIndicesMl: [],
               strokes: [],
+              correctGuesses: {},
               guessedMap: {},
               guessOrder: [],
               turnPoints: {},
               scores: {},
               chatMessages: [],
               turnHistory: [],
-              usedPictionaryWords: [],
+              usedPictionaryWords: loadPersistedPicUsedWords(),
               winnerIds: [],
               winners: {},
             },
@@ -11777,6 +11882,7 @@
         let picPendingRemoteStrokes = null;
         let picDeferredRenderAfterStroke = false;
         let picLastHintKey = "";
+        let picSubmittedCorrectTurnKey = "";
 
         function resetPicActiveStrokeState() {
           picIsDrawing = false;
@@ -11800,6 +11906,7 @@
           picOnlineActionLock = false;
           resetPicActiveStrokeState();
           picLastHintKey = "";
+          picSubmittedCorrectTurnKey = "";
         }
 
         function getLocalPicPlayerId() {
@@ -11997,16 +12104,9 @@
           return "miss";
         }
 
-        function getPicGuesserSpeedPoints(order1Based) {
-          if (order1Based === 1) return 500;
-          if (order1Based === 2) return 400;
-          if (order1Based === 3) return 300;
-          return 250;
-        }
-
         function pickPicWordChoices(usedPictionaryWords = []) {
           let baseUsed = Array.isArray(usedPictionaryWords)
-            ? [...new Set(usedPictionaryWords.filter(Boolean))]
+            ? [...new Set(usedPictionaryWords.filter((id) => typeof id === "string" && Boolean(PIC_WORD_BY_ID[id])))]
             : [];
           let usedSet = new Set(baseUsed);
           let pool = PICTIONARY_WORD_BANK.filter((w) => !usedSet.has(w.id));
@@ -12021,7 +12121,26 @@
           }
           const choices = shuffled.slice(0, 3).map((w) => w.id);
           const nextUsed = [...new Set([...baseUsed, ...choices])];
+          savePersistedPicUsedWords(nextUsed);
           return { choices, nextUsed };
+        }
+
+        async function resetPicWordHistory() {
+          try {
+            localStorage.removeItem(PIC_USED_WORDS_STORAGE_KEY);
+          } catch {}
+          if (state.pic) {
+            state.pic.usedPictionaryWords = [];
+          }
+          if (state.mode === "online" && state.room && state.room.hostId === localPlayerId) {
+            try {
+              await updateOnlineRoomDoc(state.room.roomCode, {
+                "pictionary.usedPictionaryWords": [],
+              });
+            } catch {}
+          }
+          soundFx.playPicWordPick();
+          render();
         }
 
         function buildPicStandingsList(players, scoresMap, turnHistory = []) {
@@ -12443,10 +12562,16 @@
           const scores = {};
           players.forEach((p) => { scores[p.id] = 0; });
 
+          const persistedUsed = mergePicUsedWords(
+            state.pic && state.pic.usedPictionaryWords,
+            loadPersistedPicUsedWords()
+          );
+
           state.gameType = "pictionary";
           state.mode = "solo";
           state.activePlayers = players;
           state.pic = createInitialPicState(totalRounds, drawSeconds, wordLang);
+          state.pic.usedPictionaryWords = persistedUsed;
           state.pic.players = players;
           state.pic.turnOrder = players.map((p) => p.id);
           state.pic.scores = scores;
@@ -12474,9 +12599,11 @@
           p.wordChoices = choices;
           p.usedPictionaryWords = nextUsed;
           p.secretWordId = "";
+          p.autoSelectedWordId = "";
           p.hintIndicesEn = [];
           p.hintIndicesMl = [];
           p.strokes = [];
+          p.correctGuesses = {};
           p.guessedMap = {};
           p.guessOrder = [];
           p.turnPoints = {};
@@ -12508,25 +12635,51 @@
           maybeSchedulePicBotBehavior();
         }
 
-        function beginLocalPicDrawing(wordId) {
+        function triggerLocalPicAutoSelect(wordId) {
           const p = state.pic;
-          if (p.stage !== "choose_word") return;
+          if (state.phase !== "pic_playing" || p.stage !== "choose_word") return;
           const chosenId = PIC_WORD_BY_ID[wordId] ? wordId : (p.wordChoices[0] || PICTIONARY_WORD_BANK[0].id);
+          p.stage = "auto_selected";
+          p.secretWordId = chosenId;
+          p.autoSelectedWordId = chosenId;
+          if (!Array.isArray(p.usedPictionaryWords)) p.usedPictionaryWords = [];
+          if (!p.usedPictionaryWords.includes(chosenId)) {
+            p.usedPictionaryWords = [...p.usedPictionaryWords, chosenId];
+            savePersistedPicUsedWords(p.usedPictionaryWords);
+          }
+          p.stageEndsAt = Date.now() + PIC_AUTO_SELECT_MS;
+          p.stageTimeLeft = Math.ceil(PIC_AUTO_SELECT_MS / 1000);
+          soundFx.playPicAutoSelect();
+          triggerHaptic([80, 40, 120]);
+          render();
+          startPicTimerLoop();
+        }
+
+        function beginLocalPicDrawing(wordId, fromAutoSelect = false) {
+          const p = state.pic;
+          if (p.stage !== "choose_word" && p.stage !== "auto_selected") return;
+          const chosenId = PIC_WORD_BY_ID[wordId] ? wordId : (p.autoSelectedWordId || p.wordChoices[0] || PICTIONARY_WORD_BANK[0].id);
           const wordObj = PIC_WORD_BY_ID[chosenId];
           const hints = pickPicHintIndices(wordObj);
 
           p.stage = "drawing";
           p.secretWordId = chosenId;
+          p.autoSelectedWordId = "";
           if (!Array.isArray(p.usedPictionaryWords)) p.usedPictionaryWords = [];
-          if (!p.usedPictionaryWords.includes(chosenId)) p.usedPictionaryWords.push(chosenId);
+          if (!p.usedPictionaryWords.includes(chosenId)) {
+            p.usedPictionaryWords = [...p.usedPictionaryWords, chosenId];
+          }
+          savePersistedPicUsedWords(p.usedPictionaryWords);
           p.hintIndicesEn = hints.hintIndicesEn;
           p.hintIndicesMl = hints.hintIndicesMl;
           p.strokes = [];
+          p.correctGuesses = {};
           p.guessedMap = {};
           p.guessOrder = [];
           p.turnPoints = {};
           p.stageEndsAt = Date.now() + p.drawSeconds * 1000;
           p.stageTimeLeft = p.drawSeconds;
+          picSubmittedCorrectTurnKey = "";
           const langHintText =
             p.wordLang === "english"
               ? "English only"
@@ -12543,7 +12696,9 @@
             },
           ];
           state.picPrivateHint = "";
-          soundFx.playPicWordPick();
+          if (!fromAutoSelect) {
+            soundFx.playPicWordPick();
+          }
           render();
           startPicTimerLoop();
           maybeSchedulePicBotBehavior();
@@ -12575,7 +12730,8 @@
           if (!wordObj) return;
 
           const drawMs = p.drawSeconds * 1000;
-          const otherBots = p.players.filter((x) => x.isBot && x.id !== p.drawerId && !p.guessedMap[x.id]);
+          const hasBotGuessed = (bid) => Boolean((state.pic.correctGuesses && state.pic.correctGuesses[bid]) || (state.pic.guessedMap && state.pic.guessedMap[bid]));
+          const otherBots = p.players.filter((x) => x.isBot && x.id !== p.drawerId && !hasBotGuessed(x.id));
           const wrongPool = PICTIONARY_WORD_BANK.filter((w) => w.id !== wordObj.id);
 
           // Case 2: Bot is drawing -> emit vector doodle strokes progressively across the turn
@@ -12601,7 +12757,7 @@
             otherBots.forEach((bot, bIdx) => {
               const wrongDelay = Math.floor(drawMs * (0.20 + bIdx * 0.14) + Math.random() * 2500);
               const tWrong = setTimeout(() => {
-                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || state.pic.guessedMap[bot.id]) return;
+                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || hasBotGuessed(bot.id)) return;
                 const randW = wrongPool[Math.floor(Math.random() * wrongPool.length)];
                 const text = state.pic.wordLang === "malayalam" ? randW.ml : (Math.random() < 0.35 ? randW.ml : randW.en);
                 processLocalPicGuess(bot.id, text);
@@ -12611,7 +12767,7 @@
               // Sometimes a bot solves it in the second half of the turn (so human races them for +500!)
               const solveDelay = Math.floor(drawMs * (0.48 + bIdx * 0.17) + Math.random() * 4000);
               const tSolve = setTimeout(() => {
-                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || state.pic.guessedMap[bot.id]) return;
+                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || hasBotGuessed(bot.id)) return;
                 if (Math.random() < 0.78) {
                   const ans = state.pic.wordLang === "malayalam" ? wordObj.ml : wordObj.en;
                   processLocalPicGuess(bot.id, ans);
@@ -12625,7 +12781,7 @@
               // Playful wrong guess early once player starts sketching
               const wrongDelay = 6500 + bIdx * 4200 + Math.floor(Math.random() * 3500);
               const tWrong = setTimeout(() => {
-                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || state.pic.guessedMap[bot.id]) return;
+                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || hasBotGuessed(bot.id)) return;
                 if (state.pic.strokes.length < 1) return;
                 const randW = wrongPool[Math.floor(Math.random() * wrongPool.length)];
                 const text = state.pic.wordLang === "malayalam" ? randW.ml : (Math.random() < 0.35 ? randW.ml : randW.en);
@@ -12636,7 +12792,7 @@
               // Accurate guess once player has drawn at least 2 strokes (or mid-late turn)
               const solveCheckDelay = Math.floor(drawMs * (0.28 + bIdx * 0.18) + Math.random() * 3500);
               const trySolve = (attempt = 0) => {
-                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || state.pic.guessedMap[bot.id]) return;
+                if (state.phase !== "pic_playing" || state.pic.stage !== "drawing" || hasBotGuessed(bot.id)) return;
                 if (state.pic.strokes.length >= Math.min(2 + bIdx, 4) || attempt >= 3) {
                   if (state.pic.strokes.length >= 1) {
                     const ans = state.pic.wordLang === "malayalam" ? wordObj.ml : wordObj.en;
@@ -12657,7 +12813,7 @@
           const p = state.pic;
           if (state.phase !== "pic_playing" || p.stage !== "drawing") return;
           if (playerId === p.drawerId) return;
-          if (p.guessedMap[playerId]) return;
+          if ((p.correctGuesses && p.correctGuesses[playerId]) || (p.guessedMap && p.guessedMap[playerId])) return;
 
           const trimmed = String(rawText || "").trim().slice(0, 60);
           if (!trimmed) return;
@@ -12668,21 +12824,32 @@
           const verdict = evaluatePicGuess(trimmed, wordObj, p.wordLang);
 
           if (verdict === "exact") {
-            const order = p.guessOrder.length + 1;
-            const pts = getPicGuesserSpeedPoints(order);
-            p.guessOrder = [...p.guessOrder, playerId];
-            p.guessedMap = { ...p.guessedMap, [playerId]: { order, points: pts, guessedAt: Date.now() } };
+            const existingSorted = getSortedPicCorrectGuesses(p);
+            const maxTs = existingSorted.reduce((mx, item) => Math.max(mx, Number(item.guessedAt || 0)), 0);
+            const guessedAt = Math.max(Date.now(), maxTs + 1);
+            p.correctGuesses = {
+              ...(p.correctGuesses || {}),
+              [playerId]: { playerId, name: player.name, guessedAt },
+            };
+            const ranked = getSortedPicCorrectGuesses(p);
+            const myRankEntry = ranked.find((r) => r.playerId === playerId) || { rank: ranked.length, points: getPicGuesserSpeedPoints(ranked.length) };
+            p.guessOrder = ranked.map((r) => r.playerId);
+            p.guessedMap = {};
+            ranked.forEach((r) => {
+              p.guessedMap[r.playerId] = { order: r.rank, points: r.points, guessedAt: r.guessedAt };
+            });
             p.chatMessages = [
               ...p.chatMessages.slice(-59),
               {
-                id: `ok_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                id: `ok_${guessedAt}_${Math.random().toString(36).slice(2, 5)}`,
                 type: "correct",
                 senderId: playerId,
                 senderName: player.name,
                 avatar: player.avatar,
-                points: pts,
-                text: `🎉 ${player.name} guessed the word! · ശരിയായ ഉത്തരം കണ്ടെത്തി! (+${pts})`,
-                createdAt: Date.now(),
+                points: myRankEntry.points,
+                rank: myRankEntry.rank,
+                text: `🎉 ${player.name} guessed the word! · ശരിയായ ഉത്തരം കണ്ടെത്തി!`,
+                createdAt: guessedAt,
               },
             ];
             if (playerId === "human_1") {
@@ -12693,7 +12860,7 @@
             soundFx.playPicCorrectGuess();
 
             const totalGuessers = Math.max(0, p.players.length - 1);
-            if (totalGuessers > 0 && p.guessOrder.length >= totalGuessers) {
+            if (totalGuessers > 0 && ranked.length >= totalGuessers) {
               endLocalPicTurn();
               return;
             }
@@ -12734,10 +12901,10 @@
 
           const turnPoints = {};
           p.players.forEach((pl) => { turnPoints[pl.id] = 0; });
-          const guessersCount = p.guessOrder.length;
-          p.guessOrder.forEach((gid, idx) => {
-            const pts = (p.guessedMap[gid] && p.guessedMap[gid].points) || getPicGuesserSpeedPoints(idx + 1);
-            turnPoints[gid] = pts;
+          const rankedGuesses = getSortedPicCorrectGuesses(p);
+          const guessersCount = rankedGuesses.length;
+          rankedGuesses.forEach((entry) => {
+            turnPoints[entry.playerId] = entry.points;
           });
           if (p.drawerId && guessersCount > 0) {
             turnPoints[p.drawerId] = guessersCount * 150;
@@ -12831,7 +12998,12 @@
           const scores = {};
           players.forEach((p) => { scores[p.id] = 0; });
           const drawerId = turnOrder[0];
-          const { choices, nextUsed } = pickPicWordChoices([]);
+          const existingUsed = mergePicUsedWords(
+            picCfg.usedPictionaryWords,
+            state.pic && state.pic.usedPictionaryWords,
+            loadPersistedPicUsedWords()
+          );
+          const { choices, nextUsed } = pickPicWordChoices(existingUsed);
 
           try {
             await updateOnlineRoomDoc(r.roomCode, {
@@ -12847,10 +13019,12 @@
                 stage: "choose_word",
                 wordChoices: choices,
                 secretWordId: "",
+                autoSelectedWordId: "",
                 stageEndsAt: Date.now() + PIC_CHOOSE_SECONDS * 1000,
                 hintIndicesEn: [],
                 hintIndicesMl: [],
                 strokes: [],
+                correctGuesses: {},
                 guessedMap: {},
                 guessOrder: [],
                 turnPoints: {},
@@ -12875,24 +13049,67 @@
           }
         }
 
-        async function pickPicWord(wordId) {
+        async function triggerOnlinePicAutoSelect(roomCode, roomData, wordId) {
+          if (picOnlineActionLock) return;
+          const r = roomData || state.room;
+          if (!r || !r.pictionary || r.pictionary.stage !== "choose_word") return;
+          const myId = getLocalPicPlayerId();
+          if (r.pictionary.drawerId !== myId && r.hostId !== myId) return;
+          picOnlineActionLock = true;
+
+          const picDoc = r.pictionary;
+          const chosenId = PIC_WORD_BY_ID[wordId]
+            ? wordId
+            : ((Array.isArray(picDoc.wordChoices) && picDoc.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id);
+          const existingUsed = mergePicUsedWords(
+            picDoc.usedPictionaryWords,
+            picDoc.usedWordIds,
+            loadPersistedPicUsedWords()
+          );
+          const offeredChoices = Array.isArray(picDoc.wordChoices) ? picDoc.wordChoices : [];
+          const usedNext = mergePicUsedWords(existingUsed, offeredChoices, [chosenId]);
+          savePersistedPicUsedWords(usedNext);
+
+          try {
+            await updateOnlineRoomDoc(roomCode, {
+              "pictionary.stage": "auto_selected",
+              "pictionary.secretWordId": chosenId,
+              "pictionary.autoSelectedWordId": chosenId,
+              "pictionary.usedPictionaryWords": usedNext,
+              "pictionary.stageEndsAt": Date.now() + PIC_AUTO_SELECT_MS,
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to auto-select word.");
+            render();
+          } finally {
+            setTimeout(() => { picOnlineActionLock = false; }, 350);
+          }
+        }
+
+        async function pickPicWord(wordId, fromAutoSelect = false) {
           if (state.phase !== "pic_playing") return;
           const myId = getLocalPicPlayerId();
           if (state.mode === "online" && state.room) {
             const r = state.room;
             const picDoc = r.pictionary || {};
-            if (picDoc.stage !== "choose_word") return;
+            if (picDoc.stage !== "choose_word" && picDoc.stage !== "auto_selected") return;
+            if (picDoc.stage === "auto_selected" && !fromAutoSelect) return;
             if (picDoc.drawerId !== myId && r.hostId !== myId) return;
             if (picOnlineActionLock) return;
             picOnlineActionLock = true;
-            const chosenId = PIC_WORD_BY_ID[wordId] ? wordId : ((picDoc.wordChoices && picDoc.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id);
+            const chosenId = PIC_WORD_BY_ID[wordId]
+              ? wordId
+              : (picDoc.autoSelectedWordId || (picDoc.wordChoices && picDoc.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id);
             const wordObj = PIC_WORD_BY_ID[chosenId];
             const hints = pickPicHintIndices(wordObj);
-            const existingUsed = Array.isArray(picDoc.usedPictionaryWords)
-              ? picDoc.usedPictionaryWords
-              : (Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : []);
+            const existingUsed = mergePicUsedWords(
+              picDoc.usedPictionaryWords,
+              picDoc.usedWordIds,
+              loadPersistedPicUsedWords()
+            );
             const offeredChoices = Array.isArray(picDoc.wordChoices) ? picDoc.wordChoices : [];
-            const usedNext = [...new Set([...existingUsed, ...offeredChoices, chosenId].filter(Boolean))];
+            const usedNext = mergePicUsedWords(existingUsed, offeredChoices, [chosenId]);
+            savePersistedPicUsedWords(usedNext);
             const drawSec = normalizePicDrawSeconds(picDoc.drawSeconds || state.picDrawSeconds);
             const activeWordLang = normalizePicWordLang(picDoc.wordLang || state.picWordLang);
             const langHintText =
@@ -12905,10 +13122,12 @@
               await updateOnlineRoomDoc(r.roomCode, {
                 "pictionary.stage": "drawing",
                 "pictionary.secretWordId": chosenId,
+                "pictionary.autoSelectedWordId": "",
                 "pictionary.usedPictionaryWords": usedNext,
                 "pictionary.hintIndicesEn": hints.hintIndicesEn,
                 "pictionary.hintIndicesMl": hints.hintIndicesMl,
                 "pictionary.strokes": [],
+                "pictionary.correctGuesses": {},
                 "pictionary.guessedMap": {},
                 "pictionary.guessOrder": [],
                 "pictionary.turnPoints": {},
@@ -12930,7 +13149,8 @@
             }
           } else {
             if (state.pic.drawerId !== myId) return;
-            beginLocalPicDrawing(wordId);
+            if (state.pic.stage === "auto_selected" && !fromAutoSelect) return;
+            beginLocalPicDrawing(wordId, fromAutoSelect);
           }
         }
 
@@ -12949,7 +13169,12 @@
           const picDoc = r.pictionary || {};
           if (picDoc.stage !== "drawing") return;
           if (picDoc.drawerId === myId) return;
-          if (picDoc.guessedMap && picDoc.guessedMap[myId]) return;
+          const turnCorrectKey = `${r.roomCode}:R${Number(picDoc.round || 1)}:T${Number(picDoc.turnIndex || 0)}:${picDoc.secretWordId || ""}`;
+          const alreadyCorrect =
+            picSubmittedCorrectTurnKey === turnCorrectKey ||
+            Boolean(picDoc.correctGuesses && picDoc.correctGuesses[myId]) ||
+            Boolean(picDoc.guessedMap && picDoc.guessedMap[myId]);
+          if (alreadyCorrect) return;
 
           const ordered = getOrderedRoomPlayers(r);
           const me = ordered.find((p) => p.id === myId);
@@ -12964,29 +13189,27 @@
           if (inputEl) inputEl.value = "";
 
           if (verdict === "exact") {
-            const currentOrder = Array.isArray(picDoc.guessOrder) ? picDoc.guessOrder : [];
-            const order = currentOrder.includes(myId) ? currentOrder.indexOf(myId) + 1 : currentOrder.length + 1;
-            const pts = getPicGuesserSpeedPoints(order);
+            picSubmittedCorrectTurnKey = turnCorrectKey;
+            const nowTs = Date.now();
             state.picPrivateHint = "";
             soundFx.playPicCorrectGuess();
             triggerHaptic([40, 30, 70]);
             const msg = {
-              id: `ok_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              id: `ok_${nowTs}_${Math.random().toString(36).slice(2, 5)}`,
               type: "correct",
               senderId: myId,
               senderName: myName,
               avatar: myAvatar,
-              points: pts,
-              text: `🎉 ${myName} guessed the word! · ശരിയായ ഉത്തരം കണ്ടെത്തി! (+${pts})`,
-              createdAt: Date.now(),
+              text: `🎉 ${myName} guessed the word! · ശരിയായ ഉത്തരം കണ്ടെത്തി!`,
+              createdAt: nowTs,
             };
             try {
               await updateOnlineRoomDoc(r.roomCode, {
-                [`pictionary.guessedMap.${myId}`]: { order, points: pts, guessedAt: Date.now() },
-                "pictionary.guessOrder": createOnlineArrayUnion([myId]),
+                [`pictionary.correctGuesses.${myId}`]: { playerId: myId, name: myName, guessedAt: nowTs },
                 "pictionary.chatMessages": createOnlineArrayUnion([msg]),
               });
             } catch (err) {
+              picSubmittedCorrectTurnKey = "";
               state.onlineError = formatFirebaseError(err, "Failed to submit correct guess.");
               render();
             }
@@ -13029,21 +13252,16 @@
 
           const picDoc = r.pictionary;
           const players = getOrderedRoomPlayers(r);
-          const guessOrder = Array.isArray(picDoc.guessOrder) ? picDoc.guessOrder : [];
-          const guessedMap = picDoc.guessedMap && typeof picDoc.guessedMap === "object" ? picDoc.guessedMap : {};
           const turnPoints = {};
           players.forEach((pl) => { turnPoints[pl.id] = 0; });
 
-          // Sort valid guessers chronologically by guessedAt / order for exact fair speed points
-          const uniqueGuessers = [...new Set([...guessOrder, ...Object.keys(guessedMap)])]
-            .filter((gid) => gid && gid !== picDoc.drawerId && guessedMap[gid])
-            .sort((a, b) => Number(guessedMap[a].guessedAt || 0) - Number(guessedMap[b].guessedAt || 0));
-
-          uniqueGuessers.forEach((gid, idx) => {
-            turnPoints[gid] = getPicGuesserSpeedPoints(idx + 1);
+          // Strictly sort Object.values(correctGuesses) ascending by guessedAt
+          const rankedGuessers = getSortedPicCorrectGuesses(picDoc);
+          rankedGuessers.forEach((entry) => {
+            turnPoints[entry.playerId] = entry.points;
           });
-          if (picDoc.drawerId && uniqueGuessers.length > 0) {
-            turnPoints[picDoc.drawerId] = uniqueGuessers.length * 150;
+          if (picDoc.drawerId && rankedGuessers.length > 0) {
+            turnPoints[picDoc.drawerId] = rankedGuessers.length * 150;
           }
 
           const nextScores = { ...(picDoc.scores || {}) };
@@ -13059,7 +13277,7 @@
             drawerId: picDoc.drawerId || "",
             drawerName: drawerObj ? drawerObj.name : "Drawer",
             wordId: picDoc.secretWordId || "",
-            guessedCount: uniqueGuessers.length,
+            guessedCount: rankedGuessers.length,
             totalGuessers: Math.max(0, players.length - 1),
             turnPoints,
           });
@@ -13102,9 +13320,11 @@
               const targetTurnIdx = nextTurnIdx < turnOrder.length ? nextTurnIdx : 0;
               const nextDrawerId = turnOrder[targetTurnIdx] || players[0].id;
               const nextDrawer = players.find((p) => p.id === nextDrawerId) || players[0];
-              const existingUsed = Array.isArray(picDoc.usedPictionaryWords)
-                ? picDoc.usedPictionaryWords
-                : (Array.isArray(picDoc.usedWordIds) ? picDoc.usedWordIds : []);
+              const existingUsed = mergePicUsedWords(
+                picDoc.usedPictionaryWords,
+                picDoc.usedWordIds,
+                loadPersistedPicUsedWords()
+              );
               const { choices, nextUsed } = pickPicWordChoices(existingUsed);
               await updateOnlineRoomDoc(roomCode, {
                 "pictionary.round": targetRound,
@@ -13115,9 +13335,11 @@
                 "pictionary.wordChoices": choices,
                 "pictionary.usedPictionaryWords": nextUsed,
                 "pictionary.secretWordId": "",
+                "pictionary.autoSelectedWordId": "",
                 "pictionary.hintIndicesEn": [],
                 "pictionary.hintIndicesMl": [],
                 "pictionary.strokes": [],
+                "pictionary.correctGuesses": {},
                 "pictionary.guessedMap": {},
                 "pictionary.guessOrder": [],
                 "pictionary.turnPoints": {},
@@ -13166,24 +13388,32 @@
             // Surgically update timer badge, modal countdowns, progress bar, and progressive hint word without destroying canvas/keyboard focus!
             const timerEl = document.getElementById("pic-timer-badge");
             if (timerEl) {
-              timerEl.textContent = `${rem}s`;
+              timerEl.textContent = picData.stage === "auto_selected" ? "AUTO" : `${rem}s`;
               timerEl.className = "inline-flex h-8 sm:h-9 items-center font-mono-tabular text-xs sm:text-sm font-extrabold px-2 sm:px-2.5 rounded-lg border whitespace-nowrap " +
-                (rem <= 10 && picData.stage === "drawing"
-                  ? "border-rose-300 bg-rose-50 text-rose-700"
-                  : "border-slate-200 bg-slate-50 text-slate-900");
+                (picData.stage === "auto_selected"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                  : rem <= 10 && picData.stage === "drawing"
+                    ? "border-rose-300 bg-rose-50 text-rose-700"
+                    : "border-slate-200 bg-slate-50 text-slate-900");
             }
             const chooseTimerEl = document.getElementById("pic-choose-timer");
-            if (chooseTimerEl) chooseTimerEl.textContent = `${rem}s`;
+            if (chooseTimerEl && picData.stage === "choose_word") {
+              chooseTimerEl.textContent = `${rem}s`;
+            }
             const revealTimerEl = document.getElementById("pic-reveal-timer");
             if (revealTimerEl) revealTimerEl.textContent = `${rem}s`;
             const barEl = document.getElementById("pic-timer-bar");
             if (barEl) {
               const totalSec = picData.stage === "choose_word"
                 ? PIC_CHOOSE_SECONDS
-                : picData.stage === "turn_reveal"
-                  ? PIC_REVEAL_SECONDS
-                  : normalizePicDrawSeconds(picData.drawSeconds || state.picDrawSeconds);
-              const pct = Math.max(0, Math.min(100, (rem / Math.max(1, totalSec)) * 100));
+                : picData.stage === "auto_selected"
+                  ? Math.max(1, PIC_AUTO_SELECT_MS / 1000)
+                  : picData.stage === "turn_reveal"
+                    ? PIC_REVEAL_SECONDS
+                    : normalizePicDrawSeconds(picData.drawSeconds || state.picDrawSeconds);
+              const pct = picData.stage === "auto_selected"
+                ? Math.max(0, Math.min(100, ((endsAt - Date.now()) / PIC_AUTO_SELECT_MS) * 100))
+                : Math.max(0, Math.min(100, (rem / Math.max(1, totalSec)) * 100));
               barEl.style.width = `${pct}%`;
             }
 
@@ -13221,7 +13451,10 @@
                 const isDrawer = picData.drawerId === localPlayerId;
                 if (picData.stage === "choose_word" && (isDrawer || isHost)) {
                   const autoWordId = (Array.isArray(picData.wordChoices) && picData.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id;
-                  pickPicWord(autoWordId);
+                  triggerOnlinePicAutoSelect(state.room.roomCode, state.room, autoWordId);
+                } else if (picData.stage === "auto_selected" && (isDrawer || isHost)) {
+                  const chosenId = picData.autoSelectedWordId || picData.secretWordId || (Array.isArray(picData.wordChoices) && picData.wordChoices[0]) || PICTIONARY_WORD_BANK[0].id;
+                  pickPicWord(chosenId, true);
                 } else if (picData.stage === "drawing" && isHost) {
                   endOnlinePicTurn(state.room.roomCode, state.room);
                 } else if (picData.stage === "turn_reveal" && isHost) {
@@ -13229,7 +13462,9 @@
                 }
               } else {
                 if (picData.stage === "choose_word") {
-                  beginLocalPicDrawing(picData.wordChoices[0]);
+                  triggerLocalPicAutoSelect(picData.wordChoices[0]);
+                } else if (picData.stage === "auto_selected") {
+                  beginLocalPicDrawing(picData.autoSelectedWordId || picData.secretWordId || picData.wordChoices[0], true);
                 } else if (picData.stage === "drawing") {
                   endLocalPicTurn();
                 } else if (picData.stage === "turn_reveal") {
@@ -13239,7 +13474,7 @@
             }
           };
           tick();
-          picTickInterval = setInterval(tick, 350);
+          picTickInterval = setInterval(tick, 250);
         }
 
         // =====================================================================
@@ -15747,6 +15982,20 @@
                   </div>
                 </div>
 
+                <div class="flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
+                  <div class="min-w-0">
+                    <span class="block text-xs font-semibold text-slate-600">Word History · ഉപയോഗിച്ച വാക്കുകൾ</span>
+                    <span class="font-mono-tabular text-[11px] font-medium text-slate-500">
+                      ${mergePicUsedWords(state.pic && state.pic.usedPictionaryWords, loadPersistedPicUsedWords()).length}/${PICTIONARY_WORD_BANK.length} words used (persists across rematches)
+                    </span>
+                  </div>
+                  <button type="button" data-action="pic-reset-word-history"
+                    ${mergePicUsedWords(state.pic && state.pic.usedPictionaryWords, loadPersistedPicUsedWords()).length === 0 ? "disabled" : ""}
+                    class="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 whitespace-nowrap">
+                    ↺ Reset Word History
+                  </button>
+                </div>
+
                 <div class="space-y-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-600 leading-relaxed">
                   <p><strong class="text-emerald-800">Speed Guesser Points:</strong> 1st <strong class="font-mono-tabular">+500</strong> · 2nd <strong class="font-mono-tabular">+400</strong> · 3rd <strong class="font-mono-tabular">+300</strong> · 4th+ <strong class="font-mono-tabular">+250</strong>.</p>
                   <p><strong class="text-violet-800">Drawer Bonus:</strong> <strong class="font-mono-tabular">+150 pts</strong> for every player who guesses your drawing. Progressive letter hints reveal at 50% and 25% time left.</p>
@@ -16509,6 +16758,16 @@
                                   ${wl.label}
                                 </button>`).join("")}
                             </div>
+                          </div>
+                          <div class="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
+                            <span class="font-mono-tabular text-[11px] font-semibold text-slate-600">
+                              Word History: ${mergePicUsedWords(state.room.pictionary && state.room.pictionary.usedPictionaryWords, loadPersistedPicUsedWords()).length}/${PICTIONARY_WORD_BANK.length} used
+                            </span>
+                            <button type="button" data-action="pic-reset-word-history"
+                              ${mergePicUsedWords(state.room.pictionary && state.room.pictionary.usedPictionaryWords, loadPersistedPicUsedWords()).length === 0 ? "disabled" : ""}
+                              class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 whitespace-nowrap">
+                              ↺ Reset Word History
+                            </button>
                           </div>` : `
                           <p class="text-xs font-semibold text-slate-700">${picTotalRounds} Rounds · ${picDrawSec}s per turn · ${picWordLang === "bilingual" ? "Bilingual (ML + EN)" : picWordLang === "malayalam" ? "മലയാളം മാത്രം" : "English Only"}</p>`}
                         ${!picCanStart ? `
@@ -17697,12 +17956,25 @@
           const stage = pic.stage || "choose_word";
           const endsAt = Number(pic.stageEndsAt || 0);
           const timeLeft = endsAt > 0 ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : Number(state.pic.stageTimeLeft || 0);
-          const totalStageSec = stage === "choose_word" ? PIC_CHOOSE_SECONDS : stage === "turn_reveal" ? PIC_REVEAL_SECONDS : drawSeconds;
+          const totalStageSec =
+            stage === "choose_word"
+              ? PIC_CHOOSE_SECONDS
+              : stage === "auto_selected"
+                ? Math.ceil(PIC_AUTO_SELECT_MS / 1000)
+                : stage === "turn_reveal"
+                  ? PIC_REVEAL_SECONDS
+                  : drawSeconds;
           const barPct = Math.max(0, Math.min(100, (timeLeft / Math.max(1, totalStageSec)) * 100));
 
-          const wordObj = PIC_WORD_BY_ID[pic.secretWordId] || null;
-          const guessedMap = pic.guessedMap && typeof pic.guessedMap === "object" ? pic.guessedMap : {};
-          const iGuessed = Boolean(guessedMap[myId]);
+          const activeSecretWordId = stage === "auto_selected" ? (pic.autoSelectedWordId || pic.secretWordId) : pic.secretWordId;
+          const wordObj = PIC_WORD_BY_ID[activeSecretWordId] || null;
+          const rankedGuesses = getSortedPicCorrectGuesses(pic);
+          const rankedByPlayerId = {};
+          rankedGuesses.forEach((g) => {
+            rankedByPlayerId[g.playerId] = g;
+          });
+          const myRankInfo = rankedByPlayerId[myId] || null;
+          const iGuessed = Boolean(myRankInfo);
           const strokes = Array.isArray(pic.strokes) ? pic.strokes : [];
           const chatMessages = Array.isArray(pic.chatMessages) ? pic.chatMessages.slice(-45) : [];
           const standings = buildPicStandingsList(players, pic.scores || {}, pic.turnHistory || []);
@@ -17730,6 +18002,17 @@
               : `
                 <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">Preparing Round · തയ്യാറെടുക്കുന്നു</p>
                 <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-800">🎨 ${escapeHtml(drawer.name)} is choosing a word...</p>`;
+          } else if (stage === "auto_selected") {
+            wordBannerTone = isDrawer
+              ? "border-emerald-300 bg-emerald-50/95"
+              : "border-slate-200/80 bg-slate-50/90";
+            wordBannerHtml = isDrawer
+              ? `
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 leading-snug">DRAW THIS WORD · വരയ്ക്കുക</p>
+                <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-950">${escapeHtml(secretDisplay)}</p>`
+              : `
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">Preparing Round · തയ്യാറെടുക്കുന്നു</p>
+                <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-800">🎨 ${escapeHtml(drawer.name)} got a word! Starting soon...</p>`;
           } else if (stage === "drawing") {
             if (isDrawer || iGuessed) {
               wordBannerTone = isDrawer
@@ -17756,37 +18039,68 @@
           // In-canvas waiting indicator (for guessers while drawer picks) + Centered Fixed Modals (Word Choice & Turn Reveal)
           let canvasOverlayHtml = "";
           let stageModalHtml = "";
-          if (stage === "choose_word") {
+          if (stage === "choose_word" || stage === "auto_selected") {
             const choices = (Array.isArray(pic.wordChoices) ? pic.wordChoices : []).map((id) => PIC_WORD_BY_ID[id]).filter(Boolean);
+            const isAutoSelectedStage = stage === "auto_selected";
+            const autoWordId = pic.autoSelectedWordId || pic.secretWordId || (choices[0] && choices[0].id) || "";
             if (isDrawer) {
               stageModalHtml = `
                 <div id="pic-word-choice-modal" role="dialog" aria-modal="true" aria-labelledby="pic-choose-title"
                   class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]">
-                  <div class="screen-enter w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl text-center">
-                    <p class="text-[11px] font-bold uppercase tracking-wider text-violet-700">Your Turn to Draw! · നിങ്ങളുടെ ഊഴം</p>
-                    <h2 id="pic-choose-title" class="mt-1 font-display text-xl sm:text-2xl font-extrabold text-slate-900">
-                      🎨 Choose a word to draw
-                    </h2>
-                    <p class="mt-1 text-xs font-semibold text-slate-500">
-                      Time remaining: <span id="pic-choose-timer" class="font-mono-tabular font-extrabold text-violet-700">${timeLeft}s</span>
-                    </p>
+                  <div class="screen-enter w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border ${isAutoSelectedStage ? "border-emerald-300" : "border-slate-200"} bg-white p-5 sm:p-6 shadow-2xl text-center">
+                    ${isAutoSelectedStage
+                      ? `
+                        <div class="inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-emerald-100 px-3 py-1.5 text-xs font-extrabold text-emerald-900">
+                          ⏰ Time's up! Auto-Selected · തിരഞ്ഞെടുത്ത വാക്ക്
+                        </div>
+                        <h2 id="pic-choose-title" class="mt-2 font-display text-xl sm:text-2xl font-extrabold text-emerald-900">
+                          🎨 Get ready to draw!
+                        </h2>
+                        <p class="mt-1 text-xs font-semibold text-emerald-700">
+                          Drawing begins in <span id="pic-choose-timer" class="font-mono-tabular font-extrabold text-emerald-900">${timeLeft}s</span>...
+                        </p>`
+                      : `
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-violet-700">Your Turn to Draw! · നിങ്ങളുടെ ഊഴം</p>
+                        <h2 id="pic-choose-title" class="mt-1 font-display text-xl sm:text-2xl font-extrabold text-slate-900">
+                          🎨 Choose a word to draw
+                        </h2>
+                        <p class="mt-1 text-xs font-semibold text-slate-500">
+                          Time remaining: <span id="pic-choose-timer" class="font-mono-tabular font-extrabold text-violet-700">${timeLeft}s</span>
+                        </p>`}
                     <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      ${choices.map((w) => `
-                        <button type="button" data-action="pic-pick-word" data-word-id="${w.id}"
-                          class="min-h-[60px] flex flex-col items-center justify-center rounded-xl border-2 border-slate-200 bg-slate-50/70 px-3 py-3 text-slate-900 shadow-xs hover:border-violet-500 hover:bg-violet-50 active:scale-[0.98] transition-all">
-                          ${wordLang !== "english" ? `<span class="font-display text-base font-extrabold text-slate-900 leading-tight">${escapeHtml(w.ml)}</span>` : ""}
-                          ${wordLang !== "malayalam" ? `<span class="${wordLang === "bilingual" ? "mt-0.5 text-xs font-bold text-slate-600" : "font-display text-base font-extrabold text-slate-900"}">${escapeHtml(w.en)}</span>` : ""}
-                        </button>`).join("")}
+                      ${choices.map((w) => {
+                        const isHighlighted = isAutoSelectedStage && w.id === autoWordId;
+                        const cardClasses = isAutoSelectedStage
+                          ? isHighlighted
+                            ? "border-emerald-500 bg-emerald-50 text-emerald-950 ring-4 ring-emerald-400/45 scale-[1.03] shadow-lg"
+                            : "border-slate-200 bg-slate-50/50 text-slate-400 opacity-40"
+                          : "border-slate-200 bg-slate-50/70 text-slate-900 shadow-xs hover:border-violet-500 hover:bg-violet-50 active:scale-[0.98]";
+                        return `
+                          <button type="button" data-action="pic-pick-word" data-word-id="${w.id}"
+                            ${isAutoSelectedStage ? "disabled" : ""}
+                            ${isHighlighted ? 'data-auto-selected="true"' : ""}
+                            class="min-h-[68px] flex flex-col items-center justify-center rounded-xl border-2 px-3 py-3 transition-all ${cardClasses}">
+                            ${isHighlighted ? `<span class="mb-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">✓ Selected</span>` : ""}
+                            ${wordLang !== "english" ? `<span class="font-display text-base font-extrabold leading-tight ${isHighlighted ? "text-emerald-950" : isAutoSelectedStage ? "text-slate-500" : "text-slate-900"}">${escapeHtml(w.ml)}</span>` : ""}
+                            ${wordLang !== "malayalam" ? `<span class="${wordLang === "bilingual" ? `mt-0.5 text-xs font-bold ${isHighlighted ? "text-emerald-800" : isAutoSelectedStage ? "text-slate-400" : "text-slate-600"}` : `font-display text-base font-extrabold ${isHighlighted ? "text-emerald-950" : isAutoSelectedStage ? "text-slate-500" : "text-slate-900"}`}">${escapeHtml(w.en)}</span>` : ""}
+                          </button>`;
+                      }).join("")}
                     </div>
-                    <p class="mt-3.5 text-[11px] text-slate-500">First option auto-selects when timer reaches 0s.</p>
+                    <p class="mt-3.5 text-[11px] ${isAutoSelectedStage ? "font-semibold text-emerald-700" : "text-slate-500"}">
+                      ${isAutoSelectedStage ? "Your word stays visible at the top banner while you draw." : "First option auto-selects when timer reaches 0s."}
+                    </p>
                   </div>
                 </div>`;
             } else {
               canvasOverlayHtml = `
                 <div class="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-900/70 p-4 backdrop-blur-[2px] text-center text-white">
                   <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-inner">${escapeHtml(drawerAvatar)}</div>
-                  <h2 class="mt-2.5 font-display text-base sm:text-xl font-extrabold">🎨 ${escapeHtml(drawer.name)} is choosing a word...</h2>
-                  <p class="mt-1 text-xs text-slate-200">${escapeHtml(drawer.name)} വാക്ക് തിരഞ്ഞെടുക്കുന്നു · Get ready to guess!</p>
+                  <h2 class="mt-2.5 font-display text-base sm:text-xl font-extrabold">
+                    ${isAutoSelectedStage ? `🎨 ${escapeHtml(drawer.name)} got their word!` : `🎨 ${escapeHtml(drawer.name)} is choosing a word...`}
+                  </h2>
+                  <p class="mt-1 text-xs text-slate-200">
+                    ${isAutoSelectedStage ? "Drawing starts in a moment · വരയ്ക്കാൻ തുടങ്ങുന്നു!" : `${escapeHtml(drawer.name)} വാക്ക് തിരഞ്ഞെടുക്കുന്നു · Get ready to guess!`}
+                  </p>
                 </div>`;
             }
           } else if (stage === "turn_reveal") {
@@ -17797,6 +18111,7 @@
                 avatar: getPlayerAvatar(pl, idx),
                 pts: Number(turnPoints[pl.id] || 0),
                 isDrawerPl: pl.id === pic.drawerId,
+                guessRank: rankedByPlayerId[pl.id] ? rankedByPlayerId[pl.id].rank : 0,
               }))
               .sort((a, b) => b.pts - a.pts);
 
@@ -17812,7 +18127,7 @@
                     ${earnedList.slice(0, 8).map((item) => `
                       <div class="flex items-center justify-between gap-2 text-xs">
                         <span class="truncate font-semibold text-white">
-                          ${escapeHtml(item.avatar)} ${escapeHtml(item.name)}${item.isDrawerPl ? ` <span class="text-[10px] text-amber-300">(Drawer)</span>` : ""}
+                          ${escapeHtml(item.avatar)} ${escapeHtml(item.name)}${item.isDrawerPl ? ` <span class="text-[10px] text-amber-300">(Drawer)</span>` : item.guessRank > 0 ? ` <span class="font-mono-tabular text-[10px] text-emerald-300">#${item.guessRank}</span>` : ""}
                         </span>
                         <span class="font-mono-tabular font-extrabold ${item.pts > 0 ? "text-emerald-300" : "text-slate-400"}">
                           ${item.pts > 0 ? `+${item.pts} pts` : "0 pts"}
@@ -17849,12 +18164,12 @@
                       ${standings.map((s) => {
                         const isMeRow = s.playerId === myId;
                         const isCurrentDrawer = s.playerId === pic.drawerId;
-                        const hasSolved = Boolean(guessedMap[s.playerId]);
+                        const solvedRank = rankedByPlayerId[s.playerId] || null;
                         return `
                           <li class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm ${
                             isCurrentDrawer
                               ? "border-violet-200 bg-violet-50/75"
-                              : hasSolved
+                              : solvedRank
                                 ? "border-emerald-200 bg-emerald-50/70"
                                 : "border-slate-200/80 bg-slate-50/50"
                           }">
@@ -17866,7 +18181,7 @@
                               <span class="truncate font-semibold text-slate-900">
                                 ${escapeHtml(s.playerName)}${isMeRow ? ` <span class="text-[11px] font-bold text-emerald-700">(You)</span>` : ""}
                               </span>
-                              ${isCurrentDrawer ? `<span class="text-[10px] font-bold text-violet-700 shrink-0">🎨 Drawing</span>` : hasSolved ? `<span class="text-[10px] font-bold text-emerald-700 shrink-0">✓ Guessed</span>` : ""}
+                              ${isCurrentDrawer ? `<span class="text-[10px] font-bold text-violet-700 shrink-0">🎨 Drawing</span>` : solvedRank ? `<span class="font-mono-tabular text-[10px] font-bold text-emerald-700 shrink-0">✓ #${solvedRank.rank} +${solvedRank.points}</span>` : ""}
                             </div>
                             <span class="font-mono-tabular font-extrabold text-slate-900 shrink-0">${s.totalScore} pts</span>
                           </li>`;
@@ -17967,7 +18282,11 @@
                       <span>Scores</span>
                     </button>
                     <span id="pic-timer-badge" class="inline-flex h-8 sm:h-9 items-center font-mono-tabular text-xs sm:text-sm font-extrabold px-2 sm:px-2.5 rounded-lg border whitespace-nowrap ${
-                      timeLeft <= 10 && stage === "drawing" ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 bg-slate-50 text-slate-900"
+                      stage === "auto_selected"
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                        : timeLeft <= 10 && stage === "drawing"
+                          ? "border-rose-300 bg-rose-50 text-rose-700"
+                          : "border-slate-200 bg-slate-50 text-slate-900"
                     }">${timeLeft}s</span>
                     <button type="button" data-action="toggle-mute" aria-label="${soundFx.isMuted() ? "Unmute sound" : "Mute sound"}"
                       class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-xs sm:text-sm text-slate-700 hover:bg-slate-50">
@@ -17984,7 +18303,7 @@
                 <!-- Stage Progress Bar -->
                 <div class="h-1 sm:h-1.5 w-full bg-slate-100">
                   <div id="pic-timer-bar" class="h-full transition-[width] duration-300 ${
-                    stage === "choose_word" ? "bg-violet-600" : stage === "turn_reveal" ? "bg-emerald-600" : timeLeft <= 10 ? "bg-rose-500" : "bg-emerald-600"
+                    stage === "choose_word" ? "bg-violet-600" : stage === "auto_selected" ? "bg-emerald-500" : stage === "turn_reveal" ? "bg-emerald-600" : timeLeft <= 10 ? "bg-rose-500" : "bg-emerald-600"
                   }" style="width:${barPct}%"></div>
                 </div>
               </header>
@@ -18008,7 +18327,7 @@
                     <div class="shrink-0 flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-1.5 sm:px-3.5 sm:py-2.5 bg-slate-50/70">
                       <h2 class="font-display text-xs sm:text-sm font-extrabold text-slate-900">Live Guesses · ഉത്തരങ്ങൾ</h2>
                       <span class="font-mono-tabular text-[11px] font-semibold text-emerald-700">
-                        ${Object.keys(guessedMap).length}/${Math.max(0, players.length - 1)} guessed
+                        ${rankedGuesses.length}/${Math.max(0, players.length - 1)} guessed
                       </span>
                     </div>
 
@@ -18017,9 +18336,20 @@
                         ? `<p class="text-center text-slate-400 py-5">Guesses will appear here...</p>`
                         : chatMessages.map((m) => {
                             if (m.type === "correct") {
+                              const rInfo = rankedByPlayerId[m.senderId] || null;
+                              const rankBadgeHtml = rInfo
+                                ? `<span class="shrink-0 rounded-md px-1.5 py-0.5 font-mono-tabular text-[11px] font-extrabold ${
+                                    rInfo.rank === 1
+                                      ? "bg-amber-200 text-amber-950"
+                                      : rInfo.rank === 2
+                                        ? "bg-emerald-200 text-emerald-950"
+                                        : "bg-teal-100 text-teal-900"
+                                  }">#${rInfo.rank} +${rInfo.points}</span>`
+                                : "";
                               return `
-                                <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-bold text-emerald-800">
-                                  ${escapeHtml(m.text)}
+                                <div class="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-bold text-emerald-800">
+                                  ${rankBadgeHtml}
+                                  <span class="min-w-0 break-words">${escapeHtml(m.text)}</span>
                                 </div>`;
                             }
                             if (m.type === "system") {
@@ -18045,7 +18375,7 @@
                       ${isDrawer
                         ? `<p class="py-1 sm:py-1.5 text-center text-[11px] sm:text-xs font-semibold text-violet-800">✏️ You are drawing! Watch others guess in real time.</p>`
                         : iGuessed
-                          ? `<p class="rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-center text-xs font-bold text-emerald-800">✓ You guessed it! (+${guessedMap[myId].points || 0} pts) · ശരിയായ ഉത്തരം!</p>`
+                          ? `<p class="rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-center text-xs font-bold text-emerald-800">✓ You guessed it! (#${myRankInfo.rank} · +${myRankInfo.points} pts) · ശരിയായ ഉത്തരം!</p>`
                           : stage !== "drawing"
                             ? `<p class="py-1 sm:py-1.5 text-center text-xs font-medium text-slate-500">Guessing opens once the drawing begins...</p>`
                             : `
@@ -24751,6 +25081,12 @@
 
                   <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center">
                     ${(!isOnline || state.room.hostId === myClientId) ? `<button type="button" data-action="play-again" class="min-h-[44px] rounded-lg bg-emerald-700 px-6 py-3 text-sm font-bold text-white hover:bg-emerald-800 whitespace-nowrap">Play Again</button>` : ""}
+                    ${isPictionary && (!isOnline || state.room.hostId === myClientId) ? `
+                      <button type="button" data-action="pic-reset-word-history"
+                        ${mergePicUsedWords(isOnline && state.room.pictionary && state.room.pictionary.usedPictionaryWords, state.pic && state.pic.usedPictionaryWords, loadPersistedPicUsedWords()).length === 0 ? "disabled" : ""}
+                        class="min-h-[44px] rounded-lg border border-violet-200 bg-violet-50 px-5 py-3 text-sm font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-40 whitespace-nowrap">
+                        ↺ Reset Word History (${mergePicUsedWords(isOnline && state.room.pictionary && state.room.pictionary.usedPictionaryWords, state.pic && state.pic.usedPictionaryWords, loadPersistedPicUsedWords()).length}/${PICTIONARY_WORD_BANK.length})
+                      </button>` : ""}
                     <button type="button" data-action="export-podium-image"
                       class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap">
                       <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 shrink-0" aria-hidden="true">
@@ -24919,7 +25255,7 @@
                   ` : isPic ? `
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">1. Choose a Word &amp; Sketch Live (2–12 Players)</h3>
-                      <p>Players take turns drawing over <strong>2 or 3 Rounds</strong>. At the start of each turn, the Drawer has <strong>8 seconds</strong> to pick from 3 everyday bilingual words, then sketches on the touch canvas using colors, brush sizes, Undo, and Clear.</p>
+                      <p>Players take turns drawing over <strong>2 or 3 Rounds</strong>. At the start of each turn, the Drawer has <strong>15 seconds</strong> to pick from 3 everyday bilingual words, then sketches on the touch canvas using colors, brush sizes, Undo, and Clear.</p>
                     </div>
                     <div class="space-y-1">
                       <h3 class="font-bold text-slate-900">2. Bilingual Guessing &amp; Progressive Hints</h3>
@@ -25927,6 +26263,9 @@
           else if (act === "pic-pick-word") {
             pickPicWord(btn.dataset.wordId || "");
           }
+          else if (act === "pic-reset-word-history") {
+            resetPicWordHistory();
+          }
           else if (act === "pic-set-color") {
             state.picBrushColor = btn.dataset.color || "#0F172A";
             render();
@@ -26337,6 +26676,12 @@
           else if (act === "play-again") {
             if (state.mode === "online" && state.room) {
               try {
+                const preservedPicUsed = mergePicUsedWords(
+                  state.room.pictionary && state.room.pictionary.usedPictionaryWords,
+                  state.pic && state.pic.usedPictionaryWords,
+                  loadPersistedPicUsedWords()
+                );
+                savePersistedPicUsedWords(preservedPicUsed);
                 const resetPayload = {
                   phase: "lobby",
                   currentRound: 0,
@@ -26407,18 +26752,20 @@
                     drawerId: "",
                     stage: "choose_word",
                     wordChoices: [],
+                    autoSelectedWordId: "",
                     secretWordId: "",
                     stageEndsAt: 0,
                     hintIndicesEn: [],
                     hintIndicesMl: [],
                     strokes: [],
+                    correctGuesses: {},
                     guessedMap: {},
                     guessOrder: [],
                     turnPoints: {},
                     scores: {},
                     chatMessages: [],
                     turnHistory: [],
-                    usedPictionaryWords: [],
+                    usedPictionaryWords: preservedPicUsed,
                     winnerIds: [],
                     winners: {},
                   },
@@ -26479,6 +26826,7 @@
                 state.kp = createInitialKpState(state.kpTotalRounds);
                 state.imp = createInitialImpState(state.impTotalRounds, state.impCategory);
                 state.pic = createInitialPicState(state.picTotalRounds, state.picDrawSeconds, state.picWordLang);
+                state.pic.usedPictionaryWords = preservedPicUsed;
                 state.tt = createInitialTtState(state.ttTotalRounds);
                 state.wb = createInitialWbState(state.wbWordLang, state.wbLives, state.wbTimerSpeed);
                 stopWbTimers();
