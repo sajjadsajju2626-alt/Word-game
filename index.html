@@ -3369,6 +3369,18 @@
           return 250;
         }
 
+        function toSortablePicServerTimestampMs(ts) {
+          if (typeof ts === "number" && Number.isFinite(ts)) return ts;
+          if (ts && typeof ts.toMillis === "function") {
+            const ms = ts.toMillis();
+            return Number.isFinite(ms) ? ms : 0;
+          }
+          if (ts && typeof ts.seconds === "number") {
+            return ts.seconds * 1000 + Math.floor(Number(ts.nanoseconds || 0) / 1e6);
+          }
+          return 0;
+        }
+
         function getSortedPicCorrectGuesses(picData) {
           const hasCorrectMap =
             picData &&
@@ -3386,14 +3398,25 @@
             const pid = String(val.playerId || key || "");
             if (!pid || pid === drawerId || seen.has(pid)) return;
             seen.add(pid);
+            const atomicRank = Number(val.rank || val.order || 0);
             entries.push({
               playerId: pid,
               name: String(val.name || "Player"),
-              guessedAt: Number(val.guessedAt || 0),
+              serverRank: Number.isFinite(atomicRank) && atomicRank > 0 ? Math.floor(atomicRank) : 0,
+              guessedAt: toSortablePicServerTimestampMs(val.guessedAt),
             });
           });
           entries.sort((a, b) => {
-            if (a.guessedAt !== b.guessedAt) return a.guessedAt - b.guessedAt;
+            if (a.serverRank > 0 && b.serverRank > 0 && a.serverRank !== b.serverRank) {
+              return a.serverRank - b.serverRank;
+            }
+            if (a.serverRank > 0 && b.serverRank === 0) return -1;
+            if (b.serverRank > 0 && a.serverRank === 0) return 1;
+            if (a.guessedAt > 0 && b.guessedAt > 0 && a.guessedAt !== b.guessedAt) {
+              return a.guessedAt - b.guessedAt;
+            }
+            if (a.guessedAt > 0 && b.guessedAt === 0) return -1;
+            if (b.guessedAt > 0 && a.guessedAt === 0) return 1;
             return a.playerId.localeCompare(b.playerId);
           });
           return entries.map((entry, idx) => {
@@ -3425,7 +3448,8 @@
             hintIndicesEn: [],
             hintIndicesMl: [],
             strokes: [], // [{ id, c, w, pts: [x0,y0,x1,y1,...] }]
-            correctGuesses: {}, // playerId -> { playerId, name, guessedAt }
+            correctCount: 0,
+            correctGuesses: {}, // playerId -> { playerId, name, rank, points, guessedAt }
             guessedMap: {}, // legacy mirror -> playerId -> { order, points, guessedAt }
             guessOrder: [],
             turnPoints: {}, // playerId -> number
@@ -8076,6 +8100,7 @@
               picPendingRemoteStrokes = null;
               state.pic.strokes = Array.isArray(picDoc.strokes) ? picDoc.strokes : [];
             }
+            state.pic.correctCount = Number(picDoc.correctCount || 0);
             state.pic.correctGuesses =
               picDoc.correctGuesses && typeof picDoc.correctGuesses === "object"
                 ? { ...picDoc.correctGuesses }
@@ -9005,6 +9030,7 @@
               hintIndicesEn: [],
               hintIndicesMl: [],
               strokes: [],
+              correctCount: 0,
               correctGuesses: {},
               guessedMap: {},
               guessOrder: [],
@@ -13731,6 +13757,7 @@
           p.hintIndicesEn = [];
           p.hintIndicesMl = [];
           p.strokes = [];
+          p.correctCount = 0;
           p.correctGuesses = {};
           p.guessedMap = {};
           p.guessOrder = [];
@@ -13801,6 +13828,7 @@
           p.hintIndicesEn = hints.hintIndicesEn;
           p.hintIndicesMl = hints.hintIndicesMl;
           p.strokes = [];
+          p.correctCount = 0;
           p.correctGuesses = {};
           p.guessedMap = {};
           p.guessOrder = [];
@@ -13953,14 +13981,16 @@
 
           if (verdict === "exact") {
             const existingSorted = getSortedPicCorrectGuesses(p);
-            const maxTs = existingSorted.reduce((mx, item) => Math.max(mx, Number(item.guessedAt || 0)), 0);
-            const guessedAt = Math.max(Date.now(), maxTs + 1);
+            const assignedRank = existingSorted.length + 1;
+            const assignedPoints = getPicGuesserSpeedPoints(assignedRank);
+            const guessedAt = Date.now();
+            p.correctCount = assignedRank;
             p.correctGuesses = {
               ...(p.correctGuesses || {}),
-              [playerId]: { playerId, name: player.name, guessedAt },
+              [playerId]: { playerId, name: player.name, rank: assignedRank, points: assignedPoints, guessedAt },
             };
             const ranked = getSortedPicCorrectGuesses(p);
-            const myRankEntry = ranked.find((r) => r.playerId === playerId) || { rank: ranked.length, points: getPicGuesserSpeedPoints(ranked.length) };
+            const myRankEntry = ranked.find((r) => r.playerId === playerId) || { rank: assignedRank, points: assignedPoints };
             p.guessOrder = ranked.map((r) => r.playerId);
             p.guessedMap = {};
             ranked.forEach((r) => {
@@ -14152,6 +14182,7 @@
                 hintIndicesEn: [],
                 hintIndicesMl: [],
                 strokes: [],
+                correctCount: 0,
                 correctGuesses: {},
                 guessedMap: {},
                 guessOrder: [],
@@ -14255,6 +14286,7 @@
                 "pictionary.hintIndicesEn": hints.hintIndicesEn,
                 "pictionary.hintIndicesMl": hints.hintIndicesMl,
                 "pictionary.strokes": [],
+                "pictionary.correctCount": 0,
                 "pictionary.correctGuesses": {},
                 "pictionary.guessedMap": {},
                 "pictionary.guessOrder": [],
@@ -14318,24 +14350,97 @@
 
           if (verdict === "exact") {
             picSubmittedCorrectTurnKey = turnCorrectKey;
-            const nowTs = Date.now();
             state.picPrivateHint = "";
             soundFx.playPicCorrectGuess();
             triggerHaptic([40, 30, 70]);
-            const msg = {
-              id: `ok_${nowTs}_${Math.random().toString(36).slice(2, 5)}`,
-              type: "correct",
-              senderId: myId,
-              senderName: myName,
-              avatar: myAvatar,
-              text: `🎉 ${myName} guessed the word! · ശരിയായ ഉത്തരം കണ്ടെത്തി!`,
-              createdAt: nowTs,
+
+            const applyAtomicPicGuessOnDoc = (roomData, serverTimestampVal) => {
+              const pDoc = roomData && roomData.pictionary && typeof roomData.pictionary === "object" ? roomData.pictionary : null;
+              if (!pDoc || pDoc.stage !== "drawing" || pDoc.drawerId === myId) return { aborted: true };
+              if (String(pDoc.secretWordId || "") !== String(picDoc.secretWordId || "")) return { aborted: true };
+              const existingCorrect = pDoc.correctGuesses && typeof pDoc.correctGuesses === "object" ? pDoc.correctGuesses : {};
+              if (existingCorrect[myId]) return { alreadyRecorded: true };
+              const existingCount = Object.entries(existingCorrect).filter(
+                ([k, v]) => v && typeof v === "object" && String(v.playerId || k) !== String(pDoc.drawerId || "")
+              ).length;
+              const assignedRank = Math.max(Number(pDoc.correctCount || 0), existingCount) + 1;
+              const assignedPoints = getPicGuesserSpeedPoints(assignedRank);
+              const existingChat = Array.isArray(pDoc.chatMessages) ? pDoc.chatMessages : [];
+              const hasChatAlready = existingChat.some((m) => m && m.type === "correct" && m.senderId === myId);
+              const msg = {
+                id: `ok_${myId}_r${assignedRank}`,
+                type: "correct",
+                senderId: myId,
+                senderName: myName,
+                avatar: myAvatar,
+                rank: assignedRank,
+                points: assignedPoints,
+                text: `🎉 ${myName} guessed the word! · ശരിയായ ഉത്തരം കണ്ടെത്തി!`,
+                createdAt: existingChat.length + 1,
+              };
+              const nextChat = hasChatAlready ? existingChat : [...existingChat.slice(-59), msg];
+              const guessEntry = {
+                playerId: myId,
+                name: myName,
+                rank: assignedRank,
+                points: assignedPoints,
+                guessedAt: serverTimestampVal,
+              };
+              return {
+                recorded: true,
+                rank: assignedRank,
+                points: assignedPoints,
+                patch: {
+                  "pictionary.correctCount": assignedRank,
+                  [`pictionary.correctGuesses.${myId}`]: guessEntry,
+                  "pictionary.chatMessages": nextChat,
+                },
+              };
             };
+
             try {
-              await updateOnlineRoomDoc(r.roomCode, {
-                [`pictionary.correctGuesses.${myId}`]: { playerId: myId, name: myName, guessedAt: nowTs },
-                "pictionary.chatMessages": createOnlineArrayUnion([msg]),
-              });
+              if (state.usingTabSync || !db) {
+                const current = readTabSyncRoom(r.roomCode) || state.room;
+                const outcome = applyAtomicPicGuessOnDoc(current, Date.now());
+                if (outcome && outcome.recorded && outcome.patch) {
+                  const next = applyDottedPatch(current, outcome.patch);
+                  writeTabSyncRoom(r.roomCode, next);
+                  handleIncomingRoomSnapshot(r.roomCode, next);
+                } else if (outcome && outcome.aborted) {
+                  picSubmittedCorrectTurnKey = "";
+                }
+              } else {
+                const runGuessTx = async () => {
+                  const roomRef = db.collection("rooms").doc(r.roomCode);
+                  return db.runTransaction(async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists) return { aborted: true };
+                    const serverTs =
+                      window.firebase && window.firebase.firestore && window.firebase.firestore.FieldValue
+                        ? window.firebase.firestore.FieldValue.serverTimestamp()
+                        : Date.now();
+                    const outcome = applyAtomicPicGuessOnDoc(snap.data() || {}, serverTs);
+                    if (outcome && outcome.recorded && outcome.patch) {
+                      tx.update(roomRef, outcome.patch);
+                    }
+                    return outcome;
+                  });
+                };
+                await ensureFirebaseAuthReady();
+                if (!roomUnsubscribe && activeSubscribedRoomCode !== r.roomCode) {
+                  subscribeToRoom(r.roomCode, false);
+                }
+                let txResult;
+                try {
+                  txResult = await runGuessTx();
+                } catch (txErr) {
+                  await ensureFirebaseAuthReady(true);
+                  txResult = await runGuessTx();
+                }
+                if (txResult && txResult.aborted) {
+                  picSubmittedCorrectTurnKey = "";
+                }
+              }
             } catch (err) {
               picSubmittedCorrectTurnKey = "";
               state.onlineError = formatFirebaseError(err, "Failed to submit correct guess.");
@@ -14467,6 +14572,7 @@
                 "pictionary.hintIndicesEn": [],
                 "pictionary.hintIndicesMl": [],
                 "pictionary.strokes": [],
+                "pictionary.correctCount": 0,
                 "pictionary.correctGuesses": {},
                 "pictionary.guessedMap": {},
                 "pictionary.guessOrder": [],
@@ -20484,7 +20590,38 @@
           const myRankInfo = rankedByPlayerId[myId] || null;
           const iGuessed = Boolean(myRankInfo);
           const strokes = Array.isArray(pic.strokes) ? pic.strokes : [];
-          const chatMessages = Array.isArray(pic.chatMessages) ? pic.chatMessages.slice(-45) : [];
+          const rawChatMessages = Array.isArray(pic.chatMessages) ? pic.chatMessages.slice(-45) : [];
+          const chatMessages = (() => {
+            const seenCorrectSenders = new Set();
+            const deduped = [];
+            rawChatMessages.forEach((m) => {
+              if (!m || typeof m !== "object") return;
+              if (m.type === "correct") {
+                const sid = String(m.senderId || "");
+                if (!sid || seenCorrectSenders.has(sid)) return;
+                seenCorrectSenders.add(sid);
+              }
+              deduped.push(m);
+            });
+            const correctSlotIndices = [];
+            const correctItems = [];
+            deduped.forEach((m, idx) => {
+              if (m.type === "correct") {
+                correctSlotIndices.push(idx);
+                correctItems.push(m);
+              }
+            });
+            correctItems.sort((a, b) => {
+              const ra = (rankedByPlayerId[a.senderId] && rankedByPlayerId[a.senderId].rank) || Number(a.rank || 999);
+              const rb = (rankedByPlayerId[b.senderId] && rankedByPlayerId[b.senderId].rank) || Number(b.rank || 999);
+              return ra - rb;
+            });
+            const ordered = [...deduped];
+            correctSlotIndices.forEach((slotIdx, i) => {
+              ordered[slotIdx] = correctItems[i];
+            });
+            return ordered;
+          })();
           const standings = buildPicStandingsList(players, pic.scores || {}, pic.turnHistory || []);
           const turnPoints = pic.turnPoints && typeof pic.turnPoints === "object" ? pic.turnPoints : {};
 
@@ -20849,7 +20986,7 @@
                         ? `<p class="text-center text-slate-400 py-5">Guesses will appear here...</p>`
                         : chatMessages.map((m) => {
                             if (m.type === "correct") {
-                              const rInfo = rankedByPlayerId[m.senderId] || null;
+                              const rInfo = rankedByPlayerId[m.senderId] || (Number(m.rank || 0) > 0 ? { rank: Number(m.rank), points: getPicGuesserSpeedPoints(Number(m.rank)) } : null);
                               const rankBadgeHtml = rInfo
                                 ? `<span class="shrink-0 rounded-md px-1.5 py-0.5 font-mono-tabular text-[11px] font-extrabold ${
                                     rInfo.rank === 1
