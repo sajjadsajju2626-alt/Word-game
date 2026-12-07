@@ -7756,6 +7756,16 @@
                 saveGameState();
                 return;
               }
+              const activeDrEl = document.activeElement;
+              const isTypingDrInput =
+                Boolean(activeDrEl) &&
+                (activeDrEl.id === "dr-prompt-input" || activeDrEl.id === "dr-guess-input") &&
+                !hasDrPlayerSubmittedCurrentStep(state.dr, activeId);
+              if (sameActiveEditStep && isTypingDrInput) {
+                updateDrSubmittedCountDomOnly(state.dr);
+                saveGameState();
+                return;
+              }
             } else {
               stopDrTimers();
               if (incoming.phase === "gameover" && prevPhase !== "gameover") {
@@ -9430,6 +9440,8 @@
           };
 
           state.lobbyChatDraft = "";
+          const lobbyChatInp = document.getElementById("lobby-chat-input");
+          if (lobbyChatInp) lobbyChatInp.value = "";
           if (!Array.isArray(r.lobbyMessages)) r.lobbyMessages = [];
           r.lobbyMessages = [...r.lobbyMessages, msg];
           render();
@@ -9534,6 +9546,16 @@
           if (!state.room || state.submittedOnline) return;
           const activeId = reconcileLocalPlayerIdWithRoom(state.room);
           if (!db && !state.usingTabSync) return;
+          if (draftSyncTimer) {
+            clearTimeout(draftSyncTimer);
+            draftSyncTimer = null;
+          }
+          document.querySelectorAll(".cat-input").forEach((inp) => {
+            const cat = inp && inp.dataset ? inp.dataset.cat : "";
+            if (cat && Object.prototype.hasOwnProperty.call(state.answers, cat)) {
+              state.answers[cat] = inp.value;
+            }
+          });
           state.submittedOnline = true;
           if (isTimeout) soundFx.playTimeUp();
           else soundFx.playSubmit();
@@ -9644,6 +9666,8 @@
 
           seenReviewMessageIds.add(msg.id);
           state.reviewChatDraft = "";
+          const reviewChatInp = document.getElementById("review-chat-input");
+          if (reviewChatInp) reviewChatInp.value = "";
           render();
           showReviewChatToast(msg, { isSelf: true });
 
@@ -9946,6 +9970,13 @@
           if (isTimeout) soundFx.playTimeUp();
           else soundFx.playSubmit();
 
+          document.querySelectorAll(".cat-input").forEach((inp) => {
+            const cat = inp && inp.dataset ? inp.dataset.cat : "";
+            if (cat && Object.prototype.hasOwnProperty.call(state.answers, cat)) {
+              state.answers[cat] = inp.value;
+            }
+          });
+
           state.roundSubmissions.push({ player: currentPlayer, answers: { ...state.answers } });
 
           if (state.turnIndex + 1 < humans.length) {
@@ -10006,6 +10037,8 @@
             msg,
           ];
           state.reviewChatDraft = "";
+          const reviewChatInp = document.getElementById("review-chat-input");
+          if (reviewChatInp) reviewChatInp.value = "";
           render();
           showReviewChatToast(msg, { isSelf: true });
         }
@@ -12704,6 +12737,8 @@
           };
 
           state.impChatDraft = "";
+          const impChatInp = document.getElementById("imp-chat-input");
+          if (impChatInp) impChatInp.value = "";
           if (!Array.isArray(state.imp.chatMessages)) state.imp.chatMessages = [];
           if (!Array.isArray(state.imp.seenChatMsgIds)) state.imp.seenChatMsgIds = [];
           state.imp.seenChatMsgIds.push(msg.id);
@@ -14012,6 +14047,8 @@
             ];
             if (playerId === "human_1") {
               state.picGuessDraft = "";
+              const picInp = document.getElementById("pic-guess-input");
+              if (picInp) picInp.value = "";
               state.picPrivateHint = "";
               triggerHaptic([40, 30, 70]);
             }
@@ -14042,6 +14079,8 @@
 
           if (playerId === "human_1") {
             state.picGuessDraft = "";
+            const picInp = document.getElementById("pic-guess-input");
+            if (picInp) picInp.value = "";
             if (verdict === "close") {
               state.picPrivateHint = "🔥 Very close! · വളരെ അടുത്താണ്!";
               soundFx.playPicCloseGuess();
@@ -14849,7 +14888,7 @@
           state.ttLieSelection = preset.lieIndex;
           state.ttValidationError = "";
           soundFx.playPop();
-          render();
+          render({ forceFullRender: true });
         }
 
         function updateTtChatListDomOnly(messages) {
@@ -15264,6 +15303,10 @@
           if (!autoSubmitOnTimeout && ttDoc.speakerId !== myId) return;
           if (autoSubmitOnTimeout && isOnline && ttDoc.speakerId !== myId && state.room.hostId !== myId) return;
 
+          for (let i = 0; i < 3; i++) {
+            const stmtInp = document.getElementById(`tt-stmt-${i}`);
+            if (stmtInp) state.ttDrafts[i] = stmtInp.value;
+          }
           let s0 = String(state.ttDrafts[0] || "").trim();
           let s1 = String(state.ttDrafts[1] || "").trim();
           let s2 = String(state.ttDrafts[2] || "").trim();
@@ -16262,7 +16305,10 @@
           const cleanText = String(rawText || "").slice(0, 32);
           if (wbTypingDebounceTimer) clearTimeout(wbTypingDebounceTimer);
           wbTypingDebounceTimer = setTimeout(() => {
+            if (isImeComposing) return;
             if (!state.room || state.room.roomCode !== roomCode || state.phase !== "wb_playing") return;
+            const liveDoc = state.room.wordBomb || {};
+            if (liveDoc.stage !== "playing" || liveDoc.holderId !== localPlayerId) return;
             updateOnlineRoomDoc(roomCode, {
               "wordBomb.liveTyping": {
                 playerId: localPlayerId,
@@ -16271,12 +16317,14 @@
                 updatedAt: Date.now(),
               },
             }).catch(() => {});
-          }, 180);
+          }, 450);
         }
 
         async function submitWbWord() {
           if (state.phase !== "wb_playing") return;
           const myId = getLocalWbPlayerId();
+          const wbInp = document.getElementById("wb-word-input");
+          if (wbInp) state.wbWordDraft = wbInp.value;
 
           if (state.mode !== "online") {
             applyLocalWbValidWord(state.wbWordDraft, myId);
@@ -16303,6 +16351,7 @@
             clearTimeout(wbTypingDebounceTimer);
             wbTypingDebounceTimer = null;
           }
+          if (wbInp) wbInp.value = "";
 
           try {
             const players = getOrderedRoomPlayers(r);
@@ -17293,6 +17342,8 @@
           let payload = null;
 
           if (dr.stage === "write") {
+            const promptInp = document.getElementById("dr-prompt-input");
+            if (promptInp) state.drPromptDraft = promptInp.value;
             const rawText = String(state.drPromptDraft || "").trim().slice(0, 95);
             if (!rawText && !autoFromTimeout) {
               state.drError = "വാചകം എഴുതുക · Type a funny phrase or tap 💡 Random Idea!";
@@ -17324,6 +17375,8 @@
               submittedAt: Date.now(),
             };
           } else {
+            const guessInp = document.getElementById("dr-guess-input");
+            if (guessInp) state.drGuessDraft = guessInp.value;
             const rawGuess = String(state.drGuessDraft || "").trim().slice(0, 95);
             if (!rawGuess && !autoFromTimeout) {
               state.drError = "ഊഹം എഴുതുക · Type what you see in the drawing!";
@@ -29359,7 +29412,224 @@
           confettiRafId = requestAnimationFrame(tick);
         }
 
-        function render() {
+        let lastRenderedUiContextKey = "";
+        let isImeComposing = false;
+
+        function isEditableTextControl(el) {
+          if (!el || !el.tagName) return false;
+          const tag = String(el.tagName).toUpperCase();
+          if (tag === "TEXTAREA") {
+            return !el.disabled && !el.readOnly && !(el.hasAttribute && (el.hasAttribute("disabled") || el.hasAttribute("readonly")));
+          }
+          if (tag === "INPUT") {
+            const type = String(el.type || (el.getAttribute && el.getAttribute("type")) || "text").toLowerCase();
+            if (["button", "submit", "reset", "checkbox", "radio", "range", "file", "color", "hidden", "image"].includes(type)) {
+              return false;
+            }
+            return !el.disabled && !el.readOnly && !(el.hasAttribute && (el.hasAttribute("disabled") || el.hasAttribute("readonly")));
+          }
+          return false;
+        }
+
+        function findMatchingEditableTarget(container, activeEl) {
+          if (!container || !activeEl) return null;
+          const candidates = container.querySelectorAll ? container.querySelectorAll("input, textarea") : [];
+          const activeId = activeEl.id || "";
+          const activeCat = (activeEl.dataset && activeEl.dataset.cat) || (activeEl.getAttribute && activeEl.getAttribute("data-cat")) || "";
+          const activePlayerId = (activeEl.dataset && activeEl.dataset.playerId) || (activeEl.getAttribute && activeEl.getAttribute("data-player-id")) || "";
+
+          let matched = null;
+          for (let i = 0; i < candidates.length; i++) {
+            const cand = candidates[i];
+            if (activeId && cand.id === activeId) {
+              matched = cand;
+              break;
+            }
+            if (!activeId && activeCat) {
+              const candCat = (cand.dataset && cand.dataset.cat) || (cand.getAttribute && cand.getAttribute("data-cat")) || "";
+              if (candCat === activeCat) {
+                matched = cand;
+                break;
+              }
+            }
+            if (!activeId && activePlayerId) {
+              const candPid = (cand.dataset && cand.dataset.playerId) || (cand.getAttribute && cand.getAttribute("data-player-id")) || "";
+              if (candPid === activePlayerId) {
+                matched = cand;
+                break;
+              }
+            }
+          }
+          return matched && isEditableTextControl(matched) ? matched : null;
+        }
+
+        function syncElementAttributes(liveEl, newEl) {
+          if (!liveEl || !newEl || !liveEl.attributes || !newEl.attributes) return;
+          const liveAttrNames = [];
+          for (let i = 0; i < liveEl.attributes.length; i++) {
+            liveAttrNames.push(liveEl.attributes[i].name);
+          }
+          for (let i = 0; i < liveAttrNames.length; i++) {
+            const name = liveAttrNames[i];
+            if (!newEl.hasAttribute(name)) {
+              liveEl.removeAttribute(name);
+            }
+          }
+          for (let i = 0; i < newEl.attributes.length; i++) {
+            const attr = newEl.attributes[i];
+            if (liveEl.getAttribute(attr.name) !== attr.value) {
+              liveEl.setAttribute(attr.name, attr.value);
+            }
+          }
+        }
+
+        function getRenderUiContextKey() {
+          const base = [
+            state.phase,
+            state.phase === "title" ? state.view : "",
+            state.mode,
+            state.gameType,
+            state.backConfirmOpen ? 1 : 0,
+            state.rulesOpen ? 1 : 0,
+            state.joinModalOpen ? 1 : 0,
+            state.historyDrawerOpen ? 1 : 0,
+            state.shareModalOpen ? 1 : 0,
+          ];
+          if (state.phase === "playing") {
+            const r = state.mode === "online" ? state.room : null;
+            base.push(
+              r ? (r.currentRound || 1) : state.currentRound,
+              r ? (r.targetLetter || "") : state.targetLetter,
+              state.submittedOnline ? 1 : 0,
+              state.paused ? 1 : 0,
+              isReadyCountdownActive() ? 1 : 0
+            );
+          } else if (state.phase === "imp_playing") {
+            const impDoc = state.mode === "online" && state.room ? state.room : state.imp;
+            base.push(
+              state.mode === "online" && state.room ? (state.room.impRound || state.imp.currentRound) : state.imp.currentRound,
+              state.mode === "online" && state.room ? (state.room.impStage || state.imp.stage) : state.imp.stage
+            );
+            void impDoc;
+          } else if (state.phase === "pic_playing") {
+            const p = state.mode === "online" && state.room && state.room.pictionary ? state.room.pictionary : state.pic;
+            base.push(
+              p.round || 1,
+              p.turnIndex || 0,
+              p.stage || "",
+              p.drawerId || "",
+              p.secretWordId || "",
+              state.picScoresModalOpen ? 1 : 0
+            );
+          } else if (state.phase === "tt_playing") {
+            const t = state.mode === "online" && state.room && state.room.twoTruths ? state.room.twoTruths : state.tt;
+            base.push(
+              t.round || 1,
+              t.turnIndex || 0,
+              t.stage || "",
+              t.speakerId || "",
+              state.ttScoresModalOpen ? 1 : 0
+            );
+          } else if (state.phase === "wb_playing") {
+            const w = state.mode === "online" && state.room && state.room.wordBomb ? state.room.wordBomb : state.wb;
+            base.push(
+              w.round || 1,
+              w.turnNumber || 1,
+              w.stage || "",
+              w.holderId || "",
+              state.wbScoresModalOpen ? 1 : 0
+            );
+          } else if (state.phase === "dr_playing") {
+            const d = state.mode === "online" && state.room && state.room.doodleRelay ? state.room.doodleRelay : state.dr;
+            base.push(
+              d.stage || "",
+              d.stepIndex || 0,
+              state.drScoresModalOpen ? 1 : 0
+            );
+          }
+          return base.join("|");
+        }
+
+        function patchDomPreservingFocusedInput(root, fullHtml, activeEl) {
+          if (!root || !activeEl || !isEditableTextControl(activeEl)) return false;
+          if (!root.contains || !root.contains(activeEl)) return false;
+
+          const template = document.createElement("div");
+          template.innerHTML = fullHtml;
+          const newTarget = findMatchingEditableTarget(template, activeEl);
+          if (!newTarget) return false;
+
+          const liveChain = [];
+          let cur = activeEl;
+          while (cur && cur !== root) {
+            liveChain.unshift(cur);
+            cur = cur.parentElement;
+          }
+          if (cur !== root) return false;
+          liveChain.unshift(root);
+
+          const newChain = [];
+          cur = newTarget;
+          while (cur && cur !== template) {
+            newChain.unshift(cur);
+            cur = cur.parentElement;
+          }
+          if (cur !== template) return false;
+          newChain.unshift(template);
+
+          if (liveChain.length !== newChain.length) return false;
+          for (let i = 1; i < liveChain.length; i++) {
+            if (String(liveChain[i].tagName || "").toUpperCase() !== String(newChain[i].tagName || "").toUpperCase()) {
+              return false;
+            }
+          }
+
+          // Patch ONLY non-input ancestor siblings & attributes, leaving activeEl untouched in DOM
+          for (let depth = 0; depth < liveChain.length - 1; depth++) {
+            const liveParent = liveChain[depth];
+            const liveAnchor = liveChain[depth + 1];
+            const newParent = newChain[depth];
+            const newAnchor = newChain[depth + 1];
+
+            if (depth > 0) {
+              syncElementAttributes(liveParent, newParent);
+            }
+
+            const beforeNodes = [];
+            const afterNodes = [];
+            let seenAnchor = false;
+            let child = newParent.firstChild;
+            while (child) {
+              const next = child.nextSibling;
+              if (child === newAnchor) {
+                seenAnchor = true;
+              } else if (!seenAnchor) {
+                beforeNodes.push(child);
+              } else {
+                afterNodes.push(child);
+              }
+              child = next;
+            }
+
+            while (liveParent.firstChild && liveParent.firstChild !== liveAnchor) {
+              liveParent.removeChild(liveParent.firstChild);
+            }
+            for (let i = 0; i < beforeNodes.length; i++) {
+              liveParent.insertBefore(beforeNodes[i], liveAnchor);
+            }
+            while (liveAnchor.nextSibling) {
+              liveParent.removeChild(liveAnchor.nextSibling);
+            }
+            for (let i = 0; i < afterNodes.length; i++) {
+              liveParent.appendChild(afterNodes[i]);
+            }
+          }
+
+          return true;
+        }
+
+        function render(options = {}) {
+          const forceFullRender = Boolean(options && options.forceFullRender);
           const activeEl = document.activeElement;
           const preservedInputId =
             activeEl && (
@@ -29447,7 +29717,24 @@
           else if (state.phase === "results") screenHtml = renderResults();
           else if (state.phase === "gameover") screenHtml = renderPodium();
 
-          root.innerHTML = screenHtml + renderBackConfirmModal();
+          const fullHtml = screenHtml + renderBackConfirmModal();
+          const uiContextKey = getRenderUiContextKey();
+          const canPreserveFocused =
+            !forceFullRender &&
+            uiContextKey === lastRenderedUiContextKey &&
+            isEditableTextControl(activeEl) &&
+            root &&
+            root.contains &&
+            root.contains(activeEl);
+
+          let didPreserveFocusedInput = false;
+          if (canPreserveFocused) {
+            didPreserveFocusedInput = patchDomPreservingFocusedInput(root, fullHtml, activeEl);
+          }
+          if (!didPreserveFocusedInput) {
+            root.innerHTML = fullHtml;
+          }
+          lastRenderedUiContextKey = uiContextKey;
 
           if (state.phase === "pic_playing") {
             syncPicCanvasAfterRender();
@@ -29471,7 +29758,7 @@
               const ttChatList = document.getElementById("tt-chat-list");
               if (ttChatList) ttChatList.scrollTop = ttChatList.scrollHeight;
             }
-            if (preservedInputId) {
+            if (preservedInputId && !didPreserveFocusedInput) {
               const chatInput = document.getElementById(preservedInputId);
               if (chatInput) {
                 chatInput.focus();
@@ -29496,20 +29783,20 @@
           saveGameState();
           syncHistoryWithState();
 
-          if (state.phase === "playing" && !state.paused && !state.submittedOnline && !state.backConfirmOpen && !isReadyCountdownActive()) {
+          if (!didPreserveFocusedInput && state.phase === "playing" && !state.paused && !state.submittedOnline && !state.backConfirmOpen && !isReadyCountdownActive()) {
             const first = document.getElementById("cat-name");
             if (first && document.activeElement === document.body) {
               try { first.focus({ preventScroll: true }); } catch { first.focus(); }
             }
           }
-          if (state.phase === "imp_playing" && state.impShouldFocusClue && !state.backConfirmOpen) {
+          if (!didPreserveFocusedInput && state.phase === "imp_playing" && state.impShouldFocusClue && !state.backConfirmOpen) {
             const clueInput = document.getElementById("imp-clue-input");
             if (clueInput) {
               state.impShouldFocusClue = false;
               try { clueInput.focus({ preventScroll: true }); } catch { clueInput.focus(); }
             }
           }
-          if (state.phase === "wb_playing" && !state.backConfirmOpen && !state.wbScoresModalOpen) {
+          if (!didPreserveFocusedInput && state.phase === "wb_playing" && !state.backConfirmOpen && !state.wbScoresModalOpen) {
             const wbInput = document.getElementById("wb-word-input");
             if (wbInput && document.activeElement === document.body) {
               try { wbInput.focus({ preventScroll: true }); } catch { wbInput.focus(); }
@@ -29520,6 +29807,22 @@
         // =====================================================================
         // 8. EVENT DELEGATION
         // =====================================================================
+        document.addEventListener("compositionstart", () => {
+          isImeComposing = true;
+        });
+
+        document.addEventListener("compositionend", (e) => {
+          isImeComposing = false;
+          const t = e.target;
+          if (!t) return;
+          if (t.id === "wb-word-input") {
+            state.wbWordDraft = t.value;
+            if (state.mode === "online" && state.room && state.room.wordBomb) {
+              syncOnlineWbTyping(t.value);
+            }
+          }
+        });
+
         document.addEventListener("input", (e) => {
           const t = e.target;
           if (t.id === "solo-name") {
@@ -29602,7 +29905,9 @@
                   text: t.value,
                 },
               });
-              syncOnlineWbTyping(t.value);
+              if (!e.isComposing && !isImeComposing) {
+                syncOnlineWbTyping(t.value);
+              }
             } else {
               const me = (state.wb.players || []).find((p) => p.id === "human_1");
               state.wb.liveTyping = {
@@ -29668,19 +29973,12 @@
               readyEl.textContent = ready + "/5 ready";
             }
 
-            if (state.mode === "online" && state.room && (db || state.usingTabSync) && !state.submittedOnline) {
-              if (draftSyncTimer) clearTimeout(draftSyncTimer);
-              const roomCode = state.room.roomCode;
-              const snapshot = { ...state.answers };
-              draftSyncTimer = setTimeout(() => {
-                const activeId = reconcileLocalPlayerIdWithRoom(state.room);
-                updateOnlineRoomDoc(roomCode, {
-                  [`submissions.${activeId}`]: snapshot,
-                }).catch(() => {});
-              }, 350);
-            }
-
-            saveGameState();
+            // Keep NPAT typing strictly local until Submit/Timeout (no per-keystroke Firebase writes)
+            if (draftSyncTimer) clearTimeout(draftSyncTimer);
+            draftSyncTimer = setTimeout(() => {
+              draftSyncTimer = null;
+              saveGameState();
+            }, 400);
           }
         });
 
