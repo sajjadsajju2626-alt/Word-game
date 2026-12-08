@@ -5937,17 +5937,50 @@
           };
         }
 
+        function tallyDrVotesFromMap(votesMap, validOwnerIds = null) {
+          const votes = votesMap && typeof votesMap === "object" ? votesMap : {};
+          const validSet = Array.isArray(validOwnerIds) && validOwnerIds.length > 0
+            ? new Set(validOwnerIds.map((id) => String(id)))
+            : null;
+          const voteCountsByOwner = {};
+          Object.values(votes).forEach((rawOwnerId) => {
+            const oid = typeof rawOwnerId === "string" ? rawOwnerId.trim() : "";
+            if (!oid) return;
+            if (validSet && !validSet.has(oid)) return;
+            voteCountsByOwner[oid] = (voteCountsByOwner[oid] || 0) + 1;
+          });
+          const counts = Object.values(voteCountsByOwner);
+          const maxVotes = counts.length > 0 ? Math.max(...counts) : 0;
+          const favoriteChainOwnerIds = maxVotes > 0
+            ? Object.keys(voteCountsByOwner).filter((oid) => voteCountsByOwner[oid] === maxVotes)
+            : [];
+          return { voteCountsByOwner, maxVotes, favoriteChainOwnerIds };
+        }
+
         function buildDrStandingsList(players, drData) {
-          const scores = drData && drData.scores && typeof drData.scores === "object" ? drData.scores : {};
           const chains = drData && drData.chains && typeof drData.chains === "object" ? drData.chains : {};
           const votes = drData && drData.votes && typeof drData.votes === "object" ? drData.votes : {};
-          const favOwners = new Set(Array.isArray(drData && drData.favoriteChainOwnerIds) ? drData.favoriteChainOwnerIds : []);
-          const topArtists = new Set(Array.isArray(drData && drData.topArtistIds) ? drData.topArtistIds : []);
+          const playerList = Array.isArray(players) ? players : [];
+          const validOwnerIds = Object.keys(chains).length > 0
+            ? Object.keys(chains)
+            : playerList.map((p) => String(p.id || p.playerId || "")).filter(Boolean);
 
-          const voteCountsByOwner = {};
-          Object.values(votes).forEach((ownerId) => {
-            if (ownerId) voteCountsByOwner[ownerId] = (voteCountsByOwner[ownerId] || 0) + 1;
+          // Always recalculate exact vote totals & highest-vote Favorite Chain winner(s) from Object.values(votes)
+          const { voteCountsByOwner, maxVotes, favoriteChainOwnerIds } = tallyDrVotesFromMap(votes, validOwnerIds);
+          const favOwners = new Set(favoriteChainOwnerIds);
+
+          const topArtistSet = new Set();
+          favoriteChainOwnerIds.forEach((oid) => {
+            const stMap = chains[oid] && chains[oid].steps && typeof chains[oid].steps === "object" ? chains[oid].steps : {};
+            Object.values(stMap).forEach((st) => {
+              if (st && st.type === "draw" && st.authorId && Array.isArray(st.strokes) && st.strokes.length > 0) {
+                topArtistSet.add(st.authorId);
+              }
+            });
           });
+          const topArtists = topArtistSet.size > 0
+            ? topArtistSet
+            : new Set(Array.isArray(drData && drData.topArtistIds) ? drData.topArtistIds : []);
 
           const stepCountsByPlayer = {};
           Object.values(chains).forEach((ch) => {
@@ -5963,34 +5996,50 @@
             });
           });
 
-          const list = (Array.isArray(players) ? players : []).map((p, idx) => {
+          const list = playerList.map((p, idx) => {
             const pid = String(p.id || p.playerId || "");
+            const completedSteps = Number(stepCountsByPlayer[pid] || 0);
+            const chainVotes = Number(voteCountsByOwner[pid] || 0);
+            const isFavOwner = favOwners.has(pid);
+            const isTopArtist = topArtists.has(pid);
+            // Recalculate exact score: +150/step + +50/vote + +300 Favorite Chain bonus to highest-vote owner(s)
+            const totalScore =
+              completedSteps * DR_STEP_POINTS +
+              chainVotes * 50 +
+              (isFavOwner ? DR_FAVORITE_BONUS : 0);
             return {
               playerId: pid,
               playerName: p.name || "Player",
               avatar: getPlayerAvatar(p, idx),
               isBot: Boolean(p.isBot),
-              totalScore: Number(scores[pid] || 0),
-              completedSteps: Number(stepCountsByPlayer[pid] || 0),
-              chainVotes: Number(voteCountsByOwner[pid] || 0),
-              isFavOwner: favOwners.has(pid),
-              isTopArtist: topArtists.has(pid),
+              totalScore,
+              completedSteps,
+              chainVotes,
+              isFavOwner,
+              isTopArtist,
             };
           });
 
           list.sort((a, b) => {
-            if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+            if (maxVotes > 0 && a.isFavOwner !== b.isFavOwner) {
+              return a.isFavOwner ? -1 : 1;
+            }
             if (b.chainVotes !== a.chainVotes) return b.chainVotes - a.chainVotes;
+            if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
             if (b.completedSteps !== a.completedSteps) return b.completedSteps - a.completedSteps;
             return a.playerName.localeCompare(b.playerName);
           });
 
-          let prevScore = null;
+          let prevKey = null;
           let currentRank = 1;
           list.forEach((entry, i) => {
-            if (prevScore === null || entry.totalScore < prevScore) {
+            // All chain(s) tied for the highest number of votes always rank 1st on the Podium
+            const rankKey = maxVotes > 0 && entry.isFavOwner
+              ? `fav:${entry.chainVotes}`
+              : `norm:${entry.chainVotes}:${entry.totalScore}`;
+            if (prevKey === null || rankKey !== prevKey) {
               currentRank = i + 1;
-              prevScore = entry.totalScore;
+              prevKey = rankKey;
             }
             entry.rank = currentRank;
           });
@@ -6157,6 +6206,7 @@
           drIdeaCursor: 0,
           drError: "",
           drScoresModalOpen: false,
+          drPreviewChainOwnerId: "",
           wbRoundBanner: null,
           // Active local session
           activePlayers: [],
@@ -7021,7 +7071,7 @@
                   };
                   state.drPromptDraft = "";
                   state.drGuessDraft = "";
-                  state.drDraftStrokes = [];
+                  resetLocalRelayStrokesForStep("", true);
                   state.drError = "";
                 }
             state.usingTabSync = useTab;
@@ -7699,11 +7749,8 @@
                 drVoteSubmittingKey = "";
                 state.drPromptDraft = "";
                 state.drGuessDraft = "";
-                state.drDraftStrokes = [];
+                resetLocalRelayStrokesForStep(stageKey);
                 state.drError = "";
-                drActivePointerId = null;
-                drIsDrawing = false;
-                drActiveStroke = null;
                 if (!wasResumingOnline) {
                   if (state.dr.stage === "showcase") soundFx.playDrRevealStep();
                   else if (state.dr.stage === "vote") soundFx.playTtVoteAlert();
@@ -7725,33 +7772,37 @@
                 });
               }
 
+              if (stageOrStepChanged && state.dr.stage !== "vote") {
+                state.drPreviewChainOwnerId = "";
+              }
               if (state.dr.stage === "showcase") {
                 clearDrStepTimerOnly();
                 if (stageOrStepChanged || prevShowcaseAutoPlay !== state.dr.showcaseAutoPlay) {
                   syncDrShowcaseAutoAdvance();
                 }
+              } else if (state.dr.stage === "vote") {
+                // No countdown timer during Favorite Chain Vote; Room Admin controls when to reveal results
+                clearDrStepTimerOnly();
+                stopDrAutoAdvanceTimer();
               } else if (stageOrStepChanged || !drTickInterval) {
                 startDrTimerLoop();
               }
 
-              // ONLY Room Host triggers step or final result transitions once 100% of active players finish
+              // ONLY Room Host triggers step transitions once 100% of active players finish write/draw/guess
               if (incoming.hostId === activeId) {
                 if (state.dr.stage === "write" || state.dr.stage === "draw" || state.dr.stage === "guess") {
                   maybeAdvanceOnlineDrStepIfReady(roomCode, incoming);
-                } else if (state.dr.stage === "vote") {
-                  maybeFinalizeOnlineDrVoteIfReady(roomCode, incoming);
                 }
               }
 
-              // Avoid blowing away an active user's drawing stroke or input typing when another player submits in the same step
+              // Avoid blowing away an active user's drawing canvas or input typing when another player submits in the same step
               const sameActiveEditStep =
                 prevPhase === "dr_playing" &&
                 !stageOrStepChanged &&
                 prevStage === state.dr.stage &&
                 prevStep === state.dr.stepIndex &&
                 (state.dr.stage === "draw" || state.dr.stage === "write" || state.dr.stage === "guess");
-              if (sameActiveEditStep && drIsDrawing) {
-                drDeferredRenderAfterStroke = true;
+              if (sameActiveEditStep && state.dr.stage === "draw" && !hasDrPlayerSubmittedCurrentStep(state.dr, activeId)) {
                 updateDrSubmittedCountDomOnly(state.dr);
                 saveGameState();
                 return;
@@ -9745,9 +9796,10 @@
           state.dr = createInitialDrState(state.drDrawSeconds, state.drWriteSeconds);
           state.drPromptDraft = "";
           state.drGuessDraft = "";
-          state.drDraftStrokes = [];
+          resetLocalRelayStrokesForStep("", true);
           state.drError = "";
           state.drScoresModalOpen = false;
+          state.drPreviewChainOwnerId = "";
           state.submittedOnline = false;
           state.readyCountdownEndsAt = 0;
           state.reviewMenuOpen = false;
@@ -9818,9 +9870,10 @@
           state.dr = createInitialDrState(state.drDrawSeconds, state.drWriteSeconds);
           state.drPromptDraft = "";
           state.drGuessDraft = "";
-          state.drDraftStrokes = [];
+          resetLocalRelayStrokesForStep("", true);
           state.drError = "";
           state.drScoresModalOpen = false;
+          state.drPreviewChainOwnerId = "";
           clearReviewChatToasts();
           state.submittedOnline = false;
           state.paused = false;
@@ -16592,12 +16645,49 @@
         let drIsDrawing = false;
         let drActiveStroke = null;
         let drLocalStrokeBuffer = [];
+        let localRelayStrokes = [];
+        let localRelayStepKey = "";
+        let drResizeDebounceTimer = null;
         let drDeferredRenderAfterStroke = false;
         let drAdvancingKey = "";
         let drAutoSubmitKey = "";
         let drStepSubmittingKey = "";
         let drVoteSubmittingKey = "";
         const seenDrReactionIds = new Set();
+
+        function resetLocalRelayStrokesForStep(stepKey = "", force = false) {
+          const nextKey = String(stepKey || "");
+          if (force || localRelayStepKey !== nextKey) {
+            localRelayStepKey = nextKey;
+            localRelayStrokes = [];
+            state.drDraftStrokes = localRelayStrokes;
+            drActivePointerId = null;
+            drIsDrawing = false;
+            drActiveStroke = null;
+            drLocalStrokeBuffer = [];
+            drDeferredRenderAfterStroke = false;
+          }
+        }
+
+        function getCommittedLocalRelayStrokes() {
+          if (!Array.isArray(localRelayStrokes)) {
+            localRelayStrokes = Array.isArray(state.drDraftStrokes) ? [...state.drDraftStrokes] : [];
+          }
+          state.drDraftStrokes = localRelayStrokes;
+          return localRelayStrokes;
+        }
+
+        function getAllLocalRelayStrokesForSubmit(maxStrokes = 180) {
+          const base = getCommittedLocalRelayStrokes();
+          const combined = [...base];
+          if (Array.isArray(drLocalStrokeBuffer) && drLocalStrokeBuffer.length > 0) {
+            combined.push(...drLocalStrokeBuffer);
+          }
+          if (drActiveStroke && Array.isArray(drActiveStroke.pts) && drActiveStroke.pts.length >= 2) {
+            combined.push(drActiveStroke);
+          }
+          return combined.slice(0, maxStrokes);
+        }
 
         function clearDrBotTimeouts() {
           drBotTimeouts.forEach((id) => clearTimeout(id));
@@ -16727,26 +16817,146 @@
           return !hasDrPlayerSubmittedCurrentStep(dr, getLocalDrPlayerId());
         }
 
+        function renderDrStrokesToCanvas(canvas, strokes, activeStroke = null, options = {}) {
+          if (!canvas) return;
+          const allowResize = Boolean(options && options.allowResize);
+          const includeBuffer = options && options.includeBuffer !== false;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const isSized = canvas.dataset && canvas.dataset.drSized === "1" && canvas.width > 0 && canvas.height > 0;
+
+          let cssW = Number((canvas.dataset && canvas.dataset.drCssW) || 0);
+          let cssH = Number((canvas.dataset && canvas.dataset.drCssH) || 0);
+
+          if (!isSized || allowResize) {
+            const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { width: 0, height: 0 };
+            const measuredW = Math.round(rect.width || canvas.clientWidth || 0);
+            const measuredH = Math.round(rect.height || canvas.clientHeight || 0);
+            if (allowResize && isSized && (measuredW < 40 || measuredH < 40)) {
+              // Ignore transient 0-size layout reads during mobile scroll/address-bar transitions
+            } else {
+              const nextCssW = Math.max(240, measuredW || cssW || 640);
+              const nextCssH = Math.max(180, measuredH || cssH || 480);
+              const targetW = Math.round(nextCssW * dpr);
+              const targetH = Math.round(nextCssH * dpr);
+              const sizeChangedEnough =
+                !isSized ||
+                Math.abs(canvas.width - targetW) >= 2 ||
+                Math.abs(canvas.height - targetH) >= 2;
+              if (sizeChangedEnough) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+              }
+              cssW = nextCssW;
+              cssH = nextCssH;
+              if (canvas.dataset) {
+                canvas.dataset.drSized = "1";
+                canvas.dataset.drCssW = String(cssW);
+                canvas.dataset.drCssH = String(cssH);
+              }
+            }
+          }
+
+          if (!cssW || !cssH) {
+            cssW = Math.max(240, Math.round((canvas.width || 640) / dpr));
+            cssH = Math.max(180, Math.round((canvas.height || 480) / dpr));
+          }
+
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.beginPath();
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, cssW, cssH);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+
+          const drawOne = (st) => {
+            if (!st || !Array.isArray(st.pts) || st.pts.length < 2) return;
+            const pts = st.pts;
+            const lw = Math.max(2, Number(st.w || 0.013) * cssW);
+            ctx.beginPath();
+            ctx.strokeStyle = st.c || "#0f172a";
+            ctx.fillStyle = st.c || "#0f172a";
+            ctx.lineWidth = lw;
+            if (pts.length === 2) {
+              ctx.arc(pts[0] * cssW, pts[1] * cssH, lw / 2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.beginPath();
+              return;
+            }
+            ctx.moveTo(pts[0] * cssW, pts[1] * cssH);
+            for (let i = 2; i < pts.length - 2; i += 2) {
+              const x1 = pts[i] * cssW;
+              const y1 = pts[i + 1] * cssH;
+              const x2 = pts[i + 2] * cssW;
+              const y2 = pts[i + 3] * cssH;
+              ctx.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
+            }
+            const lastX = pts[pts.length - 2] * cssW;
+            const lastY = pts[pts.length - 1] * cssH;
+            ctx.lineTo(lastX, lastY);
+            ctx.stroke();
+            ctx.beginPath();
+          };
+
+          const committedList = Array.isArray(strokes) ? strokes : [];
+          for (let i = 0; i < committedList.length; i++) {
+            drawOne(committedList[i]);
+          }
+          if (includeBuffer && Array.isArray(drLocalStrokeBuffer) && drLocalStrokeBuffer.length > 0) {
+            for (let i = 0; i < drLocalStrokeBuffer.length; i++) {
+              drawOne(drLocalStrokeBuffer[i]);
+            }
+          }
+          if (activeStroke) {
+            drawOne(activeStroke);
+          }
+        }
+
+        function updateDrBrushToolbarDomOnly() {
+          document.querySelectorAll('[data-action="dr-set-color"]').forEach((el) => {
+            const hex = el.dataset.color || "";
+            const isSel = state.drBrushColor === hex;
+            const isWhite = hex === "#ffffff";
+            el.setAttribute("aria-pressed", String(isSel));
+            el.className = `relative flex h-8 w-8 items-center justify-center rounded-full border-2 transition-transform ${
+              isSel ? "scale-110 border-indigo-600 ring-2 ring-indigo-500/30" : (isWhite ? "border-slate-300" : "border-white shadow-xs")
+            }`;
+          });
+          document.querySelectorAll('[data-action="dr-set-brush"]').forEach((el) => {
+            const bid = el.dataset.brush || "";
+            const isSel = state.drBrushSize === bid;
+            el.setAttribute("aria-pressed", String(isSel));
+            el.className = `flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+              isSel ? "bg-white text-indigo-800 shadow-xs" : "text-slate-600 hover:text-slate-900"
+            }`;
+          });
+        }
+
         function drUndoLastStroke() {
           if (!canLocalDrUserDrawNow()) return;
-          if (!Array.isArray(state.drDraftStrokes) || state.drDraftStrokes.length === 0) return;
-          state.drDraftStrokes = state.drDraftStrokes.slice(0, -1);
+          const strokes = getCommittedLocalRelayStrokes();
+          if (strokes.length === 0) return;
+          localRelayStrokes = strokes.slice(0, -1);
+          state.drDraftStrokes = localRelayStrokes;
           soundFx.playPop();
           const canvas = document.getElementById("dr-draw-canvas");
-          if (canvas) renderPicStrokesToCanvas(canvas, state.drDraftStrokes, null);
+          if (canvas) renderDrStrokesToCanvas(canvas, localRelayStrokes, null, { allowResize: false });
           const undoBtn = document.querySelector('[data-action="dr-undo"]');
-          if (undoBtn) undoBtn.disabled = state.drDraftStrokes.length === 0;
+          if (undoBtn) undoBtn.disabled = localRelayStrokes.length === 0;
           const clearBtn = document.querySelector('[data-action="dr-clear"]');
-          if (clearBtn) clearBtn.disabled = state.drDraftStrokes.length === 0;
+          if (clearBtn) clearBtn.disabled = localRelayStrokes.length === 0;
         }
 
         function drClearCanvas() {
           if (!canLocalDrUserDrawNow()) return;
-          if (!Array.isArray(state.drDraftStrokes) || state.drDraftStrokes.length === 0) return;
-          state.drDraftStrokes = [];
+          const strokes = getCommittedLocalRelayStrokes();
+          if (strokes.length === 0) return;
+          localRelayStrokes = [];
+          state.drDraftStrokes = localRelayStrokes;
           soundFx.playPop();
           const canvas = document.getElementById("dr-draw-canvas");
-          if (canvas) renderPicStrokesToCanvas(canvas, [], null);
+          if (canvas) renderDrStrokesToCanvas(canvas, localRelayStrokes, null, { allowResize: false });
           const undoBtn = document.querySelector('[data-action="dr-undo"]');
           if (undoBtn) undoBtn.disabled = true;
           const clearBtn = document.querySelector('[data-action="dr-clear"]');
@@ -16772,7 +16982,6 @@
             const wasDrawing = drIsDrawing;
             const finished = drActiveStroke;
             const buffered = drLocalStrokeBuffer;
-            const needsRender = drDeferredRenderAfterStroke;
 
             drIsDrawing = false;
             drActivePointerId = null;
@@ -16785,16 +16994,14 @@
 
             if (wasDrawing && (finished || buffered.length > 0)) {
               const batch = finished ? [...buffered, finished] : [...buffered];
-              state.drDraftStrokes = [...(state.drDraftStrokes || []), ...batch].slice(-65);
+              localRelayStrokes = [...getCommittedLocalRelayStrokes(), ...batch].slice(-250);
+              state.drDraftStrokes = localRelayStrokes;
               state.drError = "";
-              renderPicStrokesToCanvas(canvas, state.drDraftStrokes, null);
+              renderDrStrokesToCanvas(canvas, localRelayStrokes, null, { allowResize: false });
               const undoBtn = document.querySelector('[data-action="dr-undo"]');
-              if (undoBtn) undoBtn.disabled = state.drDraftStrokes.length === 0;
+              if (undoBtn) undoBtn.disabled = localRelayStrokes.length === 0;
               const clearBtn = document.querySelector('[data-action="dr-clear"]');
-              if (clearBtn) clearBtn.disabled = state.drDraftStrokes.length === 0;
-            }
-            if (needsRender) {
-              render();
+              if (clearBtn) clearBtn.disabled = localRelayStrokes.length === 0;
             }
           };
 
@@ -16832,7 +17039,7 @@
               ctx.beginPath();
               ctx.moveTo(nx * Math.max(1, rect.width), ny * Math.max(1, rect.height));
             }
-            renderPicStrokesToCanvas(canvas, state.drDraftStrokes || [], drActiveStroke);
+            renderDrStrokesToCanvas(canvas, getCommittedLocalRelayStrokes(), drActiveStroke, { allowResize: false });
           });
 
           canvas.addEventListener("pointermove", (e) => {
@@ -16859,7 +17066,7 @@
                 pts: [lx, ly, nx, ny],
               };
             }
-            renderPicStrokesToCanvas(canvas, state.drDraftStrokes || [], drActiveStroke);
+            renderDrStrokesToCanvas(canvas, getCommittedLocalRelayStrokes(), drActiveStroke, { allowResize: false });
           });
 
           canvas.addEventListener("pointerup", (e) => {
@@ -16873,6 +17080,9 @@
           });
           canvas.addEventListener("pointerleave", (e) => {
             if (e.pointerId !== drActivePointerId) return;
+            try {
+              if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) return;
+            } catch {}
             finishStroke(e);
           });
           canvas.addEventListener("lostpointercapture", (e) => {
@@ -16881,13 +17091,14 @@
           });
         }
 
-        function syncDrCanvasesAfterRender() {
+        function syncDrCanvasesAfterRender(options = {}) {
           if (state.phase !== "dr_playing") return;
+          const allowResize = Boolean(options && options.allowResize);
           const dr = getActiveDrData();
           const drawCanvas = document.getElementById("dr-draw-canvas");
           if (drawCanvas) {
             attachDrCanvasHandlers(drawCanvas);
-            renderPicStrokesToCanvas(drawCanvas, state.drDraftStrokes || [], drActiveStroke);
+            renderDrStrokesToCanvas(drawCanvas, getCommittedLocalRelayStrokes(), drActiveStroke, { allowResize });
           }
           const replayCanvases = document.querySelectorAll("canvas[data-dr-replay-chain]");
           const chains = dr && dr.chains && typeof dr.chains === "object" ? dr.chains : {};
@@ -16896,14 +17107,19 @@
             const stepKey = canvas.dataset.drReplayStep || "1";
             const stepEntry = chains[ownerId] && chains[ownerId].steps ? chains[ownerId].steps[stepKey] : null;
             const strokes = stepEntry && Array.isArray(stepEntry.strokes) ? stepEntry.strokes : [];
-            renderPicStrokesToCanvas(canvas, strokes, null);
+            renderDrStrokesToCanvas(canvas, strokes, null, { allowResize, includeBuffer: false });
           });
         }
 
         window.addEventListener("resize", () => {
-          if (state.phase === "dr_playing") {
-            syncDrCanvasesAfterRender();
-          }
+          if (state.phase !== "dr_playing") return;
+          if (drResizeDebounceTimer) clearTimeout(drResizeDebounceTimer);
+          drResizeDebounceTimer = setTimeout(() => {
+            drResizeDebounceTimer = null;
+            if (state.phase === "dr_playing") {
+              syncDrCanvasesAfterRender({ allowResize: true });
+            }
+          }, 120);
         });
 
         function buildDrInitialChains(players) {
@@ -16923,41 +17139,16 @@
         function computeDrFinalResults(players, drData) {
           const chains = drData && drData.chains && typeof drData.chains === "object" ? drData.chains : {};
           const votes = drData && drData.votes && typeof drData.votes === "object" ? drData.votes : {};
-          const scores = {};
-          (Array.isArray(players) ? players : []).forEach((p) => {
-            const pid = String(p.id || p.playerId || "");
-            scores[pid] = 0;
-          });
+          const playerList = Array.isArray(players) ? players : [];
+          const validOwnerIds = Object.keys(chains).length > 0
+            ? Object.keys(chains)
+            : playerList.map((p) => String(p.id || p.playerId || "")).filter(Boolean);
 
-          // +150 pts per completed relay step contributed by each player
-          Object.values(chains).forEach((ch) => {
-            const stMap = ch && ch.steps && typeof ch.steps === "object" ? ch.steps : {};
-            Object.values(stMap).forEach((st) => {
-              if (!st || !st.authorId) return;
-              const completed = st.type === "draw"
-                ? (Array.isArray(st.strokes) && st.strokes.length > 0)
-                : Boolean(String(st.text || "").trim());
-              if (completed) {
-                scores[st.authorId] = (scores[st.authorId] || 0) + DR_STEP_POINTS;
-              }
-            });
-          });
-
-          // Tally Favorite Chain Votes -> +300 pts to winning chain owner(s) & top artist(s) in winning chain(s)
-          const voteCounts = {};
-          Object.values(votes).forEach((ownerId) => {
-            if (ownerId && chains[ownerId]) {
-              voteCounts[ownerId] = (voteCounts[ownerId] || 0) + 1;
-            }
-          });
-          const maxVotes = Math.max(0, ...Object.values(voteCounts));
-          const favoriteChainOwnerIds = maxVotes > 0
-            ? Object.keys(voteCounts).filter((oid) => voteCounts[oid] === maxVotes)
-            : [];
+          // Recalculate exact vote counts directly from Object.values(votes)
+          const { voteCountsByOwner, favoriteChainOwnerIds } = tallyDrVotesFromMap(votes, validOwnerIds);
 
           const topArtistSet = new Set();
           favoriteChainOwnerIds.forEach((oid) => {
-            scores[oid] = (scores[oid] || 0) + DR_FAVORITE_BONUS;
             const stMap = chains[oid] && chains[oid].steps && typeof chains[oid].steps === "object" ? chains[oid].steps : {};
             Object.values(stMap).forEach((st) => {
               if (st && st.type === "draw" && st.authorId && Array.isArray(st.strokes) && st.strokes.length > 0) {
@@ -16966,15 +17157,17 @@
             });
           });
           const topArtistIds = [...topArtistSet];
-          topArtistIds.forEach((aid) => {
-            scores[aid] = (scores[aid] || 0) + DR_FAVORITE_BONUS;
-          });
 
-          const standings = buildDrStandingsList(players, {
+          const standings = buildDrStandingsList(playerList, {
             ...drData,
-            scores,
+            chains,
+            votes,
             favoriteChainOwnerIds,
             topArtistIds,
+          });
+          const scores = {};
+          standings.forEach((s) => {
+            scores[s.playerId] = s.totalScore;
           });
           const winnersArr = standings.filter((s) => s.rank === 1);
           const winnerIds = winnersArr.map((w) => w.playerId);
@@ -16985,6 +17178,7 @@
 
           return {
             scores,
+            voteCountsByOwner,
             favoriteChainOwnerIds,
             topArtistIds,
             winnerIds,
@@ -17037,7 +17231,7 @@
           };
           state.drPromptDraft = "";
           state.drGuessDraft = "";
-          state.drDraftStrokes = [];
+          resetLocalRelayStrokesForStep("local:write:0", true);
           state.drError = "";
           state.drScoresModalOpen = false;
           state.phase = "dr_playing";
@@ -17106,7 +17300,7 @@
                 chainObj.steps[stepKey] = payload;
                 saveGameState();
                 if (!maybeAdvanceLocalDrStepIfReady()) {
-                  if (drIsDrawing) {
+                  if (state.dr.stage === "draw" && !hasDrPlayerSubmittedCurrentStep(state.dr, "human_1")) {
                     updateDrSubmittedCountDomOnly(state.dr);
                   } else {
                     render();
@@ -17125,9 +17319,7 @@
                 const pick = candidates[Math.floor(Math.random() * candidates.length)] || state.dr.playerOrder[0];
                 state.dr.votes[bot.id] = pick;
                 saveGameState();
-                if (!maybeFinalizeLocalDrVoteIfReady()) {
-                  render();
-                }
+                render();
               }, 900 + bIdx * 450);
               drBotTimeouts.push(tid);
             });
@@ -17175,8 +17367,9 @@
                 submittedAt: Date.now(),
               };
             } else if (dr.stage === "draw") {
-              const strokes = authorId === "human_1" && state.drDraftStrokes.length > 0
-                ? state.drDraftStrokes.slice(0, 65)
+              const humanStrokes = getAllLocalRelayStrokesForSubmit(180);
+              const strokes = authorId === "human_1" && humanStrokes.length > 0
+                ? humanStrokes
                 : buildDrBotDoodleStrokes((chainObj.steps[String(dr.stepIndex - 1)] && chainObj.steps[String(dr.stepIndex - 1)].text) || "");
               chainObj.steps[stepKey] = {
                 type: "draw",
@@ -17207,22 +17400,20 @@
           drStepSubmittingKey = "";
           state.drPromptDraft = "";
           state.drGuessDraft = "";
-          state.drDraftStrokes = [];
           state.drError = "";
-          drActivePointerId = null;
-          drIsDrawing = false;
-          drActiveStroke = null;
 
           if (dr.stepIndex + 1 < dr.totalSteps) {
             dr.stepIndex += 1;
             const nextStage = getDrStepType(dr.stepIndex);
             dr.stage = nextStage;
+            resetLocalRelayStrokesForStep(`local:${nextStage}:${dr.stepIndex}`, true);
             const sec = nextStage === "draw" ? dr.drawSeconds : dr.writeSeconds;
             dr.stageEndsAt = Date.now() + sec * 1000;
             dr.stageTimeLeft = sec;
             soundFx.playDrStepStart();
             startDrTimerLoop();
           } else {
+            resetLocalRelayStrokesForStep(`local:showcase:${dr.stepIndex}`, true);
             dr.stage = "showcase";
             dr.showcaseChainIndex = 0;
             dr.showcaseRevealStep = 0;
@@ -17253,6 +17444,7 @@
           dr.topArtistIds = res.topArtistIds;
           dr.winnerIds = res.winnerIds;
           dr.winners = res.winners;
+          state.drPreviewChainOwnerId = "";
           stopDrTimers();
           state.phase = "gameover";
           soundFx.playVictory();
@@ -17360,7 +17552,7 @@
               submittedAt: Date.now(),
             };
           } else if (dr.stage === "draw") {
-            const strokes = Array.isArray(state.drDraftStrokes) ? state.drDraftStrokes.slice(0, 65) : [];
+            const strokes = getAllLocalRelayStrokesForSubmit(180);
             if (strokes.length === 0 && !autoFromTimeout) {
               state.drError = "ചെറിയൊരു വരയെങ്കിലും വരയ്ക്കുക · Draw at least one stroke before submitting!";
               render();
@@ -17541,25 +17733,24 @@
               render();
             }
           } else {
-            // Move into Favorite Chain Vote!
+            // Move into Favorite Chain Vote (NO countdown timer — Room Admin reveals results when ready)
             stopDrAutoAdvanceTimer();
             clearDrStepTimerOnly();
-            const voteEnds = Date.now() + DR_VOTE_SECONDS * 1000;
+            state.drPreviewChainOwnerId = "";
             if (isOnline) {
               try {
                 await updateOnlineRoomDoc(state.room.roomCode, {
                   "doodleRelay.stage": "vote",
                   "doodleRelay.showcaseAutoPlay": false,
-                  "doodleRelay.stageEndsAt": voteEnds,
+                  "doodleRelay.stageEndsAt": 0,
                 });
               } catch {}
             } else {
               state.dr.stage = "vote";
               state.dr.showcaseAutoPlay = false;
-              state.dr.stageEndsAt = voteEnds;
-              state.dr.stageTimeLeft = DR_VOTE_SECONDS;
+              state.dr.stageEndsAt = 0;
+              state.dr.stageTimeLeft = 0;
               soundFx.playTtVoteAlert();
-              startDrTimerLoop();
               saveGameState();
               maybeScheduleDrBotBehavior();
               render();
@@ -17660,17 +17851,19 @@
           const isOnline = state.mode === "online" && state.room && state.room.doodleRelay;
           const dr = getActiveDrData();
           if (!dr || dr.stage !== "vote") return;
-          const myId = getLocalDrPlayerId();
+          const myId = isOnline ? reconcileLocalPlayerIdWithRoom(state.room) : "human_1";
           if (!chainOwnerId || (dr.playerOrder.length >= 3 && chainOwnerId === myId)) return;
           if (dr.votes && dr.votes[myId]) return;
           const voteLockKey = `vote:${myId}`;
           if (drVoteSubmittingKey === voteLockKey) return;
           drVoteSubmittingKey = voteLockKey;
 
+          state.drPreviewChainOwnerId = "";
           soundFx.playDrPassBook();
           triggerHaptic(30);
           if (isOnline) {
             try {
+              // Strictly atomic dot-notation write so simultaneous votes from multiple phones NEVER overwrite each other
               await updateOnlineRoomDoc(state.room.roomCode, {
                 [`doodleRelay.votes.${myId}`]: chainOwnerId,
               });
@@ -17682,29 +17875,61 @@
           } else {
             state.dr.votes[myId] = chainOwnerId;
             saveGameState();
-            if (!maybeFinalizeLocalDrVoteIfReady()) {
-              render();
-            }
+            render();
           }
+        }
+
+        async function revealDrFinalResults() {
+          if (state.phase !== "dr_playing") return;
+          const isOnline = state.mode === "online" && state.room && state.room.doodleRelay;
+          const dr = getActiveDrData();
+          if (!dr || dr.stage !== "vote") return;
+          if (!isOnline) {
+            maybeFinalizeLocalDrVoteIfReady(true);
+            return;
+          }
+          if (state.room.hostId !== localPlayerId) return;
+          await maybeFinalizeOnlineDrVoteIfReady(state.room.roomCode, state.room, true);
         }
 
         async function maybeFinalizeOnlineDrVoteIfReady(roomCode, roomData, force = false) {
           if (!roomData || roomData.hostId !== localPlayerId || roomData.phase !== "dr_playing") return;
           const dr = roomData.doodleRelay;
           if (!dr || dr.stage !== "vote") return;
-          const activePlayers = getDrActivePlayersList(dr, roomData);
-          if (activePlayers.length === 0) return;
-          const voted = getDrVoteCount(dr, roomData);
-          if (!force && voted < activePlayers.length) return;
+          if (!force) return;
 
           const lockKey = `${roomCode}:vote_done`;
           if (drAdvancingKey === lockKey) return;
           drAdvancingKey = lockKey;
           clearDrStepTimerOnly();
+          state.drPreviewChainOwnerId = "";
 
-          const players = getOrderedRoomPlayers(roomData);
-          const res = computeDrFinalResults(players, dr);
           try {
+            if (!state.usingTabSync && db && typeof db.runTransaction === "function") {
+              await ensureFirebaseAuthReady();
+              const docRef = db.collection("rooms").doc(roomCode);
+              await db.runTransaction(async (tx) => {
+                const snap = await tx.get(docRef);
+                if (!snap.exists) return;
+                const latest = snap.data() || {};
+                if (latest.phase !== "dr_playing" || !latest.doodleRelay || latest.doodleRelay.stage !== "vote") return;
+                const latestPlayers = getOrderedRoomPlayers(latest);
+                const latestRes = computeDrFinalResults(latestPlayers, latest.doodleRelay);
+                tx.update(docRef, {
+                  phase: "gameover",
+                  "doodleRelay.scores": latestRes.scores,
+                  "doodleRelay.favoriteChainOwnerIds": latestRes.favoriteChainOwnerIds,
+                  "doodleRelay.topArtistIds": latestRes.topArtistIds,
+                  "doodleRelay.winnerIds": latestRes.winnerIds,
+                  "doodleRelay.winners": latestRes.winners,
+                });
+              });
+              return;
+            }
+            const latestRoom = (state.usingTabSync ? readTabSyncRoom(roomCode) : null) || roomData;
+            const latestDr = (latestRoom && latestRoom.doodleRelay) || dr;
+            const players = getOrderedRoomPlayers(latestRoom);
+            const res = computeDrFinalResults(players, latestDr);
             await updateOnlineRoomDoc(roomCode, {
               phase: "gameover",
               "doodleRelay.scores": res.scores,
@@ -17725,6 +17950,9 @@
             syncDrShowcaseAutoAdvance();
             return;
           }
+          if (curDr && curDr.stage === "vote") {
+            return;
+          }
           const tick = () => {
             if (state.phase !== "dr_playing") {
               stopDrTimers();
@@ -17734,7 +17962,7 @@
             const dr = getActiveDrData();
             if (!dr) return;
 
-            if (dr.stage === "showcase") {
+            if (dr.stage === "showcase" || dr.stage === "vote") {
               clearDrStepTimerOnly();
               return;
             }
@@ -17748,9 +17976,7 @@
             const totalSec =
               dr.stage === "draw"
                 ? normalizeDrDrawSeconds(dr.drawSeconds)
-                : dr.stage === "vote"
-                  ? DR_VOTE_SECONDS
-                  : normalizeDrWriteSeconds(dr.writeSeconds);
+                : normalizeDrWriteSeconds(dr.writeSeconds);
 
             const badge = document.getElementById("dr-timer-badge");
             if (badge) {
@@ -17781,14 +18007,6 @@
                   } else {
                     maybeAdvanceLocalDrStepIfReady(true);
                   }
-                }
-              } else if (dr.stage === "vote" && remainingMs <= -500) {
-                if (isOnline) {
-                  if (state.room.hostId === localPlayerId) {
-                    maybeFinalizeOnlineDrVoteIfReady(state.room.roomCode, state.room, true);
-                  }
-                } else {
-                  maybeFinalizeLocalDrVoteIfReady(true);
                 }
               }
             }
@@ -22006,7 +22224,7 @@
                 </section>`;
           } else if (stage === "draw") {
             const promptText = prevStepEntry && prevStepEntry.text ? prevStepEntry.text : "Draw a funny surprise!";
-            const strokesCount = Array.isArray(state.drDraftStrokes) ? state.drDraftStrokes.length : 0;
+            const strokesCount = getCommittedLocalRelayStrokes().length;
             mainBodyHtml = hasSubmitted
               ? `
                 <section class="screen-enter rounded-2xl border border-indigo-200 bg-white p-6 sm:p-8 text-center shadow-sm space-y-4">
@@ -22282,28 +22500,141 @@
                 </div>
               </section>`;
           } else {
-            // stage === "vote"
+            // stage === "vote" (Untimed Blind Voting + View Full Chain Modal + Room Admin Reveal Control)
             const votesMap = dr.votes && typeof dr.votes === "object" ? dr.votes : {};
             const myVote = votesMap[myId] || "";
             const totalVotes = getDrVoteCount(dr, isOnline ? state.room : null);
+            const allVoted = activeCount > 0 && totalVotes >= activeCount;
+
+            const previewOwnerId = state.drPreviewChainOwnerId && chains[state.drPreviewChainOwnerId]
+              ? state.drPreviewChainOwnerId
+              : "";
+            let previewModalHtml = "";
+            if (previewOwnerId) {
+              const pIdx = Math.max(0, playerOrder.indexOf(previewOwnerId));
+              const previewLabel = `Chain #${pIdx + 1}`;
+              const pChain = chains[previewOwnerId] || { steps: {} };
+              const pSteps = pChain.steps && typeof pChain.steps === "object" ? pChain.steps : {};
+              const pIsOwn = previewOwnerId === myId && playerOrder.length >= 3;
+              const pIsPicked = myVote === previewOwnerId;
+
+              let drawNum = 0;
+              let guessNum = 0;
+              const timelineItemsHtml = [];
+              let lastTextStepIdx = 0;
+              for (let s = totalSteps - 1; s >= 0; s -= 1) {
+                if (pSteps[String(s)] && pSteps[String(s)].type !== "draw") {
+                  lastTextStepIdx = s;
+                  break;
+                }
+              }
+              for (let s = 0; s < totalSteps; s += 1) {
+                const entry = pSteps[String(s)];
+                if (!entry) continue;
+                if (s === 0 || entry.type === "write") {
+                  timelineItemsHtml.push(`
+                    <div class="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 space-y-1">
+                      <span class="inline-flex items-center rounded-md bg-indigo-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                        ✍️ Start Sentence · തുടക്ക വാചകം
+                      </span>
+                      <p class="font-display text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                        “${escapeHtml(entry.text || "—")}”
+                      </p>
+                    </div>`);
+                } else if (entry.type === "draw") {
+                  drawNum += 1;
+                  timelineItemsHtml.push(`
+                    <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
+                      <span class="inline-flex items-center rounded-md bg-violet-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-900">
+                        🎨 Drawing ${drawNum} · ചിത്രം ${drawNum}
+                      </span>
+                      <div class="relative w-full aspect-[4/3] overflow-hidden rounded-lg border border-slate-200 bg-white">
+                        <canvas data-dr-replay-chain="${escapeHtml(previewOwnerId)}" data-dr-replay-step="${s}"
+                          class="block h-full w-full select-none pointer-events-none"
+                          aria-label="${previewLabel} drawing ${drawNum}"></canvas>
+                      </div>
+                    </div>`);
+                } else {
+                  guessNum += 1;
+                  const isFinalGuess = s === lastTextStepIdx && s > 0;
+                  timelineItemsHtml.push(`
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-1">
+                      <span class="inline-flex items-center rounded-md bg-emerald-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                        ${isFinalGuess ? `🏁 Final Guess · അവസാന ഊഹം` : `💬 Guess ${guessNum} · ഊഹം ${guessNum}`}
+                      </span>
+                      <p class="font-display text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                        “${escapeHtml(entry.text || "—")}”
+                      </p>
+                    </div>`);
+                }
+              }
+
+              previewModalHtml = `
+                <div id="dr-chain-preview-modal" role="dialog" aria-modal="true" aria-label="${previewLabel} full chain preview"
+                  class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-5 backdrop-blur-[2px]">
+                  <div class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                    <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5">
+                      <div class="min-w-0">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Anonymous Full Chain · മുഴുവൻ ചെയിൻ</p>
+                        <h3 class="truncate font-display text-lg sm:text-xl font-extrabold text-slate-900">🔗 ${previewLabel}</h3>
+                      </div>
+                      <button type="button" data-action="dr-close-chain-preview" aria-label="Close full chain view"
+                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-base font-bold text-slate-700 hover:bg-slate-100">
+                        ✕
+                      </button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-3">
+                      ${timelineItemsHtml.length > 0
+                        ? timelineItemsHtml.join(`<div class="flex justify-center text-slate-400 text-xs font-bold" aria-hidden="true">↓</div>`)
+                        : `<p class="text-center text-sm text-slate-500 py-6">No steps recorded in this chain.</p>`}
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
+                      <button type="button" data-action="dr-close-chain-preview"
+                        class="min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                        Close · അടയ്ക്കുക
+                      </button>
+                      <button type="button" data-action="dr-vote-chain" data-owner="${escapeHtml(previewOwnerId)}"
+                        ${Boolean(myVote) || pIsOwn ? "disabled" : ""}
+                        class="min-h-[42px] flex-1 sm:flex-none rounded-xl px-5 py-2.5 text-xs sm:text-sm font-extrabold transition-colors ${
+                          pIsPicked
+                            ? "bg-indigo-700 text-white"
+                            : pIsOwn
+                              ? "border border-slate-200 bg-slate-200 text-slate-500 cursor-not-allowed"
+                              : "bg-indigo-700 text-white hover:bg-indigo-800 disabled:opacity-50"
+                        }">
+                        ${pIsPicked ? "✓ Voted Favorite!" : pIsOwn ? "Your Own Chain" : "🏆 Vote This Chain"}
+                      </button>
+                    </div>
+                  </div>
+                </div>`;
+            }
 
             mainBodyHtml = `
               <section class="screen-enter space-y-4">
                 <div class="dr-vote-header-card rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-indigo-50 p-4 sm:p-5 shadow-sm space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p class="text-xs font-bold uppercase tracking-wide text-amber-800">🏆 Bonus Round · +300 pts to Winning Chain &amp; Top Artist</p>
+                      <p class="text-xs font-bold uppercase tracking-wide text-amber-800">🏆 Bonus Round · +300 pts to Highest-Vote Chain</p>
                       <h2 class="mt-0.5 font-display text-xl sm:text-2xl font-extrabold text-slate-900">
                         Vote Your Favorite Chain · പ്രിയപ്പെട്ട ചെയിൻ തിരഞ്ഞെടുക്കുക
                       </h2>
                       <p class="mt-0.5 text-xs text-slate-600">
-                        ${myVote ? "Vote recorded! Waiting for all players to vote or timer to reach 0…" : "Pick the funniest transformation chain (names &amp; live vote counts stay hidden until voting ends)."}
+                        ${myVote
+                          ? (isHost
+                              ? (allVoted
+                                  ? "All players have voted! Tap Reveal Final Results below to show the Podium."
+                                  : "Your vote is saved! Wait for everyone or tap Reveal Final Results anytime.")
+                              : "Vote recorded! Waiting for the Room Admin to reveal final results…")
+                          : "Take your time—inspect any full chain below! Names &amp; vote totals stay hidden until results are revealed."}
                       </p>
                     </div>
                     <span id="dr-vote-count-badge" class="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-mono-tabular text-xs font-extrabold text-indigo-800 whitespace-nowrap">
-                      Votes: ${totalVotes} / ${activeCount}
+                      🗳️ Votes Cast: ${totalVotes} / ${activeCount}
                     </span>
                   </div>
+
                   <div class="flex flex-wrap items-center gap-1.5">
                     ${activePlayers.map((ap) => {
                       const pid = String(ap.id || ap.playerId || "");
@@ -22321,6 +22652,28 @@
                         </span>`;
                     }).join("")}
                   </div>
+
+                  ${isHost ? `
+                    <div class="pt-1 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                      <p class="text-[11px] font-semibold text-slate-600">
+                        ${allVoted
+                          ? "✅ Everyone has voted! Ready to reveal real names &amp; final Podium."
+                          : "👑 Room Admin Control: You can reveal final results anytime."}
+                      </p>
+                      <button type="button" id="dr-reveal-results-btn" data-action="dr-reveal-results"
+                        class="min-h-[44px] rounded-xl px-5 py-2.5 text-xs sm:text-sm font-extrabold shadow-sm transition-all whitespace-nowrap ${
+                          allVoted
+                            ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white ring-2 ring-emerald-400/50 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99]"
+                            : "bg-indigo-700 text-white hover:bg-indigo-800 active:scale-[0.99]"
+                        }">
+                        🏁 Reveal Final Results · റിസൾട്ട് കാണിക്കുക
+                      </button>
+                    </div>` : `
+                    <div class="pt-1 border-t border-slate-200/80">
+                      <p class="text-[11px] font-semibold text-slate-500">
+                        ⏳ Only the Room Admin can end voting and reveal the final Podium.
+                      </p>
+                    </div>`}
                 </div>
 
                 <div class="grid gap-3.5 sm:grid-cols-2">
@@ -22363,21 +22716,28 @@
                           </div>
                         </div>
 
-                        <button type="button" data-action="dr-vote-chain" data-owner="${escapeHtml(oid)}"
-                          ${Boolean(myVote) || isOwn ? "disabled" : ""}
-                          class="min-h-[42px] w-full rounded-xl px-4 py-2.5 text-xs font-extrabold transition-colors ${
-                            isPicked
-                              ? "bg-indigo-700 text-white"
-                              : isOwn
-                                ? "border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
-                                : "border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-700 hover:text-white disabled:opacity-50"
-                          }">
-                          ${isPicked ? "✓ Voted Favorite!" : isOwn ? "Your Own Chain" : "🏆 Vote This Chain"}
-                        </button>
+                        <div class="flex flex-col gap-2">
+                          <button type="button" data-action="dr-preview-chain" data-owner="${escapeHtml(oid)}"
+                            class="min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-extrabold text-slate-800 hover:bg-slate-50 transition-colors">
+                            🔍 View Full Chain · മുഴുവൻ കാണുക
+                          </button>
+                          <button type="button" data-action="dr-vote-chain" data-owner="${escapeHtml(oid)}"
+                            ${Boolean(myVote) || isOwn ? "disabled" : ""}
+                            class="min-h-[42px] w-full rounded-xl px-4 py-2.5 text-xs font-extrabold transition-colors ${
+                              isPicked
+                                ? "bg-indigo-700 text-white"
+                                : isOwn
+                                  ? "border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
+                                  : "border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-700 hover:text-white disabled:opacity-50"
+                            }">
+                            ${isPicked ? "✓ Voted Favorite!" : isOwn ? "Your Own Chain" : "🏆 Vote This Chain"}
+                          </button>
+                        </div>
                       </div>`;
                   }).join("")}
                 </div>
-              </section>`;
+              </section>
+              ${previewModalHtml}`;
           }
 
           return `
@@ -22408,9 +22768,9 @@
                       </span>` : stage === "vote" ? `
                       <span id="dr-votes-badge"
                         class="inline-flex h-8 sm:h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 font-mono-tabular text-xs font-extrabold text-emerald-800 whitespace-nowrap">
-                        Votes: ${getDrVoteCount(dr, isOnline ? state.room : null)} / ${activeCount}
+                        🗳️ Votes Cast: ${getDrVoteCount(dr, isOnline ? state.room : null)} / ${activeCount}
                       </span>` : ""}
-                    ${stage !== "showcase" ? `
+                    ${stage !== "showcase" && stage !== "vote" ? `
                       <span id="dr-timer-badge"
                         class="inline-flex h-8 sm:h-9 items-center font-mono-tabular text-xs sm:text-sm font-extrabold px-2 sm:px-2.5 rounded-lg border whitespace-nowrap ${
                           timeLeft <= 8 ? "border-rose-300 bg-rose-50 text-rose-700" : "border-indigo-200 bg-indigo-50 text-indigo-900"
@@ -22424,7 +22784,7 @@
                   </div>
                 </div>
 
-                ${stage !== "showcase" ? `
+                ${stage !== "showcase" && stage !== "vote" ? `
                   <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                     <div id="dr-timer-bar" class="h-full transition-[width] duration-300 ${timeLeft <= 8 ? "bg-rose-500" : "bg-indigo-600"}" style="width: ${pct}%;"></div>
                   </div>` : ""}
@@ -23955,9 +24315,12 @@
             const drChains = drRoom.chains && typeof drRoom.chains === "object" ? drRoom.chains : {};
             const drPlayerOrder = Array.isArray(drRoom.playerOrder) && drRoom.playerOrder.length ? drRoom.playerOrder : players.map((p) => p.id);
             const drTotalSteps = Math.max(1, Number(drRoom.totalSteps || Math.min(6, Math.max(1, drPlayerOrder.length))));
-            const drFavoriteOwnerIds = Array.isArray(drRoom.favoriteChainOwnerIds) ? drRoom.favoriteChainOwnerIds : [];
-            const drTopArtistIds = Array.isArray(drRoom.topArtistIds) ? drRoom.topArtistIds : [];
             const drVotes = drRoom.votes && typeof drRoom.votes === "object" ? drRoom.votes : {};
+            const { favoriteChainOwnerIds: drFavoriteOwnerIds } = tallyDrVotesFromMap(
+              drVotes,
+              Object.keys(drChains).length > 0 ? Object.keys(drChains) : drPlayerOrder
+            );
+            const drTopArtistIds = Array.isArray(drRoom.topArtistIds) ? drRoom.topArtistIds : [];
 
             const standings = buildDrStandingsList(players, drRoom).map((s, idx) => ({
               ...s,
@@ -29628,6 +29991,82 @@
           return true;
         }
 
+        function patchDomPreservingElementById(root, fullHtml, liveEl, elementId) {
+          if (!root || !liveEl || !elementId || !root.contains || !root.contains(liveEl)) return false;
+
+          const template = document.createElement("div");
+          template.innerHTML = fullHtml;
+          const newTarget = template.querySelector ? template.querySelector(`#${elementId}`) : null;
+          if (!newTarget) return false;
+
+          const liveChain = [];
+          let cur = liveEl;
+          while (cur && cur !== root) {
+            liveChain.unshift(cur);
+            cur = cur.parentElement;
+          }
+          if (cur !== root) return false;
+          liveChain.unshift(root);
+
+          const newChain = [];
+          cur = newTarget;
+          while (cur && cur !== template) {
+            newChain.unshift(cur);
+            cur = cur.parentElement;
+          }
+          if (cur !== template) return false;
+          newChain.unshift(template);
+
+          if (liveChain.length !== newChain.length) return false;
+          for (let i = 1; i < liveChain.length; i++) {
+            if (String(liveChain[i].tagName || "").toUpperCase() !== String(newChain[i].tagName || "").toUpperCase()) {
+              return false;
+            }
+          }
+
+          for (let depth = 0; depth < liveChain.length - 1; depth++) {
+            const liveParent = liveChain[depth];
+            const liveAnchor = liveChain[depth + 1];
+            const newParent = newChain[depth];
+            const newAnchor = newChain[depth + 1];
+
+            if (depth > 0) {
+              syncElementAttributes(liveParent, newParent);
+            }
+
+            const beforeNodes = [];
+            const afterNodes = [];
+            let seenAnchor = false;
+            let child = newParent.firstChild;
+            while (child) {
+              const next = child.nextSibling;
+              if (child === newAnchor) {
+                seenAnchor = true;
+              } else if (!seenAnchor) {
+                beforeNodes.push(child);
+              } else {
+                afterNodes.push(child);
+              }
+              child = next;
+            }
+
+            while (liveParent.firstChild && liveParent.firstChild !== liveAnchor) {
+              liveParent.removeChild(liveParent.firstChild);
+            }
+            for (let i = 0; i < beforeNodes.length; i++) {
+              liveParent.insertBefore(beforeNodes[i], liveAnchor);
+            }
+            while (liveAnchor.nextSibling) {
+              liveParent.removeChild(liveAnchor.nextSibling);
+            }
+            for (let i = 0; i < afterNodes.length; i++) {
+              liveParent.appendChild(afterNodes[i]);
+            }
+          }
+
+          return true;
+        }
+
         function render(options = {}) {
           const forceFullRender = Boolean(options && options.forceFullRender);
           const activeEl = document.activeElement;
@@ -29691,6 +30130,9 @@
           if (state.phase !== "dr_playing" && state.drScoresModalOpen) {
             state.drScoresModalOpen = false;
           }
+          if (state.phase !== "dr_playing" && state.drPreviewChainOwnerId) {
+            state.drPreviewChainOwnerId = "";
+          }
           if (!isProtectedActivePhase(state.phase) && state.backConfirmOpen) {
             state.backConfirmOpen = false;
           }
@@ -29727,11 +30169,22 @@
             root.contains &&
             root.contains(activeEl);
 
+          const liveDrDrawCanvas =
+            !forceFullRender &&
+            uiContextKey === lastRenderedUiContextKey &&
+            state.phase === "dr_playing" &&
+            canLocalDrUserDrawNow()
+              ? document.getElementById("dr-draw-canvas")
+              : null;
+
           let didPreserveFocusedInput = false;
+          let didPreserveDrCanvas = false;
           if (canPreserveFocused) {
             didPreserveFocusedInput = patchDomPreservingFocusedInput(root, fullHtml, activeEl);
+          } else if (liveDrDrawCanvas && root && root.contains && root.contains(liveDrDrawCanvas)) {
+            didPreserveDrCanvas = patchDomPreservingElementById(root, fullHtml, liveDrDrawCanvas, "dr-draw-canvas");
           }
-          if (!didPreserveFocusedInput) {
+          if (!didPreserveFocusedInput && !didPreserveDrCanvas) {
             root.innerHTML = fullHtml;
           }
           lastRenderedUiContextKey = uiContextKey;
@@ -29740,7 +30193,7 @@
             syncPicCanvasAfterRender();
           }
           if (state.phase === "dr_playing") {
-            syncDrCanvasesAfterRender();
+            syncDrCanvasesAfterRender({ allowResize: false });
           }
 
           if (state.phase === "appeal" || state.phase === "lobby" || state.phase === "imp_playing" || state.phase === "pic_playing" || state.phase === "tt_playing" || state.phase === "wb_playing" || state.phase === "dr_playing") {
@@ -30011,6 +30464,11 @@
               render();
               return;
             }
+            if (state.drPreviewChainOwnerId) {
+              state.drPreviewChainOwnerId = "";
+              render();
+              return;
+            }
             if (state.reviewMenuOpen) {
               state.reviewMenuOpen = false;
               render();
@@ -30213,11 +30671,11 @@
           }
           else if (act === "dr-set-color") {
             state.drBrushColor = btn.dataset.color || "#0f172a";
-            render();
+            updateDrBrushToolbarDomOnly();
           }
           else if (act === "dr-set-brush") {
             state.drBrushSize = btn.dataset.brush || "medium";
-            render();
+            updateDrBrushToolbarDomOnly();
           }
           else if (act === "dr-undo") {
             drUndoLastStroke();
@@ -30239,6 +30697,17 @@
           }
           else if (act === "dr-vote-chain") {
             submitDrFavoriteVote(btn.dataset.owner || "");
+          }
+          else if (act === "dr-preview-chain") {
+            state.drPreviewChainOwnerId = btn.dataset.owner || "";
+            render();
+          }
+          else if (act === "dr-close-chain-preview") {
+            state.drPreviewChainOwnerId = "";
+            render();
+          }
+          else if (act === "dr-reveal-results") {
+            revealDrFinalResults();
           }
           else if (act === "set-wb-bot-count") {
             state.wbBotCount = Number(btn.dataset.count) === 4 ? 4 : 3;
@@ -30983,9 +31452,10 @@
                 state.wbScoresModalOpen = false;
                 state.drPromptDraft = "";
                 state.drGuessDraft = "";
-                state.drDraftStrokes = [];
+                resetLocalRelayStrokesForStep("", true);
                 state.drError = "";
                 state.drScoresModalOpen = false;
+                state.drPreviewChainOwnerId = "";
                 clearReviewChatToasts();
                 await updateOnlineRoomDoc(state.room.roomCode, resetPayload);
               } catch (err) {
