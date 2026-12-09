@@ -1029,6 +1029,7 @@
         let auth = null;
         let firebaseInitError = "";
         let firebaseAuthReadyPromise = null;
+        let firebaseAuthAttempted = false;
         let firebaseAuthAnonymousUnavailable = false;
         try {
           if (sessionStorage.getItem("peru_sadhanam_anon_auth_disabled") === "1") {
@@ -1055,6 +1056,7 @@
           if (!auth || firebaseAuthAnonymousUnavailable) return Promise.resolve(null);
           if (!forceRefresh && auth.currentUser) return Promise.resolve(auth.currentUser);
           if (!forceRefresh && firebaseAuthReadyPromise) return firebaseAuthReadyPromise;
+          if (!forceRefresh && firebaseAuthAttempted) return Promise.resolve(null);
 
           firebaseAuthReadyPromise = new Promise((resolve) => {
             let settled = false;
@@ -1062,10 +1064,11 @@
               if (settled) return;
               settled = true;
               clearTimeout(timeoutId);
+              firebaseAuthAttempted = true;
               if (!user) firebaseAuthReadyPromise = null;
               resolve(user || null);
             };
-            const timeoutId = setTimeout(() => finish(auth.currentUser || null), 3500);
+            const timeoutId = setTimeout(() => finish(auth.currentUser || null), 1500);
 
             const attemptAnonymousSignIn = () => {
               if (typeof auth.signInAnonymously !== "function") {
@@ -1975,7 +1978,7 @@
         const BOT_NAMES = ["Kuttappan Bot", "Minnu Bot", "Appu Bot"];
 
         const SESSION_STORAGE_KEY = "peru_sadhanam_tab_session_v1";
-        const LAST_PLAYER_ID_KEY = "peru_sadhanam_last_player_id";
+        const ACTIVE_SESSION_KEY = "akshara_active_session_v1";
 
         function getOrCreateClientId() {
           try {
@@ -1991,7 +1994,7 @@
         let myClientId = getOrCreateClientId();
         let localPlayerId = myClientId;
 
-        function setActiveLocalPlayerId(newId, persistToLocal = true) {
+        function setActiveLocalPlayerId(newId) {
           const clean = String(newId || "").trim();
           if (!clean) return localPlayerId;
           myClientId = clean;
@@ -2002,70 +2005,53 @@
           try {
             sessionStorage.setItem("peru_sadhanam_client_id", clean);
           } catch {}
-          if (persistToLocal) {
-            try {
-              localStorage.setItem(LAST_PLAYER_ID_KEY, clean);
-            } catch {}
-          }
           return clean;
         }
 
-        function normalizeMatchPlayerName(raw) {
-          return String(raw || "").trim().replace(/\s+/g, " ").toLowerCase();
+        function saveActiveSessionMeta(meta) {
+          try {
+            if (!meta || typeof meta !== "object") return;
+            sessionStorage.setItem(
+              ACTIVE_SESSION_KEY,
+              JSON.stringify({
+                roomCode: String(meta.roomCode || "").trim().toUpperCase(),
+                playerId: String(meta.playerId || localPlayerId || "").trim(),
+                gameMode: String(meta.gameMode || (typeof state !== "undefined" && state ? state.gameType : "npat")),
+                isSolo: Boolean(meta.isSolo),
+                usingTabSync: Boolean(meta.usingTabSync),
+                updatedAt: Date.now(),
+              })
+            );
+          } catch {}
+        }
+
+        function readActiveSessionMeta() {
+          try {
+            const raw = sessionStorage.getItem(ACTIVE_SESSION_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === "object" ? parsed : null;
+          } catch {
+            return null;
+          }
+        }
+
+        function clearActiveSessionMeta() {
+          try {
+            sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+          } catch {}
         }
 
         function reconcileLocalPlayerIdWithRoom(room) {
-          if (!room || typeof room !== "object") return localPlayerId;
-          const map = room.playersMap && typeof room.playersMap === "object" ? room.playersMap : {};
-          const entries = Object.entries(map);
-          if (entries.length === 0) return localPlayerId;
-
-          // 1. Direct match by current active localPlayerId
-          if (map[localPlayerId]) {
-            if (myClientId !== localPlayerId) setActiveLocalPlayerId(localPlayerId, true);
-            return localPlayerId;
+          if (myClientId !== localPlayerId) {
+            setActiveLocalPlayerId(localPlayerId || myClientId);
           }
-
-          // 2. Match by savedPlayerId from auto-resume session
-          const restoredId = pendingOnlineRestore && pendingOnlineRestore.savedPlayerId
-            ? String(pendingOnlineRestore.savedPlayerId).trim()
-            : "";
-          if (restoredId && map[restoredId]) {
-            setActiveLocalPlayerId(restoredId, true);
-            if (!state.onlineName && map[restoredId].name) state.onlineName = map[restoredId].name;
-            return localPlayerId;
-          }
-
-          // 3. Match by saved player name in localStorage/state against room.playersMap
-          const candidateNames = [
-            pendingOnlineRestore && pendingOnlineRestore.savedPlayerName,
-            state && state.onlineName,
-          ]
-            .map(normalizeMatchPlayerName)
-            .filter(Boolean);
-
-          for (const targetName of candidateNames) {
-            const matched = entries.find(([, p]) => p && normalizeMatchPlayerName(p.name) === targetName);
-            if (matched) {
-              const adoptedId = String(matched[1].id || matched[1].playerId || matched[0] || "").trim();
-              if (adoptedId) {
-                setActiveLocalPlayerId(adoptedId, true);
-                if (matched[1].name) state.onlineName = matched[1].name;
-                return localPlayerId;
-              }
+          if (room && typeof room === "object" && room.playersMap && room.playersMap[localPlayerId]) {
+            const me = room.playersMap[localPlayerId];
+            if (typeof state !== "undefined" && state && !state.onlineName && me && me.name) {
+              state.onlineName = me.name;
             }
           }
-
-          // 4. Fallback to last persisted playerId in localStorage if present in this room
-          try {
-            const lastSavedId = localStorage.getItem(LAST_PLAYER_ID_KEY) || "";
-            if (lastSavedId && map[lastSavedId]) {
-              setActiveLocalPlayerId(lastSavedId, true);
-              if (!state.onlineName && map[lastSavedId].name) state.onlineName = map[lastSavedId].name;
-              return localPlayerId;
-            }
-          } catch {}
-
           return localPlayerId;
         }
 
@@ -7050,8 +7036,25 @@
               (state.onlineName && state.onlineName.trim()) ||
               (pendingOnlineRestore && pendingOnlineRestore.savedPlayerName) ||
               "";
+            const activeRoomCode =
+              state.mode === "online"
+                ? ((state.room && state.room.roomCode) ||
+                   (pendingOnlineRestore && pendingOnlineRestore.roomCode) ||
+                   state.joinCode ||
+                   "")
+                : "";
+            const isSoloSession = state.mode !== "online";
+
+            saveActiveSessionMeta({
+              roomCode: activeRoomCode,
+              playerId: isSoloSession ? "human_1" : localPlayerId,
+              gameMode: state.gameType,
+              isSolo: isSoloSession,
+              usingTabSync: Boolean(state.usingTabSync),
+            });
+
             const payload = {
-              version: 3,
+              version: 4,
               savedAt: Date.now(),
               gameType: state.gameType,
               phase: state.phase,
@@ -7116,20 +7119,20 @@
               reviewMessages: state.reviewMessages,
               submittedOnline: state.submittedOnline,
               onlineTimeLeft: state.onlineTimeLeft,
-              savedRoomCode: state.room ? state.room.roomCode : (pendingOnlineRestore ? pendingOnlineRestore.roomCode : ""),
+              savedRoomCode: activeRoomCode,
               savedRoomRound: state.room ? (state.room.currentRound || 0) : (pendingOnlineRestore ? pendingOnlineRestore.currentRound : 0),
               savedPlayerId: localPlayerId,
               savedPlayerName: resolvedPlayerName,
+              roomSnapshot: state.mode === "online" && state.room ? state.room : null,
             };
-            const serialized = JSON.stringify(payload);
+
             try {
-              sessionStorage.setItem(SESSION_STORAGE_KEY, serialized);
+              sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
             } catch {}
-            localStorage.setItem(STORAGE_KEY, serialized);
-            if (state.mode === "online" && localPlayerId) {
-              try {
-                localStorage.setItem(LAST_PLAYER_ID_KEY, localPlayerId);
-              } catch {}
+
+            // Never leak online rooms into localStorage (prevents cross-tab playerId/room collisions)
+            if (isSoloSession) {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...payload, roomSnapshot: null }));
             }
           } catch {
             // Ignore storage quota or private mode errors
@@ -7138,6 +7141,7 @@
 
         function clearSavedGameState() {
           pendingOnlineRestore = null;
+          clearActiveSessionMeta();
           try {
             sessionStorage.removeItem(SESSION_STORAGE_KEY);
           } catch {}
@@ -7149,244 +7153,279 @@
         }
 
         function restoreGameState() {
+          const activeMeta = readActiveSessionMeta();
           let raw = null;
           let restoredFromSession = false;
           try {
             raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
             if (raw) restoredFromSession = true;
           } catch {}
-          if (!raw) {
+          if (!raw && !activeMeta) {
             try {
               raw = localStorage.getItem(STORAGE_KEY);
             } catch {
               return;
             }
           }
-          if (!raw) return;
+          if (!raw && !activeMeta) return;
 
           let saved = null;
-          try {
-            saved = JSON.parse(raw);
-          } catch {
-            clearSavedGameState();
+          if (raw) {
+            try {
+              saved = JSON.parse(raw);
+            } catch {
+              saved = null;
+            }
+          }
+
+          // Ignore stale online sessions that only existed in localStorage
+          if (!restoredFromSession && !activeMeta && saved && saved.mode === "online") {
             return;
           }
 
-          if (!saved || typeof saved !== "object") {
-            clearSavedGameState();
+          const effectiveGameMode = (saved && saved.gameType) || (activeMeta && activeMeta.gameMode) || "";
+          const effectiveRoomCode = String(
+            (saved && saved.savedRoomCode) || (activeMeta && activeMeta.roomCode) || ""
+          ).trim().toUpperCase();
+          const effectiveIsOnline = Boolean(
+            (activeMeta && !activeMeta.isSolo && effectiveRoomCode) ||
+            (saved && saved.mode === "online" && effectiveRoomCode)
+          );
+
+          // If user opened an explicit ?room=XXXX invite link to a different room, honor the link
+          if (initialJoinCode && initialJoinCode !== effectiveRoomCode) {
             return;
           }
 
           const validPhases = ["lobby", "handoff", "playing", "appeal", "results", "gameover", "bingo_setup", "bingo_playing", "kp_playing", "imp_playing", "pic_playing", "tt_playing", "wb_playing", "dr_playing", "sr_playing"];
-          if (!validPhases.includes(saved.phase)) {
+          if (!effectiveIsOnline && (!saved || typeof saved !== "object" || !validPhases.includes(saved.phase))) {
             clearSavedGameState();
             return;
           }
 
-          // If user opened an explicit ?room=XXXX invite link to a different room, honor the link
-          if (initialJoinCode && initialJoinCode !== saved.savedRoomCode) {
-            return;
+          if (["npat", "bingo", "kallan_police", "imposter", "pictionary", "two_truths", "word_bomb", "doodle_relay", "story_relay"].includes(effectiveGameMode)) {
+            state.gameType = effectiveGameMode;
           }
-
-          if (["npat", "bingo", "kallan_police", "imposter", "pictionary", "two_truths", "word_bomb", "doodle_relay", "story_relay"].includes(saved.gameType)) state.gameType = saved.gameType;
-          if (["solo", "pass_and_play", "online"].includes(saved.mode)) state.mode = saved.mode;
-          if (["bilingual", "malayalam", "english"].includes(saved.language)) state.language = saved.language;
-          if (typeof saved.totalRounds === "number" && saved.totalRounds > 0) state.totalRounds = saved.totalRounds;
-          if (typeof saved.timerSeconds === "number" && saved.timerSeconds > 0) state.timerSeconds = saved.timerSeconds;
-          if (["random", "manual"].includes(saved.letterMode)) state.letterMode = saved.letterMode;
-          if (typeof saved.manualLetter === "string" && saved.manualLetter.trim().length > 0) {
-            state.manualLetter = normalizeTargetLetter(saved.manualLetter);
-          }
-          if (typeof saved.soloName === "string") state.soloName = saved.soloName;
-          if (typeof saved.playerAvatar === "string" && LOBBY_AVATARS.includes(saved.playerAvatar)) {
-            state.playerAvatar = saved.playerAvatar;
-          }
-          if (typeof saved.botCount === "number" && saved.botCount >= 1 && saved.botCount <= 3) state.botCount = saved.botCount;
-          if (["casual", "sharp"].includes(saved.botDifficulty)) state.botDifficulty = saved.botDifficulty;
-          if (Array.isArray(saved.localPlayers) && saved.localPlayers.length >= 2) state.localPlayers = saved.localPlayers;
-          if (typeof saved.onlineName === "string") {
-            const trimmedSaved = saved.onlineName.trim();
-            if (trimmedSaved && (trimmedSaved !== "Player 1" || initialSavedDisplayName === "Player 1")) {
-              state.onlineName = trimmedSaved;
-            } else {
-              state.onlineName = initialSavedDisplayName;
+          if (saved && typeof saved === "object") {
+            if (["solo", "pass_and_play", "online"].includes(saved.mode)) state.mode = saved.mode;
+            if (["bilingual", "malayalam", "english"].includes(saved.language)) state.language = saved.language;
+            if (typeof saved.totalRounds === "number" && saved.totalRounds > 0) state.totalRounds = saved.totalRounds;
+            if (typeof saved.timerSeconds === "number" && saved.timerSeconds > 0) state.timerSeconds = saved.timerSeconds;
+            if (["random", "manual"].includes(saved.letterMode)) state.letterMode = saved.letterMode;
+            if (typeof saved.manualLetter === "string" && saved.manualLetter.trim().length > 0) {
+              state.manualLetter = normalizeTargetLetter(saved.manualLetter);
             }
-          }
-          if (typeof saved.joinCode === "string") state.joinCode = saved.joinCode;
-          state.joinModalOpen = false;
-          if ([5, 7, 10].includes(Number(saved.bingoGridSize))) state.bingoGridSize = normalizeBingoGridSize(saved.bingoGridSize);
-          if (["classic", "party"].includes(saved.bingoSubMode)) state.bingoSubMode = saved.bingoSubMode;
-          if ([15, 30].includes(Number(saved.bingoTurnSeconds))) state.bingoTurnSeconds = Number(saved.bingoTurnSeconds);
-          if (typeof saved.bingoAutoStrike === "boolean") state.bingoAutoStrike = saved.bingoAutoStrike;
-          if ([5, 10].includes(Number(saved.kpTotalRounds))) state.kpTotalRounds = normalizeKpTotalRounds(saved.kpTotalRounds);
-          if (saved.impCategory) state.impCategory = normalizeImpCategory(saved.impCategory);
-          if ([3, 5].includes(Number(saved.impTotalRounds))) state.impTotalRounds = normalizeImpTotalRounds(saved.impTotalRounds);
-          if ([3, 4].includes(Number(saved.impBotCount))) state.impBotCount = Number(saved.impBotCount);
-              if ([2, 3].includes(Number(saved.picTotalRounds))) state.picTotalRounds = normalizePicTotalRounds(saved.picTotalRounds);
-              if ([45, 60, 90].includes(Number(saved.picDrawSeconds))) state.picDrawSeconds = normalizePicDrawSeconds(saved.picDrawSeconds);
-              if (saved.picWordLang) state.picWordLang = normalizePicWordLang(saved.picWordLang);
-              if ([2, 3].includes(Number(saved.picBotCount))) state.picBotCount = Number(saved.picBotCount);
-              if ([1, 2].includes(Number(saved.ttTotalRounds))) state.ttTotalRounds = normalizeTtTotalRounds(saved.ttTotalRounds);
-              if ([3, 4].includes(Number(saved.ttBotCount))) state.ttBotCount = Number(saved.ttBotCount);
-              if (saved.wbWordLang) state.wbWordLang = normalizeWbWordLang(saved.wbWordLang);
-              if ([2, 3, 5].includes(Number(saved.wbLives))) state.wbLives = normalizeWbLives(saved.wbLives);
-              if (saved.wbTimerSpeed) state.wbTimerSpeed = normalizeWbTimerSpeed(saved.wbTimerSpeed);
-              if ([3, 4].includes(Number(saved.wbBotCount))) state.wbBotCount = Number(saved.wbBotCount);
-
-              const restoredAnswers = { ...createEmptyAnswers() };
-              if (saved.answers && typeof saved.answers === "object") {
-                CATEGORIES.forEach((cat) => {
-                  if (typeof saved.answers[cat.id] === "string") restoredAnswers[cat.id] = saved.answers[cat.id];
-                });
+            if (typeof saved.soloName === "string") state.soloName = saved.soloName;
+            if (typeof saved.playerAvatar === "string" && LOBBY_AVATARS.includes(saved.playerAvatar)) {
+              state.playerAvatar = saved.playerAvatar;
+            }
+            if (typeof saved.botCount === "number" && saved.botCount >= 1 && saved.botCount <= 3) state.botCount = saved.botCount;
+            if (["casual", "sharp"].includes(saved.botDifficulty)) state.botDifficulty = saved.botDifficulty;
+            if (Array.isArray(saved.localPlayers) && saved.localPlayers.length >= 2) state.localPlayers = saved.localPlayers;
+            if (typeof saved.onlineName === "string") {
+              const trimmedSaved = saved.onlineName.trim();
+              if (trimmedSaved && (trimmedSaved !== "Player 1" || initialSavedDisplayName === "Player 1")) {
+                state.onlineName = trimmedSaved;
+              } else {
+                state.onlineName = initialSavedDisplayName;
               }
+            }
+            if (typeof saved.joinCode === "string") state.joinCode = saved.joinCode;
+            state.joinModalOpen = false;
+            if ([5, 7, 10].includes(Number(saved.bingoGridSize))) state.bingoGridSize = normalizeBingoGridSize(saved.bingoGridSize);
+            if (["classic", "party"].includes(saved.bingoSubMode)) state.bingoSubMode = saved.bingoSubMode;
+            if ([15, 30].includes(Number(saved.bingoTurnSeconds))) state.bingoTurnSeconds = Number(saved.bingoTurnSeconds);
+            if (typeof saved.bingoAutoStrike === "boolean") state.bingoAutoStrike = saved.bingoAutoStrike;
+            if ([5, 10].includes(Number(saved.kpTotalRounds))) state.kpTotalRounds = normalizeKpTotalRounds(saved.kpTotalRounds);
+            if (saved.impCategory) state.impCategory = normalizeImpCategory(saved.impCategory);
+            if ([3, 5].includes(Number(saved.impTotalRounds))) state.impTotalRounds = normalizeImpTotalRounds(saved.impTotalRounds);
+            if ([3, 4].includes(Number(saved.impBotCount))) state.impBotCount = Number(saved.impBotCount);
+            if ([2, 3].includes(Number(saved.picTotalRounds))) state.picTotalRounds = normalizePicTotalRounds(saved.picTotalRounds);
+            if ([45, 60, 90].includes(Number(saved.picDrawSeconds))) state.picDrawSeconds = normalizePicDrawSeconds(saved.picDrawSeconds);
+            if (saved.picWordLang) state.picWordLang = normalizePicWordLang(saved.picWordLang);
+            if ([2, 3].includes(Number(saved.picBotCount))) state.picBotCount = Number(saved.picBotCount);
+            if ([1, 2].includes(Number(saved.ttTotalRounds))) state.ttTotalRounds = normalizeTtTotalRounds(saved.ttTotalRounds);
+            if ([3, 4].includes(Number(saved.ttBotCount))) state.ttBotCount = Number(saved.ttBotCount);
+            if (saved.wbWordLang) state.wbWordLang = normalizeWbWordLang(saved.wbWordLang);
+            if ([2, 3, 5].includes(Number(saved.wbLives))) state.wbLives = normalizeWbLives(saved.wbLives);
+            if (saved.wbTimerSpeed) state.wbTimerSpeed = normalizeWbTimerSpeed(saved.wbTimerSpeed);
+            if ([3, 4].includes(Number(saved.wbBotCount))) state.wbBotCount = Number(saved.wbBotCount);
+            if ([60, 90, 120].includes(Number(saved.drDrawSeconds))) state.drDrawSeconds = normalizeDrDrawSeconds(saved.drDrawSeconds);
+            if ([30, 45].includes(Number(saved.drWriteSeconds))) state.drWriteSeconds = normalizeDrWriteSeconds(saved.drWriteSeconds);
+            if ([3, 4].includes(Number(saved.drBotCount))) state.drBotCount = Number(saved.drBotCount);
+            if ([30, 45, 60].includes(Number(saved.srWriteSeconds))) state.srWriteSeconds = normalizeSrWriteSeconds(saved.srWriteSeconds);
+            if (saved.srStoryMode) state.srStoryMode = normalizeSrStoryMode(saved.srStoryMode);
+            if ([3, 4].includes(Number(saved.srBotCount))) state.srBotCount = Number(saved.srBotCount);
+          }
 
-              if (saved.mode === "online") {
-                const roomCode = typeof saved.savedRoomCode === "string" ? saved.savedRoomCode.trim().toUpperCase() : "";
-                const useTab = Boolean(saved.usingTabSync);
-                if (!roomCode || (!db && !useTab)) {
-                  clearSavedGameState();
-                  return;
-                }
-                // Restore savedPlayerId on reload/reopen so client ID matches room.playersMap immediately
-                const restoredPlayerId = typeof saved.savedPlayerId === "string" ? saved.savedPlayerId.trim() : "";
-                const restoredPlayerName = typeof saved.savedPlayerName === "string" && saved.savedPlayerName.trim()
-                  ? saved.savedPlayerName.trim()
-                  : (typeof saved.onlineName === "string" ? saved.onlineName.trim() : "");
-                if (restoredPlayerId) {
-                  setActiveLocalPlayerId(restoredPlayerId, restoredFromSession);
-                }
-                if (restoredPlayerName && !state.onlineName) {
-                  state.onlineName = restoredPlayerName;
-                }
-                if (saved.gameType === "bingo" && saved.bingo && typeof saved.bingo === "object") {
-                  const restoredSize = normalizeBingoGridSize(saved.bingo.gridSize || state.bingoGridSize);
-                  state.bingoGridSize = restoredSize;
-                  state.bingo = { ...createInitialBingoState(restoredSize), ...saved.bingo, gridSize: restoredSize };
-                }
-                if (saved.gameType === "kallan_police" && saved.kp && typeof saved.kp === "object") {
-                  const restoredRounds = normalizeKpTotalRounds(saved.kp.totalRounds || state.kpTotalRounds);
-                  state.kpTotalRounds = restoredRounds;
-                  state.kp = { ...createInitialKpState(restoredRounds), ...saved.kp, totalRounds: restoredRounds };
-                }
-                if (saved.gameType === "imposter" && saved.imp && typeof saved.imp === "object") {
-                  const restoredRounds = normalizeImpTotalRounds(saved.imp.totalRounds || state.impTotalRounds);
-                  const restoredCat = normalizeImpCategory(saved.imp.category || state.impCategory);
-                  state.impTotalRounds = restoredRounds;
-                  state.impCategory = restoredCat;
-                  // Never trust stale local cluesMap/votesMap over Firebase on auto-resume; live snapshot is authoritative
-                  state.imp = {
-                    ...createInitialImpState(restoredRounds, restoredCat),
-                    ...saved.imp,
-                    totalRounds: restoredRounds,
-                    category: restoredCat,
-                    cluesMap: {},
-                    votesMap: {},
-                    lastStageSfxKey: "",
-                  };
-                  state.impClueDraft = "";
-                  state.impRevealFlipped = saved.imp.stage && saved.imp.stage !== "reveal_word";
-                  impPendingLocalClue = null;
-                  impPendingLocalVote = null;
-                }
-                if (saved.gameType === "pictionary" && saved.pic && typeof saved.pic === "object") {
-                  const restoredRounds = normalizePicTotalRounds(saved.pic.totalRounds || state.picTotalRounds);
-                  const restoredSec = normalizePicDrawSeconds(saved.pic.drawSeconds || state.picDrawSeconds);
-                  const restoredLang = normalizePicWordLang(saved.pic.wordLang || state.picWordLang);
-                  state.picTotalRounds = restoredRounds;
-                  state.picDrawSeconds = restoredSec;
-                  state.picWordLang = restoredLang;
-                  state.pic = {
-                    ...createInitialPicState(restoredRounds, restoredSec, restoredLang),
-                    ...saved.pic,
-                    totalRounds: restoredRounds,
-                    drawSeconds: restoredSec,
-                    wordLang: restoredLang,
-                    lastStageSfxKey: "",
-                  };
-                  state.picGuessDraft = "";
-                  state.picPrivateHint = "";
-                }
-                if (saved.gameType === "two_truths" && saved.tt && typeof saved.tt === "object") {
-                  const restoredRounds = normalizeTtTotalRounds(saved.tt.totalRounds || state.ttTotalRounds);
-                  state.ttTotalRounds = restoredRounds;
-                  state.tt = {
-                    ...createInitialTtState(restoredRounds),
-                    ...saved.tt,
-                    totalRounds: restoredRounds,
-                    lastStageSfxKey: "",
-                  };
-                  state.ttChatDraft = "";
-                  state.ttValidationError = "";
-                }
-                if (saved.gameType === "word_bomb" && saved.wb && typeof saved.wb === "object") {
-                  const restoredLang = normalizeWbWordLang(saved.wb.wordLang || state.wbWordLang);
-                  const restoredLives = normalizeWbLives(saved.wb.startingLives || state.wbLives);
-                  const restoredSpeed = normalizeWbTimerSpeed(saved.wb.timerSpeed || state.wbTimerSpeed);
-                  state.wbWordLang = restoredLang;
-                  state.wbLives = restoredLives;
-                  state.wbTimerSpeed = restoredSpeed;
-                  state.wb = {
-                    ...createInitialWbState(restoredLang, restoredLives, restoredSpeed),
-                    ...saved.wb,
-                    wordLang: restoredLang,
-                    startingLives: restoredLives,
-                    timerSpeed: restoredSpeed,
-                    lastTurnSfxKey: "",
-                  };
-                  state.wbWordDraft = "";
-                  state.wbError = "";
-                }
-                if (saved.gameType === "doodle_relay" && saved.dr && typeof saved.dr === "object") {
-                  const restoredDraw = normalizeDrDrawSeconds(saved.dr.drawSeconds || state.drDrawSeconds);
-                  const restoredWrite = normalizeDrWriteSeconds(saved.dr.writeSeconds || state.drWriteSeconds);
-                  state.drDrawSeconds = restoredDraw;
-                  state.drWriteSeconds = restoredWrite;
-                  state.dr = {
-                    ...createInitialDrState(restoredDraw, restoredWrite),
-                    ...saved.dr,
-                    drawSeconds: restoredDraw,
-                    writeSeconds: restoredWrite,
-                    lastStageSfxKey: "",
-                  };
-                  state.drPromptDraft = "";
-                  state.drGuessDraft = "";
-                  resetLocalRelayStrokesForStep("", true);
-                  state.drError = "";
-                }
-                if (saved.gameType === "story_relay" && saved.sr && typeof saved.sr === "object") {
-                  const restoredSec = normalizeSrWriteSeconds(saved.sr.writeSeconds || state.srWriteSeconds);
-                  const restoredStoryMode = normalizeSrStoryMode(saved.sr.storyMode || state.srStoryMode);
-                  state.srWriteSeconds = restoredSec;
-                  state.srStoryMode = restoredStoryMode;
-                  state.sr = {
-                    ...createInitialSrState(restoredSec, restoredStoryMode),
-                    ...saved.sr,
-                    writeSeconds: restoredSec,
-                    storyMode: restoredStoryMode,
-                    lastStageSfxKey: "",
-                  };
-                  state.srLineDraft = "";
-                  state.srError = "";
-                  state.srPreviewBookOwnerId = "";
-                }
+          const restoredAnswers = { ...createEmptyAnswers() };
+          if (saved && saved.answers && typeof saved.answers === "object") {
+            CATEGORIES.forEach((cat) => {
+              if (typeof saved.answers[cat.id] === "string") restoredAnswers[cat.id] = saved.answers[cat.id];
+            });
+          }
+
+          if (effectiveIsOnline) {
+            const useTab = Boolean((saved && saved.usingTabSync) || (activeMeta && activeMeta.usingTabSync) || !db);
+            if (!effectiveRoomCode || (!db && !useTab)) {
+              clearSavedGameState();
+              return;
+            }
+            const restoredPlayerId = String(
+              (activeMeta && activeMeta.playerId) || (saved && saved.savedPlayerId) || localPlayerId || ""
+            ).trim();
+            const restoredPlayerName =
+              saved && typeof saved.savedPlayerName === "string" && saved.savedPlayerName.trim()
+                ? saved.savedPlayerName.trim()
+                : (saved && typeof saved.onlineName === "string" ? saved.onlineName.trim() : "");
+
+            if (restoredPlayerId) {
+              setActiveLocalPlayerId(restoredPlayerId);
+            }
+            if (restoredPlayerName && !state.onlineName) {
+              state.onlineName = restoredPlayerName;
+            }
+            state.mode = "online";
             state.usingTabSync = useTab;
+            state.joinCode = effectiveRoomCode;
+            state.joinModalOpen = false;
+            state.answers = { ...restoredAnswers };
+            state.submittedOnline = Boolean(saved && saved.submittedOnline);
+            state.onlineTimeLeft =
+              saved && typeof saved.onlineTimeLeft === "number" && saved.onlineTimeLeft >= 0
+                ? saved.onlineTimeLeft
+                : state.timerSeconds;
+
+            if (saved && saved.gameType === "bingo" && saved.bingo && typeof saved.bingo === "object") {
+              const restoredSize = normalizeBingoGridSize(saved.bingo.gridSize || state.bingoGridSize);
+              state.bingoGridSize = restoredSize;
+              state.bingo = { ...createInitialBingoState(restoredSize), ...saved.bingo, gridSize: restoredSize };
+            }
+            if (saved && saved.gameType === "kallan_police" && saved.kp && typeof saved.kp === "object") {
+              const restoredRounds = normalizeKpTotalRounds(saved.kp.totalRounds || state.kpTotalRounds);
+              state.kpTotalRounds = restoredRounds;
+              state.kp = { ...createInitialKpState(restoredRounds), ...saved.kp, totalRounds: restoredRounds };
+            }
+            if (saved && saved.gameType === "imposter" && saved.imp && typeof saved.imp === "object") {
+              const restoredRounds = normalizeImpTotalRounds(saved.imp.totalRounds || state.impTotalRounds);
+              const restoredCat = normalizeImpCategory(saved.imp.category || state.impCategory);
+              state.impTotalRounds = restoredRounds;
+              state.impCategory = restoredCat;
+              state.imp = {
+                ...createInitialImpState(restoredRounds, restoredCat),
+                ...saved.imp,
+                totalRounds: restoredRounds,
+                category: restoredCat,
+                cluesMap: {},
+                votesMap: {},
+                lastStageSfxKey: "",
+              };
+              state.impClueDraft = "";
+              state.impRevealFlipped = saved.imp.stage && saved.imp.stage !== "reveal_word";
+              impPendingLocalClue = null;
+              impPendingLocalVote = null;
+            }
+            if (saved && saved.gameType === "pictionary" && saved.pic && typeof saved.pic === "object") {
+              const restoredRounds = normalizePicTotalRounds(saved.pic.totalRounds || state.picTotalRounds);
+              const restoredSec = normalizePicDrawSeconds(saved.pic.drawSeconds || state.picDrawSeconds);
+              const restoredLang = normalizePicWordLang(saved.pic.wordLang || state.picWordLang);
+              state.picTotalRounds = restoredRounds;
+              state.picDrawSeconds = restoredSec;
+              state.picWordLang = restoredLang;
+              state.pic = {
+                ...createInitialPicState(restoredRounds, restoredSec, restoredLang),
+                ...saved.pic,
+                totalRounds: restoredRounds,
+                drawSeconds: restoredSec,
+                wordLang: restoredLang,
+                lastStageSfxKey: "",
+              };
+              state.picGuessDraft = "";
+              state.picPrivateHint = "";
+            }
+            if (saved && saved.gameType === "two_truths" && saved.tt && typeof saved.tt === "object") {
+              const restoredRounds = normalizeTtTotalRounds(saved.tt.totalRounds || state.ttTotalRounds);
+              state.ttTotalRounds = restoredRounds;
+              state.tt = {
+                ...createInitialTtState(restoredRounds),
+                ...saved.tt,
+                totalRounds: restoredRounds,
+                lastStageSfxKey: "",
+              };
+              state.ttChatDraft = "";
+              state.ttValidationError = "";
+            }
+            if (saved && saved.gameType === "word_bomb" && saved.wb && typeof saved.wb === "object") {
+              const restoredLang = normalizeWbWordLang(saved.wb.wordLang || state.wbWordLang);
+              const restoredLives = normalizeWbLives(saved.wb.startingLives || state.wbLives);
+              const restoredSpeed = normalizeWbTimerSpeed(saved.wb.timerSpeed || state.wbTimerSpeed);
+              state.wbWordLang = restoredLang;
+              state.wbLives = restoredLives;
+              state.wbTimerSpeed = restoredSpeed;
+              state.wb = {
+                ...createInitialWbState(restoredLang, restoredLives, restoredSpeed),
+                ...saved.wb,
+                wordLang: restoredLang,
+                startingLives: restoredLives,
+                timerSpeed: restoredSpeed,
+                lastTurnSfxKey: "",
+              };
+              state.wbWordDraft = "";
+              state.wbError = "";
+            }
+            if (saved && saved.gameType === "doodle_relay" && saved.dr && typeof saved.dr === "object") {
+              const restoredDraw = normalizeDrDrawSeconds(saved.dr.drawSeconds || state.drDrawSeconds);
+              const restoredWrite = normalizeDrWriteSeconds(saved.dr.writeSeconds || state.drWriteSeconds);
+              state.drDrawSeconds = restoredDraw;
+              state.drWriteSeconds = restoredWrite;
+              state.dr = {
+                ...createInitialDrState(restoredDraw, restoredWrite),
+                ...saved.dr,
+                drawSeconds: restoredDraw,
+                writeSeconds: restoredWrite,
+                lastStageSfxKey: "",
+              };
+              state.drPromptDraft = "";
+              state.drGuessDraft = "";
+              resetLocalRelayStrokesForStep("", true);
+              state.drError = "";
+            }
+            if (saved && saved.gameType === "story_relay" && saved.sr && typeof saved.sr === "object") {
+              const restoredSec = normalizeSrWriteSeconds(saved.sr.writeSeconds || state.srWriteSeconds);
+              const restoredStoryMode = normalizeSrStoryMode(saved.sr.storyMode || state.srStoryMode);
+              state.srWriteSeconds = restoredSec;
+              state.srStoryMode = restoredStoryMode;
+              state.sr = {
+                ...createInitialSrState(restoredSec, restoredStoryMode),
+                ...saved.sr,
+                writeSeconds: restoredSec,
+                storyMode: restoredStoryMode,
+                lastStageSfxKey: "",
+              };
+              state.srLineDraft = "";
+              state.srError = "";
+              state.srPreviewBookOwnerId = "";
+            }
+
             pendingOnlineRestore = {
-              roomCode,
-              currentRound: Number(saved.savedRoomRound) || 0,
+              roomCode: effectiveRoomCode,
+              currentRound: Number(saved && saved.savedRoomRound) || 0,
               answers: restoredAnswers,
-              submittedOnline: Boolean(saved.submittedOnline),
+              submittedOnline: Boolean(saved && saved.submittedOnline),
               savedPlayerId: restoredPlayerId || localPlayerId,
               savedPlayerName: restoredPlayerName,
-              restoredFromSession,
+              restoredFromSession: true,
             };
-            state.answers = { ...restoredAnswers };
-            state.submittedOnline = Boolean(saved.submittedOnline);
-            state.onlineTimeLeft = typeof saved.onlineTimeLeft === "number" && saved.onlineTimeLeft >= 0
-              ? saved.onlineTimeLeft
-              : state.timerSeconds;
-            state.joinCode = roomCode;
-            // Explicitly re-attach the live Firebase / Tab Sync listener for this exact roomCode immediately on load
-            subscribeToRoom(roomCode, useTab);
+
+            // Hydrate cached room snapshot immediately so page refresh never flashes the Game Hub
+            if (saved && saved.roomSnapshot && saved.roomSnapshot.roomCode === effectiveRoomCode) {
+              handleIncomingRoomSnapshot(effectiveRoomCode, saved.roomSnapshot);
+            } else {
+              state.phase = saved && validPhases.includes(saved.phase) ? saved.phase : "lobby";
+            }
+
+            // Re-attach the exact live Firebase / Tab Sync room listener immediately on reload
+            attachRoomListener(effectiveRoomCode, restoredPlayerId || localPlayerId, useTab);
             return;
           }
 
@@ -7981,10 +8020,11 @@
           const prevTt = state.room && state.room.twoTruths && typeof state.room.twoTruths === "object" ? state.room.twoTruths : null;
           const prevWb = state.room && state.room.wordBomb && typeof state.room.wordBomb === "object" ? state.room.wordBomb : null;
           const prevDr = state.room && state.room.doodleRelay && typeof state.room.doodleRelay === "object" ? state.room.doodleRelay : null;
+          const prevSr = state.room && state.room.storyRelay && typeof state.room.storyRelay === "object" ? state.room.storyRelay : null;
 
           state.room = incoming;
           state.mode = "online";
-          // Verify & re-bind localPlayerId against room.playersMap immediately upon reconnecting
+          // Verify localPlayerId against room.playersMap
           const activeId = reconcileLocalPlayerIdWithRoom(incoming);
           state.gameType = incoming.gameType === "bingo"
             ? "bingo"
@@ -8019,7 +8059,6 @@
             stopWbTimers();
             stopDrTimers();
 
-            const prevSr = prevRoom && prevRoom.storyRelay && typeof prevRoom.storyRelay === "object" ? prevRoom.storyRelay : null;
             const srDoc = incoming.storyRelay && typeof incoming.storyRelay === "object" ? incoming.storyRelay : {};
             const writeSec = normalizeSrWriteSeconds(srDoc.writeSeconds || state.srWriteSeconds);
             const storyMode = normalizeSrStoryMode(srDoc.storyMode || state.srStoryMode);
@@ -9208,12 +9247,14 @@
             startTimer();
           } else if (incoming.phase === "playing") {
             pendingOnlineRestore = null;
+            const wasSubmitted = state.submittedOnline;
             const nowSubmitted = Boolean(incoming.submittedMap && incoming.submittedMap[myClientId]);
             if (nowSubmitted) {
               state.submittedOnline = true;
               state.readyCountdownEndsAt = 0;
               stopReadyCountdown();
             }
+            const justSubmittedNow = !wasSubmitted && state.submittedOnline;
             if (!timerInterval) startTimer();
 
             // Host checks if all players have submitted
@@ -9225,7 +9266,7 @@
             }
 
             // Update waiting banner without blowing away input focus
-            if (document.getElementById("play-sheet-form")) {
+            if (!justSubmittedNow && document.getElementById("play-sheet-form")) {
               updateHudTimerOnly();
               const statusEl = document.getElementById("online-wait-status");
               if (statusEl) {
@@ -9323,10 +9364,13 @@
           render();
         }
 
-        function subscribeToRoom(roomCode, useTabSync = false) {
+        function attachRoomListener(roomCode, playerId = "", useTabSync = false) {
           detachRoomListener();
           const cleanCode = String(roomCode || "").trim().toUpperCase();
           if (!cleanCode) return;
+          if (playerId) {
+            setActiveLocalPlayerId(playerId);
+          }
           const mySeq = ++subscribeSeq;
           activeSubscribedRoomCode = cleanCode;
 
@@ -9335,11 +9379,16 @@
             activeSubscribedUseTab = true;
             const current = readTabSyncRoom(cleanCode);
             if (!current) {
+              stopReadyCountdown();
               stopTimer();
               stopBingoTimers();
               stopKpTimers();
               stopImpTimers();
-              clearSavedGameState();
+              stopPicTimers();
+              stopTtTimers();
+              stopWbTimers();
+              stopDrTimers();
+              stopSrTimers();
               state.room = null;
               state.phase = "title";
               state.view = "setup";
@@ -9378,13 +9427,17 @@
               (snap) => {
                 if (mySeq !== subscribeSeq) return;
                 if (!snap.exists) {
+                  stopReadyCountdown();
                   stopTimer();
                   stopBingoTimers();
                   stopKpTimers();
                   stopImpTimers();
                   stopPicTimers();
+                  stopTtTimers();
+                  stopWbTimers();
+                  stopDrTimers();
+                  stopSrTimers();
                   detachRoomListener();
-                  clearSavedGameState();
                   state.room = null;
                   state.phase = "title";
                   state.view = "setup";
@@ -9414,10 +9467,12 @@
             );
           };
 
-          // Ensure Firebase Anonymous Auth is verified/ready before attaching onSnapshot (critical after page refresh)
-          ensureFirebaseAuthReady().then(() => {
-            attachLiveSnapshot();
-          });
+          // Attach Firestore onSnapshot immediately without blocking on async auth warm-up
+          attachLiveSnapshot();
+        }
+
+        function subscribeToRoom(roomCode, useTabSync = false) {
+          return attachRoomListener(roomCode, localPlayerId, useTabSync);
         }
 
         const ONLINE_NAME_REQUIRED_MSG = "⚠️ ദയവായി നിങ്ങളുടെ പേര് നൽകുക · Please enter your display name first!";
@@ -9455,6 +9510,8 @@
           state.onlineNameError = "";
           state.joinCodeError = "";
 
+          detachRoomListener();
+
           const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
           let code = "";
           for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
@@ -9475,11 +9532,14 @@
           const isWordBomb = state.gameType === "word_bomb";
           const isDoodleRelay = state.gameType === "doodle_relay";
           const isStoryRelay = state.gameType === "story_relay";
+          const gameModeStr = isBingo ? "bingo" : isKallanPolice ? "kallan_police" : isImposter ? "imposter" : isPictionary ? "pictionary" : isTwoTruths ? "two_truths" : isWordBomb ? "word_bomb" : isDoodleRelay ? "doodle_relay" : isStoryRelay ? "story_relay" : "npat";
+
+          setActiveLocalPlayerId(localPlayerId || myClientId);
 
           const basePayload = {
             roomCode: code,
             hostId: myClientId,
-            gameType: isBingo ? "bingo" : isKallanPolice ? "kallan_police" : isImposter ? "imposter" : isPictionary ? "pictionary" : isTwoTruths ? "two_truths" : isWordBomb ? "word_bomb" : isDoodleRelay ? "doodle_relay" : isStoryRelay ? "story_relay" : "npat",
+            gameType: gameModeStr,
             phase: "lobby",
             language: state.language,
             totalRounds: state.totalRounds,
@@ -9689,6 +9749,28 @@
             roundHistory: {},
           };
 
+          const enterCreatedLobby = (roomDoc, useTab) => {
+            state.onlineBusy = false;
+            state.usingTabSync = useTab;
+            state.mode = "online";
+            state.joinCode = code;
+            state.gameType = gameModeStr;
+            state.room = roomDoc;
+            state.phase = "lobby";
+            state.lobbyChatDraft = "";
+            state.lobbyRiddleShowAnswer = false;
+            saveActiveSessionMeta({
+              roomCode: code,
+              playerId: localPlayerId,
+              gameMode: gameModeStr,
+              isSolo: false,
+              usingTabSync: useTab,
+            });
+            saveGameState();
+            attachRoomListener(code, localPlayerId, useTab);
+            render();
+          };
+
           if (db) {
             try {
               await ensureFirebaseAuthReady();
@@ -9698,27 +9780,13 @@
                 createdAt: window.firebase.firestore.FieldValue.serverTimestamp(),
               };
               await roomRef.set(firestorePayload);
-              state.onlineBusy = false;
-              state.usingTabSync = false;
-              state.room = firestorePayload;
-              state.phase = "lobby";
-              state.lobbyChatDraft = "";
-              state.lobbyRiddleShowAnswer = false;
-              subscribeToRoom(code, false);
-              render();
+              enterCreatedLobby({ ...basePayload, createdAt: Date.now() }, false);
               return;
             } catch (err) {
               // Fall back seamlessly to local Tab Sync if Firestore is unavailable
               const tabPayload = { ...basePayload, createdAt: Date.now() };
               writeTabSyncRoom(code, tabPayload);
-              state.onlineBusy = false;
-              state.usingTabSync = true;
-              state.room = tabPayload;
-              state.phase = "lobby";
-              state.lobbyChatDraft = "";
-              state.lobbyRiddleShowAnswer = false;
-              subscribeToRoom(code, true);
-              render();
+              enterCreatedLobby(tabPayload, true);
               return;
             }
           }
@@ -9726,38 +9794,7 @@
           // Tab Sync fallback when Firebase SDK is unavailable
           const tabPayload = { ...basePayload, createdAt: Date.now() };
           writeTabSyncRoom(code, tabPayload);
-          state.onlineBusy = false;
-          state.usingTabSync = true;
-          state.room = tabPayload;
-          state.phase = "lobby";
-          state.lobbyChatDraft = "";
-          state.lobbyRiddleShowAnswer = false;
-          subscribeToRoom(code, true);
-          render();
-        }
-
-        function resolveJoinPlayerSlot(playersMap, desiredName) {
-          const map = playersMap && typeof playersMap === "object" ? playersMap : {};
-          const normDesired = normalizeMatchPlayerName(desiredName);
-          const existingById = map[localPlayerId] || null;
-          const existingByNameEntry = normDesired
-            ? Object.entries(map).find(([, p]) => p && normalizeMatchPlayerName(p.name) === normDesired)
-            : null;
-
-          // If this player already exists by name in the room, re-bind to their existing playerId!
-          if (existingByNameEntry) {
-            const matchedId = String(existingByNameEntry[1].id || existingByNameEntry[1].playerId || existingByNameEntry[0]);
-            setActiveLocalPlayerId(matchedId, true);
-            return existingByNameEntry[1];
-          }
-
-          // If current localPlayerId belongs to a DIFFERENT player (e.g. second tab in same browser), mint a fresh ID
-          if (existingById && normDesired && normalizeMatchPlayerName(existingById.name) !== normDesired) {
-            setActiveLocalPlayerId("p_" + Math.random().toString(36).slice(2, 10), false);
-            return null;
-          }
-
-          return existingById;
+          enterCreatedLobby(tabPayload, true);
         }
 
         async function joinOnlineRoom() {
@@ -9789,6 +9826,51 @@
           state.onlineError = "";
           render();
 
+          detachRoomListener();
+          setActiveLocalPlayerId(localPlayerId || myClientId);
+
+          const validateCapacity = (data, existingPlayer, existingCount) => {
+            if (existingPlayer) return "";
+            if (data.gameType === "kallan_police" && existingCount >= 8) return "This Kallan Police room is full (max 8 players).";
+            if (data.gameType === "imposter" && existingCount >= 12) return "This Imposter room is full (max 12 players).";
+            if (data.gameType === "pictionary" && existingCount >= 12) return "This Pictionary room is full (max 12 players).";
+            if (data.gameType === "two_truths" && existingCount >= 12) return "This Two Truths room is full (max 12 players).";
+            if (data.gameType === "word_bomb" && existingCount >= 12) return "This Word Bomb room is full (max 12 players).";
+            if (data.gameType === "doodle_relay" && existingCount >= 12) return "This Doodle Relay room is full (max 12 players).";
+            if (data.gameType === "story_relay" && existingCount >= 12) return "This Story Relay room is full (max 12 players).";
+            return "";
+          };
+
+          const enterJoinedRoom = (roomDoc, useTab) => {
+            const gameModeStr = roomDoc.gameType || state.gameType || "npat";
+            state.onlineBusy = false;
+            state.usingTabSync = useTab;
+            state.joinModalOpen = false;
+            state.mode = "online";
+            state.joinCode = code;
+            state.gameType = gameModeStr;
+            state.room = roomDoc;
+            state.phase = roomDoc.phase || "lobby";
+            state.lobbyChatDraft = "";
+            state.lobbyRiddleShowAnswer = false;
+            saveActiveSessionMeta({
+              roomCode: code,
+              playerId: localPlayerId,
+              gameMode: gameModeStr,
+              isSolo: false,
+              usingTabSync: useTab,
+            });
+            saveGameState();
+            attachRoomListener(code, localPlayerId, useTab);
+            if (!useTab) {
+              if (roomDoc.phase && roomDoc.phase !== "lobby") {
+                handleIncomingRoomSnapshot(code, roomDoc);
+              } else {
+                render();
+              }
+            }
+          };
+
           // Check local Tab Sync room first if present (same-browser multi-tab sync)
           const localTabRoom = readTabSyncRoom(code);
 
@@ -9799,47 +9881,13 @@
               const snap = await roomRef.get();
               if (snap.exists) {
                 const data = snap.data();
-                const existingPlayer = resolveJoinPlayerSlot(data.playersMap, name);
-                const existingCount = Object.keys(data.playersMap || {}).length;
-                if (data.gameType === "kallan_police" && !existingPlayer && existingCount >= 8) {
+                const map = data.playersMap && typeof data.playersMap === "object" ? data.playersMap : {};
+                const existingPlayer = map[localPlayerId] || null;
+                const existingCount = Object.keys(map).length;
+                const fullMsg = validateCapacity(data, existingPlayer, existingCount);
+                if (fullMsg) {
                   state.onlineBusy = false;
-                  state.onlineError = "This Kallan Police room is full (max 8 players).";
-                  render();
-                  return;
-                }
-                if (data.gameType === "imposter" && !existingPlayer && existingCount >= 12) {
-                  state.onlineBusy = false;
-                  state.onlineError = "This Imposter room is full (max 12 players).";
-                  render();
-                  return;
-                }
-                if (data.gameType === "pictionary" && !existingPlayer && existingCount >= 12) {
-                  state.onlineBusy = false;
-                  state.onlineError = "This Pictionary room is full (max 12 players).";
-                  render();
-                  return;
-                }
-                if (data.gameType === "two_truths" && !existingPlayer && existingCount >= 12) {
-                  state.onlineBusy = false;
-                  state.onlineError = "This Two Truths room is full (max 12 players).";
-                  render();
-                  return;
-                }
-                if (data.gameType === "word_bomb" && !existingPlayer && existingCount >= 12) {
-                  state.onlineBusy = false;
-                  state.onlineError = "This Word Bomb room is full (max 12 players).";
-                  render();
-                  return;
-                }
-                if (data.gameType === "doodle_relay" && !existingPlayer && existingCount >= 12) {
-                  state.onlineBusy = false;
-                  state.onlineError = "This Doodle Relay room is full (max 12 players).";
-                  render();
-                  return;
-                }
-                if (data.gameType === "story_relay" && !existingPlayer && existingCount >= 12) {
-                  state.onlineBusy = false;
-                  state.onlineError = "This Story Relay room is full (max 12 players).";
+                  state.onlineError = fullMsg;
                   render();
                   return;
                 }
@@ -9847,23 +9895,21 @@
                   existingPlayer && existingPlayer.avatar
                     ? existingPlayer.avatar
                     : (state.playerAvatar || LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length]);
+                const playerEntry = {
+                  id: localPlayerId,
+                  playerId: localPlayerId,
+                  name,
+                  avatar: assignedAvatar,
+                  ready: existingPlayer ? Boolean(existingPlayer.ready) : false,
+                  joinedAt: existingPlayer ? existingPlayer.joinedAt : Date.now(),
+                };
                 await roomRef.update({
-                  [`playersMap.${localPlayerId}`]: {
-                    id: localPlayerId,
-                    playerId: localPlayerId,
-                    name,
-                    avatar: assignedAvatar,
-                    ready: existingPlayer ? Boolean(existingPlayer.ready) : false,
-                    joinedAt: existingPlayer ? existingPlayer.joinedAt : Date.now(),
-                  },
+                  [`playersMap.${localPlayerId}`]: playerEntry,
                 });
-                state.onlineBusy = false;
-                state.usingTabSync = false;
-                state.joinModalOpen = false;
-                state.mode = "online";
-                state.lobbyChatDraft = "";
-                state.lobbyRiddleShowAnswer = false;
-                subscribeToRoom(code, false);
+                const nextRoom = applyDottedPatch(data, {
+                  [`playersMap.${localPlayerId}`]: playerEntry,
+                });
+                enterJoinedRoom(nextRoom, false);
                 return;
               }
             } catch (err) {
@@ -9877,47 +9923,13 @@
           }
 
           if (localTabRoom) {
-            const existingPlayer = resolveJoinPlayerSlot(localTabRoom.playersMap, name);
-            const existingCount = Object.keys(localTabRoom.playersMap || {}).length;
-            if (localTabRoom.gameType === "kallan_police" && !existingPlayer && existingCount >= 8) {
+            const map = localTabRoom.playersMap && typeof localTabRoom.playersMap === "object" ? localTabRoom.playersMap : {};
+            const existingPlayer = map[localPlayerId] || null;
+            const existingCount = Object.keys(map).length;
+            const fullMsg = validateCapacity(localTabRoom, existingPlayer, existingCount);
+            if (fullMsg) {
               state.onlineBusy = false;
-              state.onlineError = "This Kallan Police room is full (max 8 players).";
-              render();
-              return;
-            }
-            if (localTabRoom.gameType === "imposter" && !existingPlayer && existingCount >= 12) {
-              state.onlineBusy = false;
-              state.onlineError = "This Imposter room is full (max 12 players).";
-              render();
-              return;
-            }
-            if (localTabRoom.gameType === "pictionary" && !existingPlayer && existingCount >= 12) {
-              state.onlineBusy = false;
-              state.onlineError = "This Pictionary room is full (max 12 players).";
-              render();
-              return;
-            }
-            if (localTabRoom.gameType === "two_truths" && !existingPlayer && existingCount >= 12) {
-              state.onlineBusy = false;
-              state.onlineError = "This Two Truths room is full (max 12 players).";
-              render();
-              return;
-            }
-            if (localTabRoom.gameType === "word_bomb" && !existingPlayer && existingCount >= 12) {
-              state.onlineBusy = false;
-              state.onlineError = "This Word Bomb room is full (max 12 players).";
-              render();
-              return;
-            }
-            if (localTabRoom.gameType === "doodle_relay" && !existingPlayer && existingCount >= 12) {
-              state.onlineBusy = false;
-              state.onlineError = "This Doodle Relay room is full (max 12 players).";
-              render();
-              return;
-            }
-            if (localTabRoom.gameType === "story_relay" && !existingPlayer && existingCount >= 12) {
-              state.onlineBusy = false;
-              state.onlineError = "This Story Relay room is full (max 12 players).";
+              state.onlineError = fullMsg;
               render();
               return;
             }
@@ -9925,24 +9937,19 @@
               existingPlayer && existingPlayer.avatar
                 ? existingPlayer.avatar
                 : (state.playerAvatar || LOBBY_AVATARS[existingCount % LOBBY_AVATARS.length]);
+            const playerEntry = {
+              id: localPlayerId,
+              playerId: localPlayerId,
+              name,
+              avatar: assignedAvatar,
+              ready: existingPlayer ? Boolean(existingPlayer.ready) : false,
+              joinedAt: existingPlayer ? existingPlayer.joinedAt : Date.now(),
+            };
             const nextRoom = applyDottedPatch(localTabRoom, {
-              [`playersMap.${localPlayerId}`]: {
-                id: localPlayerId,
-                playerId: localPlayerId,
-                name,
-                avatar: assignedAvatar,
-                ready: existingPlayer ? Boolean(existingPlayer.ready) : false,
-                joinedAt: existingPlayer ? existingPlayer.joinedAt : Date.now(),
-              },
+              [`playersMap.${localPlayerId}`]: playerEntry,
             });
             writeTabSyncRoom(code, nextRoom);
-            state.onlineBusy = false;
-            state.usingTabSync = true;
-            state.joinModalOpen = false;
-            state.mode = "online";
-            state.lobbyChatDraft = "";
-            state.lobbyRiddleShowAnswer = false;
-            subscribeToRoom(code, true);
+            enterJoinedRoom(nextRoom, true);
             return;
           }
 
@@ -32901,6 +32908,19 @@
           let screenHtml = "";
           if (state.phase === "title") {
             screenHtml = (state.view === "setup" ? renderSetup() : renderHub()) + renderJoinRoomModal() + renderRulesModal();
+          } else if (state.mode === "online" && !state.room) {
+            screenHtml = `
+              <main class="mx-auto max-w-md px-4 py-16 text-center space-y-4">
+                <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+                  <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Auto-Resume</p>
+                  <h1 class="font-display text-xl font-extrabold text-slate-900">Reconnecting to Room ${escapeHtml(state.joinCode || "")}...</h1>
+                  <p class="text-xs text-slate-500">Syncing live room state with your session.</p>
+                  ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
+                  <button type="button" data-action="leave-online-room" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    Exit Room
+                  </button>
+                </section>
+              </main>`;
           }
           else if (state.phase === "lobby") screenHtml = renderLobby();
           else if (state.phase === "bingo_setup") screenHtml = renderBingoSetup();
