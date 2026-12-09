@@ -23786,6 +23786,9 @@
             <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
               ${activePlayers.map((ap, idx) => {
                 const pid = String(ap.id || ap.playerId || "");
+                const pInfo = playerMap[pid] || {};
+                const pName = (ap && ap.name) || pInfo.name || `Player ${idx + 1}`;
+                const pAvatar = getPlayerAvatar(ap, idx) || pInfo.avatar || "🎨";
                 const pOwner = getDrChainOwnerForPlayer(playerOrder, pid, stepIndex);
                 const done = Boolean(chains[pOwner] && chains[pOwner].steps && chains[pOwner].steps[String(stepIndex)]);
                 return `
@@ -23795,7 +23798,8 @@
                       : "border-slate-200 bg-slate-50 text-slate-500"
                   }">
                     <span aria-hidden="true">${done ? "✅" : "⏳"}</span>
-                    <span>Player ${idx + 1}</span>
+                    <span aria-hidden="true">${escapeHtml(pAvatar)}</span>
+                    <span>${escapeHtml(pName)}</span>
                     <span>${done ? "✓" : "…"}</span>
                   </span>`;
               }).join("")}
@@ -24280,6 +24284,9 @@
                   <div class="flex flex-wrap items-center gap-1.5">
                     ${activePlayers.map((ap, idx) => {
                       const pid = String(ap.id || ap.playerId || "");
+                      const pInfo = playerMap[pid] || {};
+                      const pName = (ap && ap.name) || pInfo.name || `Player ${idx + 1}`;
+                      const pAvatar = getPlayerAvatar(ap, idx) || pInfo.avatar || "🎨";
                       const hasVoted = Boolean(votesMap[pid]);
                       return `
                         <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
@@ -24288,7 +24295,8 @@
                             : "border-slate-200 bg-white text-slate-500"
                         }">
                           <span aria-hidden="true">${hasVoted ? "✅" : "⏳"}</span>
-                          <span>Player ${idx + 1}</span>
+                          <span aria-hidden="true">${escapeHtml(pAvatar)}</span>
+                          <span>${escapeHtml(pName)}</span>
                           <span>${hasVoted ? "✓" : "…"}</span>
                         </span>`;
                     }).join("")}
