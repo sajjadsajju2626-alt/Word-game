@@ -21082,6 +21082,15 @@
           return true;
         }
 
+        function isWcWordChallengeable(word, wordLang) {
+          const normalizedLang = normalizeWcWordLang(wordLang);
+          if (normalizedLang === "english") return false;
+          const text = String(word || "").trim();
+          if (!text) return false;
+          if (/[a-zA-Z]/.test(text)) return false;
+          return normalizedLang === "malayalam" || /[\u0D00-\u0D7F]/.test(text);
+        }
+
         async function initiateWcChallenge() {
           if (state.phase !== "wc_playing") return;
           const isOnline = state.mode === "online" && Boolean(state.room);
@@ -21091,6 +21100,7 @@
           const history = Array.isArray(wc.chainHistory) ? wc.chainHistory : [];
           const latest = history.length > 0 ? history[history.length - 1] : null;
           if (!latest || latest.isStarter || latest.challengeUpheld) return;
+          if (!isWcWordChallengeable(latest.word, wc.wordLang || state.wcWordLang)) return;
 
           const myId = getLocalWcPlayerId();
           const isAdmin = isLocalWcAdmin();
@@ -21956,6 +21966,7 @@
                         !item.isStarter &&
                         !item.challengeUpheld &&
                         !activeChallenge &&
+                        isWcWordChallengeable(item.word, wordLang) &&
                         (item.playerId !== myId || isAdmin);
                       return `
                         <div class="rounded-xl border ${
