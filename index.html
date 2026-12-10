@@ -1010,6 +1010,214 @@
         border-color: #10b981 !important;
         box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.45) !important;
       }
+
+      /* Word Chain: Mobile Fit, Zero Horizontal Overflow & Crisp Dark Mode Contrast */
+      .wc-screen-root,
+      .wc-screen-root * {
+        box-sizing: border-box;
+      }
+      .wc-screen-root {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: hidden;
+      }
+      .wc-screen-root > *,
+      .wc-screen-root header,
+      .wc-screen-root section,
+      .wc-screen-root form {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .wc-turn-strip {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        overflow-x: auto;
+        max-width: 100%;
+        padding: 3px 2px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .wc-turn-strip::-webkit-scrollbar {
+        display: none;
+      }
+      .wc-turn-chip {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        border-radius: 9999px;
+        border: 1px solid #cbd5e1;
+        background-color: #ffffff;
+        color: #0f172a;
+        padding: 0.3rem 0.65rem;
+        font-size: 0.75rem;
+        line-height: 1.15;
+        white-space: nowrap;
+        transition: all 0.18s ease;
+      }
+      .wc-turn-chip-active {
+        border-color: #10b981 !important;
+        background-color: #ecfdf5 !important;
+        color: #064e3b !important;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.4);
+      }
+      .wc-turn-chip-out {
+        opacity: 0.5;
+      }
+      .wc-prev-word-box {
+        background: linear-gradient(135deg, #ecfeff 0%, #ffffff 55%, #ecfdf5 100%);
+        border: 1.5px solid #67e8f9;
+        color: #0f172a;
+      }
+      .wc-prev-word-label {
+        color: #0e7490;
+      }
+      .wc-prev-word-text {
+        color: #0f172a;
+      }
+      .wc-next-letter-badge {
+        background-color: #fef3c7;
+        border: 1.5px solid #f59e0b;
+        color: #0f172a;
+      }
+      .wc-next-letter-val {
+        color: #92400e;
+      }
+      .wc-history-latest {
+        background-color: #ecfeff;
+        border-color: #67e8f9;
+        color: #0f172a;
+      }
+      .wc-history-row {
+        background-color: #ffffff;
+        border-color: #e2e8f0;
+        color: #0f172a;
+      }
+      .wc-history-next-pill {
+        background-color: #fef3c7;
+        color: #0f172a;
+      }
+      .wc-history-pts {
+        background-color: #d1fae5;
+        color: #065f46;
+      }
+      .wc-tail-highlight {
+        background-color: rgba(252, 211, 77, 0.85);
+        color: #0f172a;
+        text-decoration: underline;
+        text-decoration-color: #d97706;
+        text-decoration-thickness: 2px;
+      }
+
+      html[data-theme="dark"] .wc-turn-chip {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f1f5f9 !important;
+      }
+      html[data-theme="dark"] .wc-turn-chip-active {
+        background-color: #064e3b !important;
+        border-color: #10b981 !important;
+        color: #f8fafc !important;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.55) !important;
+      }
+      html[data-theme="dark"] .wc-turn-chip-pts {
+        color: #6ee7b7 !important;
+      }
+      html[data-theme="dark"] .wc-prev-word-box {
+        background: #0f172a !important;
+        background-image: none !important;
+        border-color: #10b981 !important;
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .wc-prev-word-label {
+        color: #94a3b8 !important;
+      }
+      html[data-theme="dark"] .wc-prev-word-text {
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .wc-tail-highlight {
+        background-color: rgba(250, 204, 21, 0.22) !important;
+        color: #facc15 !important;
+        border: 1px solid rgba(250, 204, 21, 0.55);
+        text-decoration-color: #facc15 !important;
+      }
+      html[data-theme="dark"] .wc-next-letter-badge {
+        background-color: #1e293b !important;
+        border-color: #facc15 !important;
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .wc-next-letter-val {
+        color: #facc15 !important;
+      }
+      html[data-theme="dark"] .wc-history-latest {
+        background-color: #1e293b !important;
+        background-image: none !important;
+        border-color: #10b981 !important;
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .wc-history-row {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .wc-history-latest .wc-history-word,
+      html[data-theme="dark"] .wc-history-row .wc-history-word {
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .wc-history-next-pill {
+        background-color: rgba(250, 204, 21, 0.18) !important;
+        border: 1px solid rgba(250, 204, 21, 0.45);
+        color: #facc15 !important;
+      }
+      html[data-theme="dark"] .wc-history-pts {
+        background-color: rgba(16, 185, 129, 0.2) !important;
+        color: #6ee7b7 !important;
+      }
+      html[data-theme="dark"] .wc-turn-badge-my {
+        background-color: rgba(16, 185, 129, 0.2) !important;
+        border-color: #10b981 !important;
+        color: #6ee7b7 !important;
+      }
+      html[data-theme="dark"] .wc-timer-normal {
+        background-color: #1e293b !important;
+        border-color: #38bdf8 !important;
+        color: #e0f2fe !important;
+      }
+      html[data-theme="dark"] .wc-timer-urgent {
+        background-color: rgba(225, 29, 72, 0.25) !important;
+        border-color: #fb7185 !important;
+        color: #fecdd3 !important;
+      }
+      html[data-theme="dark"] .wc-timer-paused {
+        background-color: rgba(245, 158, 11, 0.22) !important;
+        border-color: #facc15 !important;
+        color: #fef08a !important;
+      }
+      html[data-theme="dark"] #wc-challenge-panel {
+        background-color: #1e293b !important;
+        border-color: #f59e0b !important;
+      }
+      html[data-theme="dark"] .wc-event-banner {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .wc-event-banner-timeout {
+        background-color: rgba(225, 29, 72, 0.18) !important;
+        border-color: #fb7185 !important;
+        color: #fecdd3 !important;
+      }
+      html[data-theme="dark"] .wc-event-banner-challenge {
+        background-color: rgba(245, 158, 11, 0.18) !important;
+        border-color: #facc15 !important;
+        color: #fef08a !important;
+      }
+      html[data-theme="dark"] .wc-challenge-btn {
+        background-color: rgba(245, 158, 11, 0.18) !important;
+        border-color: #facc15 !important;
+        color: #fef08a !important;
+      }
     </style>
     <script>
       (function () {
@@ -21525,12 +21733,12 @@
           const timerBadge = document.getElementById("wc-turn-timer-badge");
           if (timerBadge) {
             timerBadge.textContent = wc.activeChallenge ? `⏸️ ${secLeft}s` : `${secLeft}s`;
-            timerBadge.className = `font-mono-tabular text-sm sm:text-base font-extrabold px-2.5 py-1 rounded-lg border ${
+            timerBadge.className = `font-mono-tabular text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-lg border shrink-0 ${
               wc.activeChallenge
-                ? "border-amber-300 bg-amber-100 text-amber-900"
+                ? "wc-timer-paused border-amber-300 bg-amber-100 text-amber-900"
                 : secLeft <= 4
-                  ? "border-rose-300 bg-rose-100 text-rose-800 animate-pulse"
-                  : "border-cyan-200 bg-cyan-50 text-cyan-900"
+                  ? "wc-timer-urgent border-rose-300 bg-rose-100 text-rose-800 animate-pulse"
+                  : "wc-timer-normal border-cyan-200 bg-cyan-50 text-cyan-900"
             }`;
           }
           const barEl = document.getElementById("wc-turn-timer-bar");
@@ -21605,7 +21813,7 @@
             return `<span>${escapeHtml(clean)}</span>`;
           }
           const prefix = clean.slice(0, clean.length - tail.length);
-          return `<span>${escapeHtml(prefix)}</span><span class="rounded bg-amber-300/80 px-1 text-[#0F172A] font-black underline decoration-amber-600 decoration-2">${escapeHtml(tail)}</span>`;
+          return `<span>${escapeHtml(prefix)}</span><span class="wc-tail-highlight rounded px-1 font-black">${escapeHtml(tail)}</span>`;
         }
 
         function renderWcPlaying() {
@@ -21655,50 +21863,37 @@
                 : "Bilingual (മലയാളം + English)";
 
           return `
-            <main class="screen-enter mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-7 space-y-4 sm:space-y-5">
-              <!-- Top Match Bar -->
-              <header class="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  ${renderGameEmblem("word_chain", "h-10 w-10")}
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <h1 class="font-display text-base sm:text-lg font-extrabold text-slate-900 truncate">
-                        വേർഡ് ചെയിൻ · Word Chain
-                      </h1>
-                      <span class="rounded-md border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[11px] font-bold text-cyan-900">
-                        ${gameStyle === "elimination" ? "❤️ Elimination (3 Lives)" : `🏁 Points Race (Round ${curRound}/${maxRounds})`}
-                      </span>
-                    </div>
-                    <p class="text-xs text-slate-500 truncate">
-                      ${langBadgeLabel} · ${chainHistory.length} ${chainHistory.length === 1 ? "word" : "words"} in chain · +10 pts (+5 ⚡ under 4s)
-                    </p>
+            <main class="wc-screen-root screen-enter mx-auto max-w-4xl px-2.5 py-2 sm:px-5 sm:py-4 space-y-2 sm:space-y-3">
+              <!-- Compact Single-Row Top Header -->
+              <header class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 sm:px-3.5 sm:py-2 shadow-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${renderGameEmblem("word_chain", "h-7 w-7 sm:h-8 sm:w-8")}
+                  <div class="min-w-0 flex items-center gap-1.5">
+                    <h1 class="font-display text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                      വേർഡ് ചെയിൻ
+                    </h1>
+                    <span class="hidden sm:inline-block rounded-md border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-[10px] font-bold text-cyan-900 whitespace-nowrap">
+                      ${gameStyle === "elimination" ? "❤️ 3 Lives" : `🏁 R${curRound}/${maxRounds}`} · ${langBadgeLabel}
+                    </span>
                   </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 shrink-0">
                   ${renderThemeToggle()}
                   <button type="button" data-action="open-wc-scores"
-                    class="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
-                    <span>🏆 Scores</span>
+                    class="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100 whitespace-nowrap">
+                    <span aria-hidden="true">🏆</span><span class="hidden xs:inline sm:inline">Scores</span>
                   </button>
                   <button type="button" data-action="wc-exit-game"
-                    class="inline-flex min-h-[38px] items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    class="inline-flex min-h-[34px] items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 whitespace-nowrap">
                     Exit
                   </button>
                 </div>
               </header>
 
-              <!-- Player Ring / Turn Order Strip -->
-              <section aria-label="Turn Order and Player Lives" class="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs">
-                <div class="flex items-center justify-between gap-2 mb-2.5">
-                  <span class="text-xs font-bold text-slate-700">Turn Ring · ഊഴം (${players.length} Players)</span>
-                  <span class="font-mono-tabular text-xs font-semibold text-slate-500">
-                    ${gameStyle === "elimination"
-                      ? `${players.filter((p) => (typeof (wc.lives && wc.lives[p.id]) === "number" ? wc.lives[p.id] : WC_STARTING_LIVES) > 0).length} Alive`
-                      : `Round ${curRound} of ${maxRounds}`}
-                  </span>
-                </div>
-                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <!-- Compact Horizontal Scrollable Player Turn Pill Strip -->
+              <section aria-label="Turn Order and Player Lives" class="w-full max-w-full overflow-hidden">
+                <div class="wc-turn-strip">
                   ${players.map((p) => {
                     const pid = p.id;
                     const isHolder = pid === wc.holderId;
@@ -21706,59 +21901,50 @@
                     const score = Number((wc.scores && wc.scores[pid]) || 0);
                     const livesCount = typeof (wc.lives && wc.lives[pid]) === "number" ? wc.lives[pid] : WC_STARTING_LIVES;
                     const isEliminated = gameStyle === "elimination" && livesCount <= 0;
-                    const heartsStr = gameStyle === "elimination"
-                      ? (livesCount > 0 ? "❤️".repeat(livesCount) + "🖤".repeat(Math.max(0, WC_STARTING_LIVES - livesCount)) : "💀 OUT")
-                      : `${Number((wc.wordsSubmitted && wc.wordsSubmitted[pid]) || 0)} words`;
+                    const rawName = String(p.name || "Player").trim();
+                    const shortName = rawName.length > 9 ? `${rawName.slice(0, 8)}…` : rawName;
+                    const statusToken = gameStyle === "elimination"
+                      ? (livesCount > 0 ? "❤️".repeat(livesCount) : "💀")
+                      : `${Number((wc.wordsSubmitted && wc.wordsSubmitted[pid]) || 0)}w`;
                     return `
-                      <div class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-all ${
+                      <div class="wc-turn-chip ${
                         isEliminated
-                          ? "border-slate-200 bg-slate-100/60 opacity-55"
+                          ? "wc-turn-chip-out"
                           : isHolder
-                            ? "border-cyan-600 bg-cyan-50/80 ring-2 ring-cyan-500/25 shadow-xs"
-                            : "border-slate-200 bg-slate-50/50"
+                            ? "wc-turn-chip-active"
+                            : ""
                       }">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
-                            isHolder ? "border-cyan-400 bg-white" : "border-slate-200 bg-white"
-                          } text-lg leading-none">${escapeHtml(p.avatar || "🦁")}</span>
-                          <div class="min-w-0">
-                            <p class="truncate text-xs font-extrabold text-slate-900">
-                              ${escapeHtml(p.name)}${isMe ? " (You)" : ""}
-                            </p>
-                            <p class="text-[11px] font-semibold ${isEliminated ? "text-rose-700" : "text-slate-600"}">
-                              ${heartsStr}
-                            </p>
-                          </div>
-                        </div>
-                        <div class="text-right shrink-0">
-                          <span class="block font-mono-tabular text-xs font-extrabold text-emerald-700">${score} pts</span>
-                          ${isHolder && !isEliminated ? `<span class="inline-block rounded bg-cyan-700 px-1.5 py-0.5 text-[9px] font-bold text-white">TURN</span>` : ""}
-                        </div>
+                        <span class="text-sm leading-none">${escapeHtml(p.avatar || "🦁")}</span>
+                        <span class="font-extrabold">${escapeHtml(shortName)}${isMe ? "*" : ""}</span>
+                        <span class="opacity-45">·</span>
+                        <span class="text-[11px] leading-none">${statusToken}</span>
+                        <span class="opacity-45">·</span>
+                        <span class="wc-turn-chip-pts font-mono-tabular font-extrabold text-emerald-700">${score}</span>
                       </div>`;
                   }).join("")}
                 </div>
               </section>
 
-              <div class="grid gap-4 lg:grid-cols-12 items-start">
-                <!-- Left / Center: Active Word Spotlight + Turn Input -->
-                <section class="lg:col-span-7 rounded-2xl border ${
+              <div class="grid gap-2.5 sm:gap-3.5 lg:grid-cols-12 items-start w-full max-w-full">
+                <!-- Active Turn Box: Previous Word + Next Letter + Input + Submit (Visible Above Keyboard!) -->
+                <section class="lg:col-span-7 min-w-0 w-full rounded-2xl border ${
                   activeChallenge
                     ? "border-amber-400 bg-white ring-2 ring-amber-400/35"
                     : isMyTurn
                       ? "wc-your-turn-card border-emerald-500 bg-white"
                       : "border-slate-200 bg-white"
-                } p-4 sm:p-6 shadow-xs space-y-5 transition-all">
-                  <!-- Turn Timer Progress Bar -->
-                  <div class="space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2 min-w-0">
-                        <span class="text-lg leading-none">${activeChallenge ? "⚠️" : escapeHtml(holderObj.avatar || "🦁")}</span>
+                } p-3 sm:p-4 shadow-xs space-y-2.5 sm:space-y-3 transition-all">
+                  <!-- Turn Status & Timer Row -->
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 min-w-0">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-base leading-none shrink-0">${activeChallenge ? "⚠️" : escapeHtml(holderObj.avatar || "🦁")}</span>
                         ${activeChallenge ? `
-                          <span class="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-100 px-2.5 py-1 text-xs sm:text-sm font-black text-amber-900">
-                            ⏸️ Word Challenged · ചോദ്യം ചെയ്യപ്പെട്ടു
+                          <span class="inline-flex items-center gap-1 rounded-lg border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] sm:text-xs font-black text-amber-900 truncate">
+                            ⏸️ Challenged · ചോദ്യം ചെയ്യപ്പെട്ടു
                           </span>
                         ` : isMyTurn ? `
-                          <span class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400 bg-emerald-100 px-2.5 py-1 text-xs sm:text-sm font-black text-emerald-900 animate-pulse">
+                          <span class="wc-turn-badge-my inline-flex items-center gap-1 rounded-lg border border-emerald-400 bg-emerald-100 px-2 py-0.5 text-[11px] sm:text-xs font-black text-emerald-900 animate-pulse truncate">
                             🔥 YOUR TURN! · നിങ്ങളുടെ ഊഴം!
                           </span>
                         ` : `
@@ -21767,43 +21953,43 @@
                           </span>
                         `}
                       </div>
-                      <span id="wc-turn-timer-badge" class="font-mono-tabular text-sm sm:text-base font-extrabold px-2.5 py-1 rounded-lg border ${
+                      <span id="wc-turn-timer-badge" class="font-mono-tabular text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-lg border shrink-0 ${
                         activeChallenge
-                          ? "border-amber-300 bg-amber-100 text-amber-900"
+                          ? "wc-timer-paused border-amber-300 bg-amber-100 text-amber-900"
                           : secLeft <= 4
-                            ? "border-rose-300 bg-rose-100 text-rose-800 animate-pulse"
-                            : "border-cyan-200 bg-cyan-50 text-cyan-900"
+                            ? "wc-timer-urgent border-rose-300 bg-rose-100 text-rose-800 animate-pulse"
+                            : "wc-timer-normal border-cyan-200 bg-cyan-50 text-cyan-900"
                       }">${activeChallenge ? `⏸️ ${secLeft}s` : `${secLeft}s`}</span>
                     </div>
-                    <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                       <div id="wc-turn-timer-bar" class="h-full transition-all duration-200 ${
                         activeChallenge ? "bg-amber-500" : secLeft <= 4 ? "bg-rose-500" : "bg-cyan-600"
                       }" style="width:${pct}%"></div>
                     </div>
                   </div>
 
-                  <!-- Current Word & Next Required Letter Banner -->
-                  <div class="rounded-2xl border border-cyan-200 bg-gradient-to-br from-cyan-50/80 via-white to-emerald-50/50 p-4 sm:p-5 text-center space-y-3">
-                    <p class="text-[11px] font-bold uppercase tracking-wider text-cyan-800">
+                  <!-- Previous Word & Next Letter Spotlight (High-Contrast in Light & Dark Mode) -->
+                  <div class="wc-prev-word-box rounded-xl px-3 py-2.5 sm:px-4 sm:py-3.5 text-center space-y-1.5">
+                    <p class="wc-prev-word-label text-[10px] font-bold uppercase tracking-wider">
                       Previous Word · അവസാന വാക്ക്
                     </p>
-                    <div class="font-display text-2xl sm:text-4xl font-black tracking-tight text-slate-900 break-words">
+                    <div class="wc-prev-word-text font-display text-2xl sm:text-3xl font-black tracking-tight break-words leading-tight">
                       ${renderWcWordWithTrailingHighlight(currentWord, trailingHighlight)}
                     </div>
-                    <div class="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-100/90 px-4 py-2 text-[#0F172A] shadow-xs">
-                      <span class="text-xs font-extrabold uppercase tracking-wide text-[#0F172A]">Next Letter · അടുത്ത അക്ഷരം:</span>
-                      <span class="font-display text-lg sm:text-xl font-black text-[#0F172A]">[ ${escapeHtml(requiredDisplay)} ]</span>
+                    <div class="wc-next-letter-badge inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg px-3 py-1 shadow-xs">
+                      <span class="text-[11px] font-extrabold uppercase tracking-wide">Next Letter · അടുത്ത അക്ഷരം:</span>
+                      <span class="wc-next-letter-val font-display text-sm sm:text-base font-black">[ ${escapeHtml(requiredDisplay)} ]</span>
                     </div>
                   </div>
 
                   ${wc.lastEventText ? `
-                    <div class="rounded-xl border ${
+                    <div class="wc-event-banner ${
                       wc.lastEventType === "timeout"
-                        ? "border-rose-200 bg-rose-50 text-rose-900"
+                        ? "wc-event-banner-timeout border-rose-200 bg-rose-50 text-rose-900"
                         : wc.lastEventType === "challenge"
-                          ? "border-amber-300 bg-amber-50 text-amber-950"
+                          ? "wc-event-banner-challenge border-amber-300 bg-amber-50 text-amber-950"
                           : "border-emerald-200 bg-emerald-50/70 text-emerald-950"
-                    } px-3.5 py-2.5 text-xs font-semibold">
+                    } rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold truncate">
                       ${escapeHtml(wc.lastEventText)}
                     </div>` : ""}
 
@@ -21817,19 +22003,19 @@
                     const myVote = votesObj[myId] || "";
                     const canVote = !isOnline || activeChallenge.submitterId !== myId || isAdmin;
                     return `
-                      <div id="wc-challenge-panel" class="rounded-2xl border-2 border-amber-400 bg-amber-50/80 p-4 sm:p-5 space-y-3.5">
+                      <div id="wc-challenge-panel" class="rounded-xl border-2 border-amber-400 bg-amber-50/80 p-3 sm:p-4 space-y-2.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                          <div>
+                          <div class="min-w-0">
                             <p class="text-xs font-black uppercase tracking-wide text-amber-900">
                               ⚠️ Word Challenge · വാക്ക് പരിശോധന
                             </p>
-                            <p class="text-xs text-slate-700 mt-0.5">
+                            <p class="text-xs text-slate-700 mt-0.5 break-words">
                               ${escapeHtml(activeChallenge.challengerAvatar || "🦁")} <strong>${escapeHtml(activeChallenge.challengerName)}</strong> challenged
                               <strong>“${escapeHtml(activeChallenge.word)}”</strong> by ${escapeHtml(activeChallenge.submitterAvatar || "🦁")} ${escapeHtml(activeChallenge.submitterName)}.
                             </p>
                           </div>
                           ${isOnline ? `
-                            <span class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-mono-tabular text-[11px] font-bold text-slate-700">
+                            <span class="rounded-lg border border-amber-300 bg-white px-2 py-0.5 font-mono-tabular text-[11px] font-bold text-slate-700 shrink-0">
                               ✅ ${validVotes} · ❌ ${invalidVotes} (Need ${majorityNeeded})
                             </span>` : ""}
                         </div>
@@ -21841,33 +22027,33 @@
                         </p>
 
                         ${isAdmin ? `
-                          <div class="flex flex-wrap gap-2 pt-1">
+                          <div class="flex flex-wrap gap-2 pt-0.5">
                             <button type="button" data-action="wc-challenge-resolve" data-verdict="valid"
-                              class="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-xs hover:bg-emerald-800 transition-colors">
-                              <span>✅ ${isOnline ? "Admin: Valid Word" : "Keep Valid · ശരിയാണ്"}</span>
+                              class="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-700 px-3 py-2 text-xs sm:text-sm font-extrabold text-white shadow-xs hover:bg-emerald-800 transition-colors">
+                              <span>✅ ${isOnline ? "Admin: Valid" : "Keep Valid · ശരി"}</span>
                             </button>
                             <button type="button" data-action="wc-challenge-resolve" data-verdict="invalid"
-                              class="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-xs hover:bg-rose-700 transition-colors">
-                              <span>❌ ${isOnline ? "Admin: Invalid / Gibberish" : "Reject Word · തെറ്റാണ്"}</span>
+                              class="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 rounded-xl bg-rose-600 px-3 py-2 text-xs sm:text-sm font-extrabold text-white shadow-xs hover:bg-rose-700 transition-colors">
+                              <span>❌ ${isOnline ? "Admin: Invalid" : "Reject · തെറ്റ്"}</span>
                             </button>
                           </div>
                         ` : canVote ? `
-                          <div class="flex flex-wrap gap-2 pt-1">
+                          <div class="flex flex-wrap gap-2 pt-0.5">
                             <button type="button" data-action="wc-challenge-vote" data-verdict="valid"
-                              class="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border ${
+                              class="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 rounded-xl border ${
                                 myVote === "valid"
                                   ? "border-emerald-700 bg-emerald-700 text-white"
                                   : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
-                              } px-4 py-2.5 text-xs sm:text-sm font-extrabold transition-colors">
-                              <span>✅ Valid Word · ശരിയാണ്</span>
+                              } px-3 py-2 text-xs sm:text-sm font-extrabold transition-colors">
+                              <span>✅ Valid · ശരി</span>
                             </button>
                             <button type="button" data-action="wc-challenge-vote" data-verdict="invalid"
-                              class="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border ${
+                              class="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 rounded-xl border ${
                                 myVote === "invalid"
                                   ? "border-rose-600 bg-rose-600 text-white"
                                   : "border-rose-300 bg-white text-rose-800 hover:bg-rose-50"
-                              } px-4 py-2.5 text-xs sm:text-sm font-extrabold transition-colors">
-                              <span>❌ Invalid · തെറ്റായ വാക്ക്</span>
+                              } px-3 py-2 text-xs sm:text-sm font-extrabold transition-colors">
+                              <span>❌ Invalid · തെറ്റ്</span>
                             </button>
                           </div>
                         ` : `
@@ -21877,88 +22063,70 @@
                         `}
                       </div>`;
                   })() : isMyTurn ? `
-                    <form id="wc-word-form" class="space-y-3">
-                      <div>
-                        <label for="wc-word-input" class="block text-xs font-bold text-slate-700">
-                          Type a word starting with <span class="text-cyan-800 font-extrabold">[ ${escapeHtml(requiredDisplay)} ]</span>:
-                        </label>
-                        <div class="mt-1.5 flex flex-col sm:flex-row gap-2.5">
-                          <input
-                            id="wc-word-input"
-                            type="text"
-                            maxlength="36"
-                            autocomplete="off"
-                            autocapitalize="off"
-                            spellcheck="false"
-                            placeholder="${
-                              wordLang === "malayalam"
-                                ? `${requiredDisplay} കൊണ്ട് തുടങ്ങുന്ന മലയാളം വാക്ക്...`
-                                : wordLang === "english"
-                                  ? `Type an English word starting with ${requiredDisplay}...`
-                                  : `${requiredDisplay} കൊണ്ട് തുടങ്ങുന്ന വാക്ക് (മലയാളം / English)...`
-                            }"
-                            value="${escapeHtml(state.wcWordDraft)}"
-                            class="flex-1 rounded-xl border ${
-                              state.wcError
-                                ? "border-rose-500 input-error-shake"
-                                : "wc-your-turn-input border-emerald-500"
-                            } bg-white px-4 py-3 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
-                          />
-                          <button id="wc-submit-btn" type="submit"
-                            class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-800 active:scale-[0.99] whitespace-nowrap transition-all disabled:opacity-65">
-                            <span>Submit Word · ചേർക്കുക</span>
-                            <span aria-hidden="true">➔</span>
-                          </button>
-                        </div>
-                        <p id="wc-inline-error" role="alert" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 ${
-                          state.wcError ? "" : "hidden"
-                        }">
-                          ${escapeHtml(state.wcError)}
-                        </p>
+                    <form id="wc-word-form" class="space-y-1.5">
+                      <div class="flex items-stretch gap-2 w-full min-w-0">
+                        <input
+                          id="wc-word-input"
+                          type="text"
+                          maxlength="36"
+                          autocomplete="off"
+                          autocapitalize="off"
+                          spellcheck="false"
+                          aria-label="Enter a word starting with ${escapeHtml(requiredDisplay)}"
+                          placeholder="${
+                            wordLang === "malayalam"
+                              ? `${requiredDisplay} തുടങ്ങുന്ന മലയാളം വാക്ക്...`
+                              : wordLang === "english"
+                                ? `Word starting with ${requiredDisplay}...`
+                                : `${requiredDisplay} വാക്ക് / word...`
+                          }"
+                          value="${escapeHtml(state.wcWordDraft)}"
+                          class="flex-1 min-w-0 w-full rounded-xl border ${
+                            state.wcError
+                              ? "border-rose-500 input-error-shake"
+                              : "wc-your-turn-input border-emerald-500"
+                          } bg-white px-3 py-2.5 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                        />
+                        <button id="wc-submit-btn" type="submit"
+                          class="shrink-0 inline-flex min-h-[46px] items-center justify-center gap-1 rounded-xl bg-emerald-700 px-4 sm:px-5 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-800 active:scale-[0.99] whitespace-nowrap transition-all disabled:opacity-65">
+                          <span>Submit</span>
+                          <span aria-hidden="true">➔</span>
+                        </button>
                       </div>
-                      <p class="text-[11px] text-slate-500 leading-relaxed">
-                        💡 <strong>Smart Rules:</strong> English words are dictionary-verified. Malayalam chillu (<code>ൻ→ന</code>, <code>ൽ→ല</code>, <code>ർ→ര</code>, <code>ൾ→ള</code>, <code>ം→മ</code>), Chandrakala (<code>കാറ്റ്→റ/ര</code>), and vowel signs (<code>മാല→ല</code>) unlock the base consonant!
+                      <p id="wc-inline-error" role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 ${
+                        state.wcError ? "" : "hidden"
+                      }">
+                        ${escapeHtml(state.wcError)}
+                      </p>
+                      <p class="text-[10px] text-slate-500 truncate">
+                        💡 Smart Rules: English dictionary-checked · ML chillu/vowel signs match base consonant.
                       </p>
                     </form>
                   ` : `
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center space-y-1.5">
-                      <p class="text-sm font-extrabold text-slate-800">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center space-y-0.5">
+                      <p class="text-xs sm:text-sm font-extrabold text-slate-800 truncate">
                         ⏳ Waiting for ${escapeHtml(holderObj.avatar || "🦁")} ${escapeHtml(holderObj.name)}...
                       </p>
-                      <p class="text-xs text-slate-500">
-                        They must enter a word starting with <strong>[ ${escapeHtml(requiredDisplay)} ]</strong> before the ${turnSec}s timer hits 0!
+                      <p class="text-[11px] text-slate-500 truncate">
+                        Needs a word starting with <strong>[ ${escapeHtml(requiredDisplay)} ]</strong> (${turnSec}s timer)
                       </p>
                     </div>
                   `}
                 </section>
 
-                <!-- Right: Scrollable Word Chain History Feed -->
-                <section aria-label="Word Chain History" class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3">
-                  <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                    <div>
-                      <h2 class="font-display text-sm sm:text-base font-extrabold text-slate-900">
-                        🔗 Word Chain History · അക്ഷരച്ചങ്ങല
-                      </h2>
-                      <p class="text-[11px] text-slate-500">
-                        No word repeats allowed in this match
-                      </p>
-                    </div>
-                    <span class="rounded-md bg-cyan-50 border border-cyan-200 px-2.5 py-1 font-mono-tabular text-xs font-bold text-cyan-900">
+                <!-- Compact Word Chain History Card (max-height: 190px, slim single-line rows) -->
+                <section aria-label="Word Chain History" class="lg:col-span-5 min-w-0 w-full rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-xs space-y-2">
+                  <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                    <h2 class="font-display text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                      🔗 Word Chain History · അക്ഷരച്ചങ്ങല
+                    </h2>
+                    <span class="rounded-md bg-cyan-50 border border-cyan-200 px-2 py-0.5 font-mono-tabular text-[11px] font-bold text-cyan-900 shrink-0">
                       ${chainHistory.length} ${chainHistory.length === 1 ? "Link" : "Links"}
                     </span>
                   </div>
 
-                  <!-- Compact Chain Path Summary -->
-                  <div class="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 overflow-x-auto whitespace-nowrap">
-                    ${chainHistory.slice(-6).map((item, idx, arr) => `
-                      <span class="inline-flex items-center gap-1">
-                        <span class="${idx === arr.length - 1 ? "font-extrabold text-cyan-800" : "text-slate-700"}">${escapeHtml(item.word)}</span>
-                        ${idx < arr.length - 1 ? `<span class="text-amber-600 font-bold">➔</span>` : ""}
-                      </span>`).join(" ")}
-                  </div>
-
-                  <!-- Scrollable Detailed Chain Cards -->
-                  <div id="wc-chain-history-list" class="max-h-[340px] overflow-y-auto space-y-2 pr-1">
+                  <!-- Scrollable Compact Single-Line History Rows -->
+                  <div id="wc-chain-history-list" class="max-h-[190px] overflow-y-auto space-y-1.5 pr-0.5">
                     ${chainHistory.slice().reverse().map((item, revIdx) => {
                       const chronologicalNum = chainHistory.length - revIdx;
                       const canChallengeLatest =
@@ -21969,43 +22137,34 @@
                         isWcWordChallengeable(item.word, wordLang) &&
                         (item.playerId !== myId || isAdmin);
                       return `
-                        <div class="rounded-xl border ${
-                          revIdx === 0
-                            ? "border-cyan-300 bg-cyan-50/50"
-                            : "border-slate-200/80 bg-white"
-                        } px-3 py-2.5 space-y-2">
-                          <div class="flex items-center justify-between gap-2.5">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-base leading-none">
-                                ${escapeHtml(item.playerAvatar || "🔗")}
+                        <div class="${
+                          revIdx === 0 ? "wc-history-latest" : "wc-history-row"
+                        } rounded-xl border px-2.5 py-1.5 space-y-1">
+                          <div class="flex items-center justify-between gap-2 min-w-0">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                              <span class="font-mono-tabular text-[10px] font-bold opacity-65 shrink-0">#${chronologicalNum}</span>
+                              <span class="text-sm leading-none shrink-0">${escapeHtml(item.playerAvatar || "🔗")}</span>
+                              <span class="wc-history-word font-display text-xs sm:text-sm font-extrabold truncate">
+                                ${renderWcWordWithTrailingHighlight(item.word, item.trailingHighlight)}
                               </span>
-                              <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                  <span class="font-mono-tabular text-[10px] font-bold text-slate-400">#${chronologicalNum}</span>
-                                  <span class="font-display text-sm sm:text-base font-extrabold text-slate-900 break-words">
-                                    ${renderWcWordWithTrailingHighlight(item.word, item.trailingHighlight)}
-                                  </span>
-                                  <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-[#0F172A]">
-                                    ➔ ${escapeHtml(item.nextDisplay || "")}
-                                  </span>
-                                </div>
-                                <p class="text-[11px] text-slate-500 truncate">
-                                  ${escapeHtml(item.playerName || "Player")}${item.challengeUpheld ? " · ✅ Verified" : ""}
-                                </p>
-                              </div>
+                              <span class="wc-history-next-pill rounded px-1.5 py-0.5 text-[10px] font-extrabold shrink-0">
+                                ➔ ${escapeHtml(item.nextDisplay || "")}
+                              </span>
                             </div>
-                            <div class="shrink-0 text-right">
+                            <div class="shrink-0 flex items-center gap-1">
+                              ${item.challengeUpheld ? `<span class="text-[10px]" title="Verified">✅</span>` : ""}
                               ${item.isStarter
-                                ? `<span class="rounded bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">STARTER</span>`
-                                : `<span class="inline-flex items-center gap-0.5 rounded-md bg-emerald-100 px-2 py-0.5 font-mono-tabular text-xs font-extrabold text-emerald-900">
-                                    +${item.points}${item.speedBonus ? " ⚡" : ""}
+                                ? `<span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">START</span>`
+                                : `<span class="wc-history-pts inline-flex items-center rounded px-1.5 py-0.5 font-mono-tabular text-[11px] font-extrabold">
+                                    +${item.points}${item.speedBonus ? "⚡" : ""}
                                   </span>`}
                             </div>
                           </div>
                           ${canChallengeLatest ? `
-                            <div class="flex justify-end pt-0.5">
+                            <div class="flex items-center justify-between gap-2 pt-0.5">
+                              <span class="text-[10px] opacity-70 truncate">${escapeHtml(item.playerName || "Player")}</span>
                               <button type="button" data-action="wc-challenge-word"
-                                class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100 transition-colors">
+                                class="wc-challenge-btn inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 hover:bg-amber-100 transition-colors shrink-0">
                                 ⚠️ Challenge / തെറ്റായ വാക്ക്
                               </button>
                             </div>` : ""}
