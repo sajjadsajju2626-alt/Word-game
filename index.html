@@ -9291,7 +9291,8 @@
         ];
 
         function normalizeQbQuestionsPerPlayer(val) {
-          return Number(val) === 2 ? 2 : 1;
+          const n = Number(val);
+          return n === 2 || n === 5 || n === 10 ? n : 1;
         }
 
         function normalizeQbAnswerSeconds(val) {
@@ -9300,7 +9301,8 @@
         }
 
         function normalizeQbWriteSeconds(val) {
-          return Number(val) === 90 ? 90 : 60;
+          const n = Number(val);
+          return n === 90 || n === 120 ? n : 60;
         }
 
         function normalizeQbBotCount(val) {
@@ -9315,6 +9317,11 @@
             correctIndex: 0,
             starterId: "",
           };
+        }
+
+        function createEmptyQbDrafts(count = 10) {
+          const len = Math.max(1, Math.min(10, Number(count) || 10));
+          return Array.from({ length: len }, () => createEmptyQbDraft());
         }
 
         function createInitialQbState(questionsPerPlayer = 1, answerSeconds = 20, writeSeconds = 60) {
@@ -9693,12 +9700,12 @@
           ctBrushColor: "#0f172a",
           ctBrushSize: "medium",
           // Quiz Battle (ക്വിസ് മാസ്റ്റർ) settings & active match state
-          qbQuestionsPerPlayer: 1, // 1 | 2
+          qbQuestionsPerPlayer: 1, // 1 | 2 | 5 | 10
           qbAnswerSeconds: 20, // 15 | 20 | 30
-          qbWriteSeconds: 60, // 60 | 90
+          qbWriteSeconds: 60, // 60 | 90 | 120
           qbBotCount: 3, // 2 | 3 | 4
           qb: createInitialQbState(1, 20, 60),
-          qbDrafts: [createEmptyQbDraft(), createEmptyQbDraft()],
+          qbDrafts: createEmptyQbDrafts(10),
           qbActiveDraftSlot: 0,
           qbStarterCursor: 0,
           qbError: "",
@@ -10617,9 +10624,9 @@
             if ([30, 45, 60].includes(Number(saved.ctWriteSeconds))) state.ctWriteSeconds = normalizeCtWriteSeconds(saved.ctWriteSeconds);
             if (saved.ctSceneDeck) state.ctSceneDeck = normalizeCtSceneDeck(saved.ctSceneDeck);
             if ([3, 4].includes(Number(saved.ctBotCount))) state.ctBotCount = normalizeCtBotCount(saved.ctBotCount);
-            if ([1, 2].includes(Number(saved.qbQuestionsPerPlayer))) state.qbQuestionsPerPlayer = normalizeQbQuestionsPerPlayer(saved.qbQuestionsPerPlayer);
+            if ([1, 2, 5, 10].includes(Number(saved.qbQuestionsPerPlayer))) state.qbQuestionsPerPlayer = normalizeQbQuestionsPerPlayer(saved.qbQuestionsPerPlayer);
             if ([15, 20, 30].includes(Number(saved.qbAnswerSeconds))) state.qbAnswerSeconds = normalizeQbAnswerSeconds(saved.qbAnswerSeconds);
-            if ([60, 90].includes(Number(saved.qbWriteSeconds))) state.qbWriteSeconds = normalizeQbWriteSeconds(saved.qbWriteSeconds);
+            if ([60, 90, 120].includes(Number(saved.qbWriteSeconds))) state.qbWriteSeconds = normalizeQbWriteSeconds(saved.qbWriteSeconds);
             if ([2, 3, 4].includes(Number(saved.qbBotCount))) state.qbBotCount = normalizeQbBotCount(saved.qbBotCount);
           }
 
@@ -10822,7 +10829,7 @@
                 writeSeconds: restoredWrite,
                 lastStageSfxKey: "",
               };
-              state.qbDrafts = [createEmptyQbDraft(), createEmptyQbDraft()];
+              state.qbDrafts = createEmptyQbDrafts(10);
               state.qbActiveDraftSlot = 0;
               state.qbError = "";
               state.qbLocalBetOn = false;
@@ -11638,7 +11645,7 @@
                 state.qbLocalFreezeUntil = 0;
                 state.qbLocalFreezeUsedQ = -1;
                 if (state.qb.stage === "writing") {
-                  state.qbDrafts = [createEmptyQbDraft(), createEmptyQbDraft()];
+                  state.qbDrafts = createEmptyQbDrafts(10);
                   state.qbActiveDraftSlot = 0;
                 }
                 if (!wasResumingOnline) {
@@ -14282,7 +14289,7 @@
           state.ctScoresModalOpen = false;
           resetLocalCtDoodleBuffer();
           state.qb = createInitialQbState(state.qbQuestionsPerPlayer, state.qbAnswerSeconds, state.qbWriteSeconds);
-          state.qbDrafts = [createEmptyQbDraft(), createEmptyQbDraft()];
+          state.qbDrafts = createEmptyQbDrafts(10);
           state.qbActiveDraftSlot = 0;
           state.qbError = "";
           state.qbScoresModalOpen = false;
@@ -14384,7 +14391,7 @@
           state.ctScoresModalOpen = false;
           resetLocalCtDoodleBuffer();
           state.qb = createInitialQbState(state.qbQuestionsPerPlayer, state.qbAnswerSeconds, state.qbWriteSeconds);
-          state.qbDrafts = [createEmptyQbDraft(), createEmptyQbDraft()];
+          state.qbDrafts = createEmptyQbDrafts(10);
           state.qbActiveDraftSlot = 0;
           state.qbError = "";
           state.qbScoresModalOpen = false;
@@ -26821,13 +26828,24 @@
           );
         }
 
+        function formatQbTimerLabel(remSec) {
+          const s = Math.max(0, Math.floor(Number(remSec) || 0));
+          if (s >= 60) {
+            const mins = Math.floor(s / 60);
+            const secs = String(s % 60).padStart(2, "0");
+            return `${mins}m ${secs}s`;
+          }
+          return `${s}s`;
+        }
+
         function updateQbTimerDomOnly() {
           const qb = state.qb;
           const el = document.getElementById("qb-timer-pill");
           if (!qb || !el) return;
           const rem = getQbRemainingSeconds(qb);
           const frozen = isQbFreezeActiveNow(qb);
-          el.textContent = frozen ? `❄️ FROZEN (${rem}s)` : `⏱️ ${rem}s`;
+          const timeText = qb.stage === "writing" ? formatQbTimerLabel(rem) : `${rem}s`;
+          el.textContent = frozen ? `❄️ FROZEN (${rem}s)` : `⏱️ ${timeText}`;
           el.classList.remove("qb-timer-normal", "qb-timer-urgent", "qb-timer-frozen");
           if (frozen) el.classList.add("qb-timer-frozen");
           else if (rem <= 5) el.classList.add("qb-timer-urgent");
@@ -26948,7 +26966,7 @@
           state.mode = "solo";
           state.gameType = "quiz_battle";
           state.activePlayers = players;
-          state.qbDrafts = [createEmptyQbDraft(), createEmptyQbDraft()];
+          state.qbDrafts = createEmptyQbDrafts(10);
           state.qbActiveDraftSlot = 0;
           state.qbStarterCursor = Math.floor(Math.random() * QB_STARTER_QUESTIONS.length);
           state.qbError = "";
@@ -26963,10 +26981,11 @@
           qbDisputeKey = "";
           qbLocalFrozenSecSnapshot = 0;
 
+          const totalWriteSec = writeSec * qpp;
           state.qb = {
             ...createInitialQbState(qpp, ansSec, writeSec),
             stage: "writing",
-            stageEndsAt: Date.now() + writeSec * 1000,
+            stageEndsAt: Date.now() + totalWriteSec * 1000,
             players,
             lifelinesUsed,
             scores,
@@ -27035,10 +27054,11 @@
             lifelinesUsed[p.id] = { fiftyFifty: false, freeze: false, freezeQIndex: -1 };
           });
 
+          const totalWriteSec = writeSec * qpp;
           const payload = {
             ...createInitialQbState(qpp, ansSec, writeSec),
             stage: "writing",
-            stageEndsAt: Date.now() + writeSec * 1000,
+            stageEndsAt: Date.now() + totalWriteSec * 1000,
             lifelinesUsed,
             scores,
             correctCounts,
@@ -27058,7 +27078,9 @@
         }
 
         function setQbDraftSlot(slotIdx) {
-          const idx = Number(slotIdx) === 1 ? 1 : 0;
+          const qpp = state.qb ? normalizeQbQuestionsPerPlayer(state.qb.questionsPerPlayer) : 10;
+          const parsed = Math.floor(Number(slotIdx) || 0);
+          const idx = Math.max(0, Math.min(qpp - 1, parsed));
           state.qbActiveDraftSlot = idx;
           state.qbError = "";
           soundFx.playPop();
@@ -27067,14 +27089,21 @@
 
         function applyQbRandomStarter() {
           if (state.phase !== "qb_playing" || !state.qb || state.qb.stage !== "writing") return;
-          const slot = state.qbActiveDraftSlot === 1 ? 1 : 0;
-          const otherSlot = slot === 0 ? 1 : 0;
-          const otherId = state.qbDrafts[otherSlot] ? state.qbDrafts[otherSlot].starterId : "";
+          const qpp = normalizeQbQuestionsPerPlayer(state.qb.questionsPerPlayer);
+          const slot = Math.max(0, Math.min(qpp - 1, Math.floor(Number(state.qbActiveDraftSlot) || 0)));
+          const usedStarterIds = new Set(
+            (state.qbDrafts || []).slice(0, qpp).map((d, i) => (i !== slot && d ? d.starterId : "")).filter(Boolean)
+          );
           let idx = Number(state.qbStarterCursor || 0) % QB_STARTER_QUESTIONS.length;
           let picked = QB_STARTER_QUESTIONS[idx];
-          if (picked.id === otherId) {
-            idx = (idx + 1) % QB_STARTER_QUESTIONS.length;
-            picked = QB_STARTER_QUESTIONS[idx];
+          for (let step = 0; step < QB_STARTER_QUESTIONS.length; step += 1) {
+            const candIdx = (idx + step) % QB_STARTER_QUESTIONS.length;
+            const cand = QB_STARTER_QUESTIONS[candIdx];
+            if (!usedStarterIds.has(cand.id)) {
+              idx = candIdx;
+              picked = cand;
+              break;
+            }
           }
           state.qbStarterCursor = (idx + 1) % QB_STARTER_QUESTIONS.length;
           state.qbDrafts[slot] = {
@@ -27932,7 +27961,7 @@
 
           if (stage === "writing") {
             const alreadySubmitted = hasQbPlayerSubmittedQuestions(qb, myId);
-            const activeSlot = state.qbActiveDraftSlot === 1 && qpp === 2 ? 1 : 0;
+            const activeSlot = Math.max(0, Math.min(qpp - 1, Math.floor(Number(state.qbActiveDraftSlot) || 0)));
             const draft = state.qbDrafts[activeSlot] || createEmptyQbDraft();
             const submittedCount = players.filter((p) => hasQbPlayerSubmittedQuestions(qb, p.id)).length;
 
@@ -27942,7 +27971,7 @@
                   <div>
                     <p class="text-[11px] font-bold uppercase tracking-wider text-sky-700">Phase 1 · ചോദ്യ നിർമ്മാണം</p>
                     <h2 class="font-display text-base sm:text-lg font-extrabold text-slate-900">
-                      Create ${qpp === 2 ? "2 Questions" : "Your Quiz Question"}
+                      Create ${qpp > 1 ? `${qpp} Questions` : "Your Quiz Question"}
                     </h2>
                   </div>
                   <div class="flex items-center gap-2">
@@ -27950,7 +27979,7 @@
                       ${submittedCount} / ${players.length} Ready
                     </span>
                     <span id="qb-timer-pill" class="rounded-full px-2.5 py-1 font-mono-tabular text-xs font-extrabold ${timerCls}">
-                      ⏱️ ${rem}s
+                      ⏱️ ${formatQbTimerLabel(rem)}
                     </span>
                   </div>
                 </div>
@@ -27958,7 +27987,7 @@
                 ${alreadySubmitted ? `
                   <div class="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 text-center space-y-2">
                     <div class="text-2xl">✅</div>
-                    <p class="text-sm font-extrabold text-emerald-900">Your ${qpp === 2 ? "questions are" : "question is"} locked in!</p>
+                    <p class="text-sm font-extrabold text-emerald-900">Your ${qpp > 1 ? "questions are" : "question is"} locked in!</p>
                     <p class="text-xs text-emerald-800">Waiting for other players to finish writing... (${submittedCount}/${players.length})</p>
                     <div class="flex flex-wrap items-center justify-center gap-1.5 pt-1">
                       ${players.map((p) => {
@@ -27973,15 +28002,15 @@
                     </div>
                   </div>
                 ` : `
-                  ${qpp === 2 ? `
-                    <div class="grid grid-cols-2 gap-2">
-                      ${[0, 1].map((slot) => {
+                  ${qpp > 1 ? `
+                    <div class="grid ${qpp === 2 ? "grid-cols-2" : "grid-cols-5"} gap-1.5">
+                      ${Array.from({ length: qpp }, (_, slot) => {
                         const active = activeSlot === slot;
                         const slotValid = validateQbDraft(state.qbDrafts[slot]).valid;
                         return `
                           <button type="button" data-action="qb-select-slot" data-slot="${slot}"
-                            class="rounded-xl border px-3 py-2 text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${active ? "border-sky-500 bg-sky-600 text-white shadow-sm" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"}">
-                            <span>Question ${slot + 1}</span>
+                            class="rounded-xl border px-2 py-2 text-xs font-extrabold transition flex items-center justify-center gap-1 ${active ? "border-sky-500 bg-sky-600 text-white shadow-sm" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"}">
+                            <span>${qpp === 2 ? `Question ${slot + 1}` : `Q${slot + 1}`}</span>
                             <span>${slotValid ? "✓" : ""}</span>
                           </button>`;
                       }).join("")}
@@ -27991,7 +28020,7 @@
                   <form id="qb-write-form" class="space-y-3" novalidate>
                     <div class="flex items-center justify-between gap-2">
                       <label for="qb-q-text" class="text-xs font-extrabold text-slate-700">
-                        Question ${qpp === 2 ? `#${activeSlot + 1}` : ""} · ചോദ്യം
+                        Question ${qpp > 1 ? `#${activeSlot + 1}` : ""} · ചോദ്യം
                       </label>
                       <button type="button" data-action="qb-random-starter"
                         class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100">
@@ -28034,7 +28063,7 @@
 
                     <button type="submit"
                       class="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-sky-700 active:scale-[0.99] transition">
-                      Lock In ${qpp === 2 ? "Both Questions" : "Question"} · സമർപ്പിക്കുക ✓
+                      Lock In ${qpp === 1 ? "Question" : qpp === 2 ? "Both Questions" : `All ${qpp} Questions`} · സമർപ്പിക്കുക ✓
                     </button>
                   </form>
                 `}
@@ -29214,16 +29243,16 @@
                 <div class="space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <span class="block text-xs font-semibold text-slate-600">Questions per Player · ഒരാൾക്ക് എത്ര ചോദ്യം</span>
-                    <span class="font-mono-tabular text-[11px] font-semibold text-sky-700">${activeQbQpp} Question${activeQbQpp === 2 ? "s" : ""}</span>
+                    <span class="font-mono-tabular text-[11px] font-semibold text-sky-700">${activeQbQpp} Question${activeQbQpp > 1 ? "s" : ""}</span>
                   </div>
-                  <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select questions per player">
-                    ${[1, 2].map((cnt) => `
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select questions per player">
+                    ${[1, 2, 5, 10].map((cnt) => `
                       <button type="button" data-action="set-qb-qcount" data-count="${cnt}"
                         aria-pressed="${activeQbQpp === cnt}"
-                        class="rounded-md py-2.5 font-mono-tabular text-xs font-bold transition-colors ${
+                        class="rounded-md px-2 py-2.5 font-mono-tabular text-xs font-bold transition-colors whitespace-nowrap ${
                           activeQbQpp === cnt ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
                         }">
-                        ${cnt} Question${cnt === 2 ? "s" : " ★"}
+                        ${cnt} Question${cnt === 1 ? " ★" : "s"}
                       </button>`).join("")}
                   </div>
                 </div>
@@ -29247,17 +29276,17 @@
 
                 <div class="space-y-2 border-t border-slate-100 pt-4">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="block text-xs font-semibold text-slate-600">Writing Timer · ചോദ്യം എഴുതാൻ</span>
-                    <span class="font-mono-tabular text-[11px] font-semibold text-sky-700">${activeQbWriteSec}s</span>
+                    <span class="block text-xs font-semibold text-slate-600">Writing Timer (Per Question) · ഒരു ചോദ്യം എഴുതാൻ</span>
+                    <span class="font-mono-tabular text-[11px] font-semibold text-sky-700">${activeQbWriteSec === 120 ? "120s (2 min)" : `${activeQbWriteSec}s`}${activeQbQpp > 1 ? ` · Total ${formatQbTimerLabel(activeQbWriteSec * activeQbQpp)}` : ""}</span>
                   </div>
-                  <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select Quiz Battle writing timer">
-                    ${[60, 90].map((sec) => `
+                  <div class="grid grid-cols-3 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select Quiz Battle writing timer">
+                    ${[60, 90, 120].map((sec) => `
                       <button type="button" data-action="set-qb-write-sec" data-sec="${sec}"
                         aria-pressed="${activeQbWriteSec === sec}"
-                        class="rounded-md py-2.5 font-mono-tabular text-xs font-bold transition-colors ${
+                        class="rounded-md px-2 py-2.5 font-mono-tabular text-xs font-bold transition-colors whitespace-nowrap ${
                           activeQbWriteSec === sec ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
                         }">
-                        ${sec}s${sec === 60 ? " ★" : ""}
+                        ${sec === 120 ? "120s (2 min)" : `${sec}s${sec === 60 ? " ★" : ""}`}
                       </button>`).join("")}
                   </div>
                 </div>
@@ -30832,9 +30861,9 @@
                           <div class="flex items-center justify-between gap-2">
                             <span class="text-xs font-semibold text-slate-600">Questions / Player</span>
                             <div class="inline-flex gap-1 rounded-lg bg-slate-200/70 p-0.5">
-                              ${[1, 2].map((cnt) => `
+                              ${[1, 2, 5, 10].map((cnt) => `
                                 <button type="button" data-action="lobby-qb-qcount" data-count="${cnt}"
-                                  class="rounded-md px-3 py-1 font-mono-tabular text-xs font-bold ${qbQpp === cnt ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
+                                  class="rounded-md px-2.5 py-1 font-mono-tabular text-xs font-bold ${qbQpp === cnt ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
                                   ${cnt}Q
                                 </button>`).join("")}
                             </div>
@@ -30850,16 +30879,16 @@
                             </div>
                           </div>
                           <div class="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
-                            <span class="text-xs font-semibold text-slate-600">Writing Timer</span>
+                            <span class="text-xs font-semibold text-slate-600">Writing Timer (Per Q)</span>
                             <div class="inline-flex gap-1 rounded-lg bg-slate-200/70 p-0.5">
-                              ${[60, 90].map((sec) => `
+                              ${[60, 90, 120].map((sec) => `
                                 <button type="button" data-action="lobby-qb-write-sec" data-sec="${sec}"
                                   class="rounded-md px-2.5 py-1 font-mono-tabular text-xs font-bold ${qbWriteSec === sec ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
-                                  ${sec}s
+                                  ${sec === 120 ? "120s (2m)" : `${sec}s`}
                                 </button>`).join("")}
                             </div>
                           </div>` : `
-                          <p class="text-xs font-semibold text-slate-700">${qbQpp} Question${qbQpp === 2 ? "s" : ""}/player · ${qbWriteSec}s Write · ${qbAnsSec}s Answer</p>`}
+                          <p class="text-xs font-semibold text-slate-700">${qbQpp} Question${qbQpp > 1 ? "s" : ""}/player · ${qbWriteSec === 120 ? "120s (2 min)" : `${qbWriteSec}s`}/Q Write (${formatQbTimerLabel(qbWriteSec * qbQpp)}) · ${qbAnsSec}s Answer</p>`}
                         ${!qbCanStart ? `
                           <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
                             Waiting for ${2 - players.length} more ${2 - players.length === 1 ? "player" : "players"} to join (2–12 players required).
@@ -43739,13 +43768,13 @@
           }
           if (t.id === "qb-q-text") {
             qbInputComposing = false;
-            const slot = state.qbActiveDraftSlot === 1 ? 1 : 0;
+            const slot = Math.max(0, Math.min(9, Math.floor(Number(state.qbActiveDraftSlot) || 0)));
             if (!state.qbDrafts[slot]) state.qbDrafts[slot] = createEmptyQbDraft();
             state.qbDrafts[slot].text = t.value;
           }
           if (t.id === "qb-opt-0" || t.id === "qb-opt-1" || t.id === "qb-opt-2" || t.id === "qb-opt-3") {
             qbInputComposing = false;
-            const slot = state.qbActiveDraftSlot === 1 ? 1 : 0;
+            const slot = Math.max(0, Math.min(9, Math.floor(Number(state.qbActiveDraftSlot) || 0)));
             const optIdx = Number(t.id.replace("qb-opt-", ""));
             if (!state.qbDrafts[slot]) state.qbDrafts[slot] = createEmptyQbDraft();
             if (!Array.isArray(state.qbDrafts[slot].options)) state.qbDrafts[slot].options = ["", "", "", ""];
@@ -43890,7 +43919,7 @@
             return;
           }
           if (t.id === "qb-q-text") {
-            const slot = state.qbActiveDraftSlot === 1 ? 1 : 0;
+            const slot = Math.max(0, Math.min(9, Math.floor(Number(state.qbActiveDraftSlot) || 0)));
             if (!state.qbDrafts[slot]) state.qbDrafts[slot] = createEmptyQbDraft();
             state.qbDrafts[slot].text = t.value;
             if (state.qbError && t.value.trim().length > 0) {
@@ -43904,7 +43933,7 @@
             return;
           }
           if (t.id === "qb-opt-0" || t.id === "qb-opt-1" || t.id === "qb-opt-2" || t.id === "qb-opt-3") {
-            const slot = state.qbActiveDraftSlot === 1 ? 1 : 0;
+            const slot = Math.max(0, Math.min(9, Math.floor(Number(state.qbActiveDraftSlot) || 0)));
             const optIdx = Number(t.id.replace("qb-opt-", ""));
             if (!state.qbDrafts[slot]) state.qbDrafts[slot] = createEmptyQbDraft();
             if (!Array.isArray(state.qbDrafts[slot].options)) state.qbDrafts[slot].options = ["", "", "", ""];
@@ -44243,7 +44272,7 @@
             applyQbRandomStarter();
           }
           else if (act === "qb-set-correct") {
-            const slot = state.qbActiveDraftSlot === 1 ? 1 : 0;
+            const slot = Math.max(0, Math.min(9, Math.floor(Number(state.qbActiveDraftSlot) || 0)));
             if (!state.qbDrafts[slot]) state.qbDrafts[slot] = createEmptyQbDraft();
             state.qbDrafts[slot].correctIndex = Math.max(0, Math.min(3, Number(btn.dataset.opt || 0)));
             soundFx.playPop();
@@ -45364,7 +45393,7 @@
                 state.ctError = "";
                 state.ctScoresModalOpen = false;
                 resetLocalCtDoodleBuffer();
-                state.qbDrafts = [createEmptyQbDraft(), createEmptyQbDraft()];
+                state.qbDrafts = createEmptyQbDrafts(10);
                 state.qbActiveDraftSlot = 0;
                 state.qbError = "";
                 state.qbScoresModalOpen = false;
