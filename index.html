@@ -1771,6 +1771,104 @@
       html[data-theme="dark"] .ml-pcol-9 { background: rgba(20,184,166,0.22) !important; border-color: #2dd4bf !important; color: #ccfbf1 !important; }
       html[data-theme="dark"] .ml-pcol-10 { background: rgba(217,70,239,0.24) !important; border-color: #e879f9 !important; color: #fae8ff !important; }
       html[data-theme="dark"] .ml-pcol-11 { background: rgba(132,204,22,0.22) !important; border-color: #a3e635 !important; color: #ecfccb !important; }
+      /* Mystery Artist · ആരാണ് വരച്ചത്? (Sub-mode inside Pictionary) */
+      .pic-ma-root {
+        max-width: 100%;
+        overflow-x: hidden;
+        box-sizing: border-box;
+      }
+      .pic-ma-root *, .pic-ma-root *::before, .pic-ma-root *::after {
+        box-sizing: border-box;
+      }
+      .pic-ma-card {
+        background-color: #ffffff;
+        border: 1.5px solid #e2e8f0;
+      }
+      .pic-ma-card-own {
+        background-color: #f5f3ff;
+        border-color: #c4b5fd;
+      }
+      .pic-ma-card-right {
+        background-color: #ecfdf5;
+        border-color: #34d399;
+      }
+      .pic-ma-card-stealth {
+        background-color: #fffbeb;
+        border-color: #f59e0b;
+      }
+      .pic-ma-img-frame {
+        background-color: #ffffff;
+        border: 1px solid #cbd5e1;
+      }
+      .pic-ma-chip {
+        background-color: #f8fafc;
+        border: 1.5px solid #cbd5e1;
+        color: #1e293b;
+        transition: all 0.14s ease;
+      }
+      .pic-ma-chip:hover:not(:disabled) {
+        border-color: #7c3aed;
+        background-color: #f5f3ff;
+      }
+      .pic-ma-chip-selected {
+        background-color: #6d28d9 !important;
+        border-color: #5b21b6 !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 8px rgba(109, 40, 217, 0.28);
+      }
+      .pic-ma-word-banner {
+        background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+        border-color: #c4b5fd;
+      }
+      .pic-ma-status-pill {
+        background-color: #ede9fe;
+        border: 1px solid #c4b5fd;
+        color: #4c1d95;
+      }
+      html[data-theme="dark"] .pic-ma-card {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .pic-ma-card-own {
+        background-color: rgba(109, 40, 217, 0.22) !important;
+        border-color: #a78bfa !important;
+      }
+      html[data-theme="dark"] .pic-ma-card-right {
+        background-color: rgba(16, 185, 129, 0.18) !important;
+        border-color: #34d399 !important;
+      }
+      html[data-theme="dark"] .pic-ma-card-stealth {
+        background-color: rgba(245, 158, 11, 0.18) !important;
+        border-color: #fbbf24 !important;
+      }
+      html[data-theme="dark"] .pic-ma-img-frame {
+        background-color: #ffffff !important;
+        border-color: #475569 !important;
+      }
+      html[data-theme="dark"] .pic-ma-chip {
+        background-color: #0f172a !important;
+        border-color: #475569 !important;
+        color: #e2e8f0 !important;
+      }
+      html[data-theme="dark"] .pic-ma-chip:hover:not(:disabled) {
+        border-color: #a78bfa !important;
+        background-color: #2e1065 !important;
+      }
+      html[data-theme="dark"] .pic-ma-chip-selected {
+        background-color: #7c3aed !important;
+        border-color: #c4b5fd !important;
+        color: #ffffff !important;
+      }
+      html[data-theme="dark"] .pic-ma-word-banner {
+        background: linear-gradient(135deg, rgba(91, 33, 182, 0.35) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
+        border-color: #7c3aed !important;
+      }
+      html[data-theme="dark"] .pic-ma-status-pill {
+        background-color: rgba(124, 58, 237, 0.28) !important;
+        border-color: #a78bfa !important;
+        color: #ede9fe !important;
+      }
     </style>
     <script>
       (function () {
@@ -3116,6 +3214,15 @@
         function normalizePicWordLang(v) {
           return v === "english" || v === "malayalam" ? v : "bilingual";
         }
+        const PIC_MYSTERY_GUESS_POINTS = 50;
+        const PIC_MYSTERY_STEALTH_BONUS_POINTS = 50;
+        function normalizePicSubMode(v) {
+          return v === "mystery" ? "mystery" : "classic";
+        }
+        function normalizePicMysteryDrawSeconds(v) {
+          const n = Number(v);
+          return n === 30 || n === 60 ? n : 45;
+        }
 
         // 215 curated easy-to-draw everyday objects (Malayalam + English + Manglish + aliases)
         const PICTIONARY_WORD_BANK = [
@@ -4237,6 +4344,16 @@
             winners: {},
             lastStageSfxKey: "",
             lastGuessCountSfxKey: "",
+            // Mystery Artist sub-mode fields
+            subMode: "classic", // classic | mystery
+            mysteryDrawSeconds: 45, // 30 | 45 | 60
+            mysteryRoundIndex: 0,
+            mysteryStage: "drawing", // drawing | guessing | reveal
+            mysteryStageEndsAt: 0,
+            mysteryRounds: {},
+            mysteryLocalStrokes: [],
+            mysteryLocalSubmitted: false,
+            mysteryStats: {}, // playerId -> { rightGuesses, stealthBonuses }
           };
         }
 
@@ -10511,6 +10628,8 @@
           // Pictionary / Skribbl (വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ) settings & active match state
           picTotalRounds: 2, // 2 | 3
           picDrawSeconds: 60, // 45 | 60 | 90
+          picMysteryDrawSeconds: 45, // 30 | 45 | 60
+          picSubMode: "classic", // classic | mystery
           picWordLang: "bilingual", // bilingual | english | malayalam
           picBotCount: 3, // 2 | 3
           pic: createInitialPicState(2, 60, "bilingual"),
@@ -11323,6 +11442,8 @@
               imp: state.gameType === "imposter" ? state.imp : null,
               picTotalRounds: normalizePicTotalRounds(state.picTotalRounds),
               picDrawSeconds: normalizePicDrawSeconds(state.picDrawSeconds),
+              picMysteryDrawSeconds: normalizePicMysteryDrawSeconds(state.picMysteryDrawSeconds),
+              picSubMode: normalizePicSubMode(state.picSubMode),
               picWordLang: normalizePicWordLang(state.picWordLang),
               picBotCount: state.picBotCount === 2 ? 2 : 3,
               pic: state.gameType === "pictionary" ? state.pic : null,
@@ -11500,6 +11621,8 @@
             if ([3, 4].includes(Number(saved.impBotCount))) state.impBotCount = Number(saved.impBotCount);
             if ([2, 3].includes(Number(saved.picTotalRounds))) state.picTotalRounds = normalizePicTotalRounds(saved.picTotalRounds);
             if ([45, 60, 90].includes(Number(saved.picDrawSeconds))) state.picDrawSeconds = normalizePicDrawSeconds(saved.picDrawSeconds);
+            if ([30, 45, 60].includes(Number(saved.picMysteryDrawSeconds))) state.picMysteryDrawSeconds = normalizePicMysteryDrawSeconds(saved.picMysteryDrawSeconds);
+            if (saved.picSubMode) state.picSubMode = normalizePicSubMode(saved.picSubMode);
             if (saved.picWordLang) state.picWordLang = normalizePicWordLang(saved.picWordLang);
             if ([2, 3].includes(Number(saved.picBotCount))) state.picBotCount = Number(saved.picBotCount);
             if ([1, 2].includes(Number(saved.ttTotalRounds))) state.ttTotalRounds = normalizeTtTotalRounds(saved.ttTotalRounds);
@@ -11599,14 +11722,20 @@
               const restoredRounds = normalizePicTotalRounds(saved.pic.totalRounds || state.picTotalRounds);
               const restoredSec = normalizePicDrawSeconds(saved.pic.drawSeconds || state.picDrawSeconds);
               const restoredLang = normalizePicWordLang(saved.pic.wordLang || state.picWordLang);
+              const restoredSub = normalizePicSubMode(saved.pic.subMode || state.picSubMode);
+              const restoredMaSec = normalizePicMysteryDrawSeconds(saved.pic.mysteryDrawSeconds || state.picMysteryDrawSeconds);
               state.picTotalRounds = restoredRounds;
               state.picDrawSeconds = restoredSec;
+              state.picMysteryDrawSeconds = restoredMaSec;
+              state.picSubMode = restoredSub;
               state.picWordLang = restoredLang;
               state.pic = {
                 ...createInitialPicState(restoredRounds, restoredSec, restoredLang),
                 ...saved.pic,
                 totalRounds: restoredRounds,
                 drawSeconds: restoredSec,
+                mysteryDrawSeconds: restoredMaSec,
+                subMode: restoredSub,
                 wordLang: restoredLang,
                 lastStageSfxKey: "",
               };
@@ -11851,21 +11980,31 @@
             const restoredRounds = normalizePicTotalRounds(saved.pic.totalRounds || state.picTotalRounds);
             const restoredSec = normalizePicDrawSeconds(saved.pic.drawSeconds || state.picDrawSeconds);
             const restoredLang = normalizePicWordLang(saved.pic.wordLang || state.picWordLang);
+            const restoredSub = normalizePicSubMode(saved.pic.subMode || state.picSubMode);
+            const restoredMaSec = normalizePicMysteryDrawSeconds(saved.pic.mysteryDrawSeconds || state.picMysteryDrawSeconds);
             state.picTotalRounds = restoredRounds;
             state.picDrawSeconds = restoredSec;
+            state.picMysteryDrawSeconds = restoredMaSec;
+            state.picSubMode = restoredSub;
             state.picWordLang = restoredLang;
             state.pic = {
               ...createInitialPicState(restoredRounds, restoredSec, restoredLang),
               ...saved.pic,
               totalRounds: restoredRounds,
               drawSeconds: restoredSec,
+              mysteryDrawSeconds: restoredMaSec,
+              subMode: restoredSub,
               wordLang: restoredLang,
             };
             state.activePlayers = Array.isArray(saved.activePlayers) ? saved.activePlayers : [];
             state.phase = saved.phase;
             if (state.phase === "pic_playing") {
               startPicTimerLoop();
-              maybeSchedulePicBotBehavior();
+              if (restoredSub === "mystery") {
+                maybeSchedulePicMysteryBotBehavior();
+              } else {
+                maybeSchedulePicBotBehavior();
+              }
             }
             return;
           }
@@ -13655,10 +13794,123 @@
             const picDoc = incoming.pictionary && typeof incoming.pictionary === "object" ? incoming.pictionary : {};
             const totalR = normalizePicTotalRounds(picDoc.totalRounds || state.picTotalRounds);
             const drawSec = normalizePicDrawSeconds(picDoc.drawSeconds || state.picDrawSeconds);
+            const mysteryDrawSec = normalizePicMysteryDrawSeconds(picDoc.mysteryDrawSeconds || state.picMysteryDrawSeconds);
+            const subMode = normalizePicSubMode(picDoc.subMode || state.picSubMode);
             const wordLang = normalizePicWordLang(picDoc.wordLang || state.picWordLang);
             state.picTotalRounds = totalR;
             state.picDrawSeconds = drawSec;
+            state.picMysteryDrawSeconds = mysteryDrawSec;
+            state.picSubMode = subMode;
             state.picWordLang = wordLang;
+
+            // ---- Mystery Artist Sub-Mode Sync Branch ----
+            if (subMode === "mystery") {
+              const prevMaRound = prevPic ? Number(prevPic.mysteryRoundIndex ?? -1) : -1;
+              const prevMaStage = prevPic ? (prevPic.mysteryStage || "") : "";
+              const incomingMaRoundIdx = Math.max(0, Number(picDoc.mysteryRoundIndex || 0));
+              const incomingMaStage = picDoc.mysteryStage || "drawing";
+              const incomingMaRounds = picDoc.mysteryRounds && typeof picDoc.mysteryRounds === "object" ? picDoc.mysteryRounds : {};
+              const currMaRound = incomingMaRounds[incomingMaRoundIdx] || incomingMaRounds[String(incomingMaRoundIdx)] || {};
+              const maStageKey = `${roomCode}:MA:R${incomingMaRoundIdx}:${incomingMaStage}`;
+              const maStageChanged = state.pic.lastStageSfxKey !== maStageKey;
+
+              state.pic.subMode = "mystery";
+              state.pic.totalRounds = totalR;
+              state.pic.drawSeconds = drawSec;
+              state.pic.mysteryDrawSeconds = mysteryDrawSec;
+              state.pic.wordLang = wordLang;
+              state.pic.round = incomingMaRoundIdx + 1;
+              state.pic.mysteryRoundIndex = incomingMaRoundIdx;
+              state.pic.mysteryStage = incomingMaStage;
+              state.pic.mysteryStageEndsAt = Number(picDoc.mysteryStageEndsAt || currMaRound.stageEndsAt || 0);
+              state.pic.mysteryRounds = incomingMaRounds;
+              state.pic.mysteryStats = picDoc.mysteryStats && typeof picDoc.mysteryStats === "object" ? { ...picDoc.mysteryStats } : {};
+              state.pic.scores = picDoc.scores && typeof picDoc.scores === "object" ? { ...picDoc.scores } : {};
+              state.pic.turnHistory = Array.isArray(picDoc.turnHistory) ? picDoc.turnHistory : [];
+              state.pic.usedPictionaryWords = Array.isArray(picDoc.usedPictionaryWords)
+                ? picDoc.usedPictionaryWords
+                : loadPersistedPicUsedWords();
+              if (Array.isArray(picDoc.usedPictionaryWords)) {
+                savePersistedPicUsedWords(picDoc.usedPictionaryWords);
+              }
+              state.pic.winnerIds = Array.isArray(picDoc.winnerIds) ? picDoc.winnerIds : [];
+              state.pic.winners = picDoc.winners && typeof picDoc.winners === "object" ? picDoc.winners : {};
+
+              const myDrawingExists = Boolean(currMaRound.drawings && currMaRound.drawings[activeId]);
+              if (incoming.phase === "pic_playing") {
+                if (maStageChanged) {
+                  state.pic.lastStageSfxKey = maStageKey;
+                  if (incomingMaStage === "drawing") {
+                    state.pic.mysteryLocalStrokes = [];
+                    state.pic.mysteryLocalSubmitted = myDrawingExists;
+                    state.pic.strokes = [];
+                    state.picScoresModalOpen = false;
+                    resetPicActiveStrokeState();
+                    window.scrollTo(0, 0);
+                    if (!wasResumingOnline) soundFx.playPicWordPick();
+                  } else if (incomingMaStage === "guessing") {
+                    resetPicActiveStrokeState();
+                    state.pic.mysteryLocalSubmitted = true;
+                    window.scrollTo(0, 0);
+                    if (!wasResumingOnline) soundFx.playPicTurnEnd();
+                  } else if (incomingMaStage === "reveal") {
+                    resetPicActiveStrokeState();
+                    window.scrollTo(0, 0);
+                    if (!wasResumingOnline) {
+                      soundFx.playVictory();
+                      triggerPicMysteryConfetti();
+                    }
+                  }
+                } else {
+                  state.pic.mysteryLocalSubmitted = myDrawingExists || Boolean(state.pic.mysteryLocalSubmitted && prevMaRound === incomingMaRoundIdx);
+                }
+
+                // Host auto-advances from drawing -> guessing when all active players submitted
+                if (incoming.hostId === activeId && incomingMaStage === "drawing") {
+                  maybeAdvanceOnlinePicMysteryToGuessing(roomCode, incoming);
+                }
+
+                startPicTimerLoop();
+
+                // Protect active canvas while drawing in Mystery Artist mode — update progress pill surgically instead of re-rendering!
+                if (
+                  prevPhase === "pic_playing" &&
+                  !maStageChanged &&
+                  prevMaRound === incomingMaRoundIdx &&
+                  prevMaStage === "drawing" &&
+                  incomingMaStage === "drawing" &&
+                  !myDrawingExists &&
+                  Boolean(document.getElementById("pic-canvas"))
+                ) {
+                  updatePicMysteryDrawingProgressDom(incoming);
+                  saveGameState();
+                  return;
+                }
+              } else {
+                stopPicTimers();
+                if (incoming.phase === "gameover" && prevPhase !== "gameover") {
+                  soundFx.playVictory();
+                  triggerHaptic([40, 40, 80]);
+                }
+              }
+
+              if (incoming.phase === "lobby" && incoming.recentReactions && typeof incoming.recentReactions === "object") {
+                const nowMs = Date.now();
+                for (const entry of Object.values(incoming.recentReactions)) {
+                  if (!entry || !entry.id || seenLobbyReactionIds.has(entry.id)) continue;
+                  seenLobbyReactionIds.add(entry.id);
+                  const age = nowMs - (entry.createdAt || 0);
+                  if ((prevPhase === "lobby" && age < 15000) || (prevPhase !== "lobby" && age < 4000)) {
+                    spawnFloatingReaction(entry.emoji || "🔥", entry.senderName || "");
+                  }
+                }
+              }
+              saveGameState();
+              render();
+              return;
+            }
+            state.pic.subMode = "classic";
+            state.pic.mysteryDrawSeconds = mysteryDrawSec;
 
             const prevStrokesLen = prevPic && Array.isArray(prevPic.strokes) ? prevPic.strokes.length : 0;
             const prevChatLen = prevPic && Array.isArray(prevPic.chatMessages) ? prevPic.chatMessages.length : 0;
@@ -14641,8 +14893,10 @@
             impWinners: {},
             // Pictionary / Skribbl room fields (stored cleanly inside room.pictionary)
             pictionary: {
+              subMode: normalizePicSubMode(state.picSubMode),
               totalRounds: normalizePicTotalRounds(state.picTotalRounds),
               drawSeconds: normalizePicDrawSeconds(state.picDrawSeconds),
+              mysteryDrawSeconds: normalizePicMysteryDrawSeconds(state.picMysteryDrawSeconds),
               wordLang: normalizePicWordLang(state.picWordLang),
               round: 0,
               turnIndex: 0,
@@ -14667,6 +14921,11 @@
               usedPictionaryWords: loadPersistedPicUsedWords(),
               winnerIds: [],
               winners: {},
+              mysteryRoundIndex: 0,
+              mysteryStage: "drawing",
+              mysteryStageEndsAt: 0,
+              mysteryRounds: {},
+              mysteryStats: {},
             },
             // Two Truths & One Lie room fields (stored cleanly inside room.twoTruths)
             twoTruths: {
@@ -19023,17 +19282,24 @@
           render();
         }
 
-        function buildPicStandingsList(players, scoresMap, turnHistory = []) {
+        function buildPicStandingsList(players, scoresMap, turnHistory = [], mysteryStats = null, isMysteryMode = false) {
           const list = (Array.isArray(players) ? players : []).map((p, idx) => {
             const pid = String(p.id || p.playerId || "");
             const score = Number((scoresMap && scoresMap[pid]) || 0);
             let correctGuesses = 0;
             let drawnCount = 0;
-            (Array.isArray(turnHistory) ? turnHistory : []).forEach((th) => {
-              if (!th) return;
-              if (th.drawerId === pid) drawnCount += 1;
-              else if (th.turnPoints && Number(th.turnPoints[pid] || 0) > 0) correctGuesses += 1;
-            });
+            let stealthBonuses = 0;
+            if (isMysteryMode && mysteryStats && mysteryStats[pid]) {
+              correctGuesses = Number(mysteryStats[pid].rightGuesses || 0);
+              stealthBonuses = Number(mysteryStats[pid].stealthBonuses || 0);
+              drawnCount = (Array.isArray(turnHistory) ? turnHistory : []).filter((th) => th && th.isMysteryArtist).length;
+            } else {
+              (Array.isArray(turnHistory) ? turnHistory : []).forEach((th) => {
+                if (!th) return;
+                if (th.drawerId === pid) drawnCount += 1;
+                else if (th.turnPoints && Number(th.turnPoints[pid] || 0) > 0) correctGuesses += 1;
+              });
+            }
             return {
               playerId: pid,
               playerName: p.name || "Player",
@@ -19042,6 +19308,7 @@
               totalScore: score,
               correctGuesses,
               drawnCount,
+              stealthBonuses,
             };
           });
           list.sort((a, b) => {
@@ -19137,7 +19404,17 @@
           ];
         }
 
+        function isPicMysteryActive() {
+          if (state.mode === "online" && state.room && state.room.pictionary) {
+            return normalizePicSubMode(state.room.pictionary.subMode) === "mystery";
+          }
+          return normalizePicSubMode((state.pic && state.pic.subMode) || state.picSubMode) === "mystery";
+        }
+
         function getActivePicStrokes() {
+          if (isPicMysteryActive()) {
+            return Array.isArray(state.pic.mysteryLocalStrokes) ? state.pic.mysteryLocalStrokes : [];
+          }
           if (picIsDrawing || picActiveStroke) {
             return Array.isArray(state.pic.strokes) ? state.pic.strokes : [];
           }
@@ -19152,6 +19429,14 @@
         function canLocalUserDrawNow() {
           if (state.phase !== "pic_playing") return false;
           const myId = getLocalPicPlayerId();
+          if (isPicMysteryActive()) {
+            const pDoc = state.mode === "online" && state.room && state.room.pictionary ? state.room.pictionary : state.pic;
+            const stageNow = pDoc.mysteryStage || "drawing";
+            const roundIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+            const rObj = pDoc.mysteryRounds && (pDoc.mysteryRounds[roundIdx] || pDoc.mysteryRounds[String(roundIdx)]);
+            const alreadySaved = Boolean(rObj && rObj.drawings && rObj.drawings[myId]);
+            return stageNow === "drawing" && !state.pic.mysteryLocalSubmitted && !alreadySaved;
+          }
           if (state.mode === "online" && state.room && state.room.pictionary) {
             const isCurrentDrawer = Boolean(
               state.room?.pictionary?.drawerId && state.room.pictionary.drawerId === localPlayerId
@@ -19166,6 +19451,20 @@
             (st) => st && Array.isArray(st.pts) && st.pts.length >= 2
           );
           if (validBatch.length === 0) return;
+
+          if (isPicMysteryActive()) {
+            state.pic.mysteryLocalStrokes = [
+              ...(Array.isArray(state.pic.mysteryLocalStrokes) ? state.pic.mysteryLocalStrokes : []),
+              ...validBatch,
+            ];
+            const canvasEl = document.getElementById("pic-canvas");
+            renderPicStrokesToCanvas(canvasEl, state.pic.mysteryLocalStrokes, null);
+            const undoBtn = document.querySelector('[data-action="pic-undo"]');
+            if (undoBtn) undoBtn.disabled = false;
+            const clearBtn = document.querySelector('[data-action="pic-clear"]');
+            if (clearBtn) clearBtn.disabled = false;
+            return;
+          }
 
           if (state.mode === "online" && state.room) {
             const roomCode = state.room.roomCode;
@@ -19224,6 +19523,15 @@
           if (current.length === 0) return;
           const next = current.slice(0, -1);
           soundFx.playPop();
+          if (isPicMysteryActive()) {
+            state.pic.mysteryLocalStrokes = next;
+            renderPicStrokesToCanvas(document.getElementById("pic-canvas"), next, null);
+            const undoBtn = document.querySelector('[data-action="pic-undo"]');
+            if (undoBtn) undoBtn.disabled = next.length === 0;
+            const clearBtn = document.querySelector('[data-action="pic-clear"]');
+            if (clearBtn) clearBtn.disabled = next.length === 0;
+            return;
+          }
           if (state.mode === "online" && state.room) {
             state.pic.strokes = next;
             if (state.room.pictionary) state.room.pictionary.strokes = next;
@@ -19250,6 +19558,15 @@
           const current = getActivePicStrokes();
           if (current.length === 0) return;
           soundFx.playPop();
+          if (isPicMysteryActive()) {
+            state.pic.mysteryLocalStrokes = [];
+            renderPicStrokesToCanvas(document.getElementById("pic-canvas"), [], null);
+            const undoBtn = document.querySelector('[data-action="pic-undo"]');
+            if (undoBtn) undoBtn.disabled = true;
+            const clearBtn = document.querySelector('[data-action="pic-clear"]');
+            if (clearBtn) clearBtn.disabled = true;
+            return;
+          }
           if (state.mode === "online" && state.room) {
             state.pic.strokes = [];
             if (state.room.pictionary) state.room.pictionary.strokes = [];
@@ -19420,6 +19737,10 @@
 
         // ---- Local Solo vs Smart Bots Pictionary Engine ----
         function startLocalPicGame() {
+          if (normalizePicSubMode(state.picSubMode) === "mystery") {
+            startLocalPicMysteryGame();
+            return;
+          }
           stopReadyCountdown();
           stopTimer();
           stopBingoTimers();
@@ -19882,6 +20203,10 @@
             return;
           }
           const picCfg = r.pictionary || {};
+          if (normalizePicSubMode(picCfg.subMode || state.picSubMode) === "mystery") {
+            await startOnlinePicMysteryMatch();
+            return;
+          }
           const totalRounds = normalizePicTotalRounds(picCfg.totalRounds || state.picTotalRounds);
           const drawSeconds = normalizePicDrawSeconds(picCfg.drawSeconds || state.picDrawSeconds);
           const wordLang = normalizePicWordLang(picCfg.wordLang || state.picWordLang);
@@ -20348,6 +20673,10 @@
             }
             const isOnline = state.mode === "online" && state.room && state.room.pictionary;
             const picData = isOnline ? state.room.pictionary : state.pic;
+            if (normalizePicSubMode(picData.subMode) === "mystery") {
+              tickPicMysteryTimer(isOnline, picData);
+              return;
+            }
             const endsAt = Number(picData.stageEndsAt || 0);
             const rem = endsAt > 0 ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0;
             state.pic.stageTimeLeft = rem;
@@ -20446,6 +20775,1195 @@
           };
           tick();
           picTickInterval = setInterval(tick, 250);
+        }
+
+        // =====================================================================
+        // 6F-M. PICTIONARY SUB-MODE: MYSTERY ARTIST (ആരാണ് വരച്ചത്?)
+        // =====================================================================
+        let picMaOnlineLock = false;
+        let picMaLastUrgentSec = -1;
+        let picMaAutoSubmitRoundKey = "";
+
+        function triggerPicMysteryConfetti() {
+          try {
+            if (typeof triggerConfetti === "function") {
+              triggerConfetti({ mode: state.confettiMode || "fast" });
+            } else if (typeof launchConfetti === "function") {
+              launchConfetti();
+            }
+          } catch {}
+        }
+
+        function getPicMysteryPlayersList() {
+          if (state.mode === "online" && state.room) {
+            return getOrderedRoomPlayers(state.room);
+          }
+          return Array.isArray(state.pic.players) ? state.pic.players : [];
+        }
+
+        function getPicMysteryRoundObj(picDoc, roundIdx) {
+          if (!picDoc || !picDoc.mysteryRounds || typeof picDoc.mysteryRounds !== "object") return null;
+          const idx = Math.max(0, Number(roundIdx ?? picDoc.mysteryRoundIndex ?? 0));
+          return picDoc.mysteryRounds[idx] || picDoc.mysteryRounds[String(idx)] || null;
+        }
+
+        function shufflePicMaArray(arr) {
+          const out = [...(Array.isArray(arr) ? arr : [])];
+          for (let i = out.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [out[i], out[j]] = [out[j], out[i]];
+          }
+          return out;
+        }
+
+        function exportPicStrokesToCompactDataUrl(strokesList, opts = {}) {
+          const W = 360;
+          const H = 270;
+          const off = document.createElement("canvas");
+          off.width = W;
+          off.height = H;
+          const ctx = off.getContext("2d");
+          if (!ctx) return "";
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, W, H);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          const jitter = Number(opts.jitter || 0);
+          const colorOverride = opts.colorOverride || "";
+          const list = Array.isArray(strokesList) ? strokesList : [];
+          for (let sIdx = 0; sIdx < list.length; sIdx++) {
+            const st = list[sIdx];
+            if (!st || !Array.isArray(st.pts) || st.pts.length < 2) continue;
+            const pts = st.pts;
+            const lw = Math.max(2, Number(st.w || 0.013) * W);
+            const col = colorOverride && st.c !== "#ffffff" && sIdx % 2 === 0 ? colorOverride : (st.c || "#0f172a");
+            ctx.beginPath();
+            ctx.strokeStyle = col;
+            ctx.fillStyle = col;
+            ctx.lineWidth = lw;
+            const jx = (v) => jitter ? Math.max(0.02, Math.min(0.98, v + (Math.random() - 0.5) * jitter)) : v;
+            if (pts.length === 2) {
+              ctx.arc(jx(pts[0]) * W, jx(pts[1]) * H, lw / 2, 0, Math.PI * 2);
+              ctx.fill();
+              continue;
+            }
+            ctx.moveTo(jx(pts[0]) * W, jx(pts[1]) * H);
+            for (let i = 2; i < pts.length - 2; i += 2) {
+              const x1 = jx(pts[i]) * W;
+              const y1 = jx(pts[i + 1]) * H;
+              const x2 = jx(pts[i + 2]) * W;
+              const y2 = jx(pts[i + 3]) * H;
+              ctx.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
+            }
+            ctx.lineTo(jx(pts[pts.length - 2]) * W, jx(pts[pts.length - 1]) * H);
+            ctx.stroke();
+          }
+          try {
+            const webp = off.toDataURL("image/webp", 0.5);
+            if (webp && webp.startsWith("data:image/webp")) return webp;
+          } catch {}
+          try {
+            return off.toDataURL("image/jpeg", 0.58);
+          } catch {
+            return "";
+          }
+        }
+
+        function exportPicBotDoodleDataUrl(wordObj, botIdx) {
+          const baseStrokes = typeof generateBotDoodleStrokes === "function" ? generateBotDoodleStrokes(wordObj) : [];
+          const accentColors = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0f766e"];
+          const chosenColor = accentColors[botIdx % accentColors.length];
+          return exportPicStrokesToCompactDataUrl(baseStrokes, {
+            jitter: 0.018 + (botIdx % 3) * 0.008,
+            colorOverride: botIdx % 2 === 0 ? chosenColor : "",
+          });
+        }
+
+        function pickNextPicMysteryWordId(usedIds = []) {
+          const merged = mergePicUsedWords(usedIds, loadPersistedPicUsedWords());
+          const usedSet = new Set(merged);
+          let pool = PICTIONARY_WORD_BANK.filter((w) => !usedSet.has(w.id));
+          let baseUsed = [...merged];
+          if (pool.length === 0) {
+            baseUsed = [];
+            pool = [...PICTIONARY_WORD_BANK];
+          }
+          const picked = pool[Math.floor(Math.random() * pool.length)] || PICTIONARY_WORD_BANK[0];
+          const nextUsed = [...new Set([...baseUsed, picked.id])];
+          savePersistedPicUsedWords(nextUsed);
+          return { wordId: picked.id, nextUsed };
+        }
+
+        function updatePicMysteryDrawingProgressDom(roomDoc) {
+          const pill = document.getElementById("pic-ma-submitted-pill");
+          if (!pill) return;
+          const pDoc = roomDoc && roomDoc.pictionary ? roomDoc.pictionary : state.pic;
+          const players = roomDoc ? getOrderedRoomPlayers(roomDoc) : getPicMysteryPlayersList();
+          const roundIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+          const rObj = getPicMysteryRoundObj(pDoc, roundIdx);
+          const count = rObj && rObj.drawings ? Object.keys(rObj.drawings).length : 0;
+          pill.textContent = `🎨 ${count}/${players.length} submitted`;
+        }
+
+        function tickPicMysteryTimer(isOnline, picData) {
+          const stageNow = picData.mysteryStage || "drawing";
+          if (stageNow !== "drawing") return;
+          const endsAt = Number(picData.mysteryStageEndsAt || 0);
+          const rem = endsAt > 0 ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0;
+          state.pic.stageTimeLeft = rem;
+
+          const timerEl = document.getElementById("pic-timer-badge");
+          if (timerEl) {
+            timerEl.textContent = `${rem}s`;
+            timerEl.className = "inline-flex h-8 sm:h-9 items-center font-mono-tabular text-xs sm:text-sm font-extrabold px-2 sm:px-2.5 rounded-lg border whitespace-nowrap " +
+              (rem <= 8 ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 bg-slate-50 text-slate-900");
+          }
+          const barEl = document.getElementById("pic-timer-bar");
+          if (barEl) {
+            const totalSec = normalizePicMysteryDrawSeconds(picData.mysteryDrawSeconds || state.picMysteryDrawSeconds);
+            barEl.style.width = `${Math.max(0, Math.min(100, (rem / Math.max(1, totalSec)) * 100))}%`;
+          }
+          if (rem > 0 && rem <= 5 && rem !== picMaLastUrgentSec) {
+            picMaLastUrgentSec = rem;
+            soundFx.playUrgentTick();
+          }
+
+          if (endsAt > 0 && Date.now() >= endsAt) {
+            const roundIdx = Math.max(0, Number(picData.mysteryRoundIndex || 0));
+            const autoKey = `${isOnline ? state.room.roomCode : "solo"}:R${roundIdx}`;
+            const myId = getLocalPicPlayerId();
+            const rObj = getPicMysteryRoundObj(picData, roundIdx);
+            const mySaved = Boolean(rObj && rObj.drawings && rObj.drawings[myId]);
+            if (!state.pic.mysteryLocalSubmitted && !mySaved && picMaAutoSubmitRoundKey !== autoKey) {
+              picMaAutoSubmitRoundKey = autoKey;
+              submitPicMysteryDrawing(true);
+            }
+            if (isOnline && state.room && state.room.hostId === localPlayerId && Date.now() >= endsAt + 1400) {
+              finalizeOnlinePicMysteryToGuessing(state.room.roomCode, state.room);
+            } else if (!isOnline && Date.now() >= endsAt + 350) {
+              finalizeLocalPicMysteryToGuessing();
+            }
+          }
+        }
+
+        function startLocalPicMysteryGame() {
+          stopReadyCountdown();
+          stopTimer();
+          stopBingoTimers();
+          stopKpTimers();
+          stopImpTimers();
+          stopPicTimers();
+
+          const botCount = state.picBotCount === 2 ? 2 : 3;
+          const totalRounds = normalizePicTotalRounds(state.picTotalRounds);
+          const mysteryDrawSeconds = normalizePicMysteryDrawSeconds(state.picMysteryDrawSeconds);
+          const wordLang = normalizePicWordLang(state.picWordLang);
+          const botAvatars = getBotAvatars(botCount);
+          const players = [
+            { id: "human_1", name: state.soloName.trim() || "Player 1", avatar: state.playerAvatar || LOBBY_AVATARS[0], isBot: false },
+            ...Array.from({ length: botCount }, (_, i) => ({
+              id: `bot_${i + 1}`,
+              name: BOT_NAMES[i] || `Bot ${i + 1}`,
+              avatar: botAvatars[i] || LOBBY_AVATARS[(i + 1) % LOBBY_AVATARS.length],
+              isBot: true,
+            })),
+          ];
+
+          const scores = {};
+          const mysteryStats = {};
+          players.forEach((p) => {
+            scores[p.id] = 0;
+            mysteryStats[p.id] = { rightGuesses: 0, stealthBonuses: 0 };
+          });
+
+          const persistedUsed = mergePicUsedWords(state.pic && state.pic.usedPictionaryWords, loadPersistedPicUsedWords());
+          state.gameType = "pictionary";
+          state.mode = "solo";
+          state.activePlayers = players;
+          state.pic = createInitialPicState(totalRounds, state.picDrawSeconds, wordLang);
+          state.pic.subMode = "mystery";
+          state.pic.mysteryDrawSeconds = mysteryDrawSeconds;
+          state.pic.usedPictionaryWords = persistedUsed;
+          state.pic.players = players;
+          state.pic.scores = scores;
+          state.pic.mysteryStats = mysteryStats;
+          state.pic.mysteryRounds = {};
+          state.pic.turnHistory = [];
+          state.picBrushColor = "#0f172a";
+          state.picBrushSize = "medium";
+          state.picScoresModalOpen = false;
+          state.phase = "pic_playing";
+          window.scrollTo(0, 0);
+
+          beginLocalPicMysteryRound(0);
+        }
+
+        function beginLocalPicMysteryRound(roundIdx) {
+          stopPicTimers();
+          picMaLastUrgentSec = -1;
+          picMaAutoSubmitRoundKey = "";
+          const p = state.pic;
+          const { wordId, nextUsed } = pickNextPicMysteryWordId(p.usedPictionaryWords);
+          const drawSec = normalizePicMysteryDrawSeconds(p.mysteryDrawSeconds || state.picMysteryDrawSeconds);
+          const endsAt = Date.now() + drawSec * 1000;
+
+          p.usedPictionaryWords = nextUsed;
+          p.round = roundIdx + 1;
+          p.mysteryRoundIndex = roundIdx;
+          p.mysteryStage = "drawing";
+          p.mysteryStageEndsAt = endsAt;
+          p.stageTimeLeft = drawSec;
+          p.mysteryLocalStrokes = [];
+          p.mysteryLocalSubmitted = false;
+          p.strokes = [];
+          if (!p.mysteryRounds || typeof p.mysteryRounds !== "object") p.mysteryRounds = {};
+          p.mysteryRounds[roundIdx] = {
+            wordId,
+            stage: "drawing",
+            stageEndsAt: endsAt,
+            drawings: {},
+            galleryOrder: [],
+            guesses: {},
+            scoresApplied: false,
+            revealSummary: null,
+          };
+
+          soundFx.playPicWordPick();
+          saveGameState();
+          render();
+          startPicTimerLoop();
+          schedulePicMysteryBotDrawings(roundIdx);
+        }
+
+        function schedulePicMysteryBotDrawings(roundIdx) {
+          if (state.mode !== "solo" || state.phase !== "pic_playing") return;
+          const p = state.pic;
+          const rObj = getPicMysteryRoundObj(p, roundIdx);
+          if (!rObj || p.mysteryStage !== "drawing") return;
+          const wordObj = PIC_WORD_BY_ID[rObj.wordId] || PICTIONARY_WORD_BANK[0];
+          const bots = p.players.filter((pl) => pl.isBot);
+          bots.forEach((bot, idx) => {
+            const delay = 1800 + idx * 1400 + Math.floor(Math.random() * 1400);
+            const tId = setTimeout(() => {
+              if (state.mode !== "solo" || state.phase !== "pic_playing") return;
+              if (state.pic.mysteryRoundIndex !== roundIdx || state.pic.mysteryStage !== "drawing") return;
+              const curr = getPicMysteryRoundObj(state.pic, roundIdx);
+              if (!curr || (curr.drawings && curr.drawings[bot.id])) return;
+              const dataUrl = exportPicBotDoodleDataUrl(wordObj, idx + roundIdx);
+              curr.drawings[bot.id] = {
+                authorId: bot.id,
+                authorName: bot.name,
+                authorAvatar: bot.avatar,
+                dataUrl,
+                submittedAt: Date.now(),
+              };
+              if (Object.keys(curr.drawings).length >= state.pic.players.length) {
+                finalizeLocalPicMysteryToGuessing();
+              } else {
+                updatePicMysteryDrawingProgressDom(null);
+                saveGameState();
+              }
+            }, delay);
+            picBotTimeouts.push(tId);
+          });
+        }
+
+        function maybeSchedulePicMysteryBotBehavior() {
+          if (state.mode !== "solo" || state.phase !== "pic_playing") return;
+          const p = state.pic;
+          if (p.mysteryStage === "drawing") {
+            schedulePicMysteryBotDrawings(p.mysteryRoundIndex);
+          } else if (p.mysteryStage === "guessing") {
+            schedulePicMysteryBotGuesses(p.mysteryRoundIndex);
+          }
+        }
+
+        async function startOnlinePicMysteryMatch() {
+          if (!state.room || state.room.hostId !== myClientId) return;
+          const r = state.room;
+          const players = getOrderedRoomPlayers(r);
+          if (players.length < 2 || players.length > 12) {
+            state.onlineError = "Pictionary requires 2 to 12 players in the room.";
+            render();
+            return;
+          }
+          const picCfg = r.pictionary || {};
+          const totalRounds = normalizePicTotalRounds(picCfg.totalRounds || state.picTotalRounds);
+          const mysteryDrawSeconds = normalizePicMysteryDrawSeconds(picCfg.mysteryDrawSeconds || state.picMysteryDrawSeconds);
+          const wordLang = normalizePicWordLang(picCfg.wordLang || state.picWordLang);
+          const existingUsed = mergePicUsedWords(picCfg.usedPictionaryWords, state.pic && state.pic.usedPictionaryWords, loadPersistedPicUsedWords());
+          const { wordId, nextUsed } = pickNextPicMysteryWordId(existingUsed);
+          const endsAt = Date.now() + mysteryDrawSeconds * 1000;
+          const scores = {};
+          const mysteryStats = {};
+          players.forEach((pl) => {
+            scores[pl.id] = 0;
+            mysteryStats[pl.id] = { rightGuesses: 0, stealthBonuses: 0 };
+          });
+
+          try {
+            await updateOnlineRoomDoc(r.roomCode, {
+              phase: "pic_playing",
+              pictionary: {
+                subMode: "mystery",
+                totalRounds,
+                drawSeconds: normalizePicDrawSeconds(picCfg.drawSeconds || state.picDrawSeconds),
+                mysteryDrawSeconds,
+                wordLang,
+                round: 1,
+                turnIndex: 0,
+                turnOrder: [],
+                drawerId: "",
+                stage: "drawing",
+                wordChoices: [],
+                secretWordId: wordId,
+                autoSelectedWordId: "",
+                stageEndsAt: endsAt,
+                hintIndicesEn: [],
+                hintIndicesMl: [],
+                strokes: [],
+                correctCount: 0,
+                correctGuesses: {},
+                guessedMap: {},
+                guessOrder: [],
+                turnPoints: {},
+                scores,
+                chatMessages: [],
+                turnHistory: [],
+                usedPictionaryWords: nextUsed,
+                winnerIds: [],
+                winners: {},
+                mysteryRoundIndex: 0,
+                mysteryStage: "drawing",
+                mysteryStageEndsAt: endsAt,
+                mysteryRounds: {
+                  0: {
+                    wordId,
+                    stage: "drawing",
+                    stageEndsAt: endsAt,
+                    drawings: {},
+                    galleryOrder: [],
+                    guesses: {},
+                    scoresApplied: false,
+                    revealSummary: null,
+                  },
+                },
+                mysteryStats,
+              },
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to start Mystery Artist match.");
+            render();
+          }
+        }
+
+        async function submitPicMysteryDrawing(isAuto = false) {
+          if (state.phase !== "pic_playing" || !isPicMysteryActive()) return;
+          const isOnline = state.mode === "online" && Boolean(state.room && state.room.pictionary);
+          const pDoc = isOnline ? state.room.pictionary : state.pic;
+          if ((pDoc.mysteryStage || "drawing") !== "drawing") return;
+          const roundIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+          const myId = getLocalPicPlayerId();
+          const rObj = getPicMysteryRoundObj(pDoc, roundIdx);
+          if (state.pic.mysteryLocalSubmitted || (rObj && rObj.drawings && rObj.drawings[myId])) return;
+
+          // Flush any active stroke into local strokes
+          if (picActiveStroke && Array.isArray(picActiveStroke.pts) && picActiveStroke.pts.length >= 2) {
+            state.pic.mysteryLocalStrokes = [...(state.pic.mysteryLocalStrokes || []), picActiveStroke];
+          }
+          resetPicActiveStrokeState();
+
+          const players = getPicMysteryPlayersList();
+          const meIdx = players.findIndex((pl) => pl.id === myId);
+          const me = players[meIdx] || { id: myId, name: state.soloName || "Player", avatar: state.playerAvatar || LOBBY_AVATARS[0] };
+          const strokesNow = Array.isArray(state.pic.mysteryLocalStrokes) ? state.pic.mysteryLocalStrokes : [];
+          const dataUrl = exportPicStrokesToCompactDataUrl(strokesNow);
+          const payload = {
+            authorId: myId,
+            authorName: me.name || "Player",
+            authorAvatar: getPlayerAvatar(me, meIdx >= 0 ? meIdx : 0),
+            dataUrl,
+            submittedAt: Date.now(),
+          };
+
+          state.pic.mysteryLocalSubmitted = true;
+          if (!isAuto) soundFx.playPop();
+
+          if (isOnline) {
+            const roomCode = state.room.roomCode;
+            if (!state.room.pictionary.mysteryRounds) state.room.pictionary.mysteryRounds = {};
+            const targetKey = state.room.pictionary.mysteryRounds[roundIdx] ? roundIdx : String(roundIdx);
+            if (!state.room.pictionary.mysteryRounds[targetKey]) state.room.pictionary.mysteryRounds[targetKey] = { drawings: {} };
+            if (!state.room.pictionary.mysteryRounds[targetKey].drawings) state.room.pictionary.mysteryRounds[targetKey].drawings = {};
+            state.room.pictionary.mysteryRounds[targetKey].drawings[myId] = payload;
+            render();
+            try {
+              await updateOnlineRoomDoc(roomCode, {
+                [`pictionary.mysteryRounds.${roundIdx}.drawings.${myId}`]: payload,
+              });
+              if (state.room.hostId === myId) {
+                maybeAdvanceOnlinePicMysteryToGuessing(roomCode, state.room);
+              }
+            } catch (err) {
+              state.pic.mysteryLocalSubmitted = false;
+              state.onlineError = formatFirebaseError(err, "Failed to submit drawing.");
+              render();
+            }
+          } else {
+            if (!rObj.drawings) rObj.drawings = {};
+            rObj.drawings[myId] = payload;
+            if (Object.keys(rObj.drawings).length >= players.length) {
+              finalizeLocalPicMysteryToGuessing();
+            } else {
+              saveGameState();
+              render();
+            }
+          }
+        }
+
+        function maybeAdvanceOnlinePicMysteryToGuessing(roomCode, roomDoc) {
+          if (!roomDoc || roomDoc.hostId !== localPlayerId || !roomDoc.pictionary) return;
+          const pDoc = roomDoc.pictionary;
+          if (normalizePicSubMode(pDoc.subMode) !== "mystery" || pDoc.mysteryStage !== "drawing") return;
+          const players = getOrderedRoomPlayers(roomDoc);
+          const roundIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+          const rObj = getPicMysteryRoundObj(pDoc, roundIdx);
+          if (!rObj) return;
+          const submittedCount = rObj.drawings ? Object.keys(rObj.drawings).length : 0;
+          if (players.length > 0 && submittedCount >= players.length) {
+            finalizeOnlinePicMysteryToGuessing(roomCode, roomDoc);
+          }
+        }
+
+        async function finalizeOnlinePicMysteryToGuessing(roomCode, roomDoc) {
+          if (picMaOnlineLock || !roomDoc || roomDoc.hostId !== localPlayerId) return;
+          const pDoc = roomDoc.pictionary || {};
+          if (pDoc.mysteryStage !== "drawing") return;
+          const roundIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+          const rObj = getPicMysteryRoundObj(pDoc, roundIdx);
+          if (!rObj) return;
+          const drawingIds = Object.keys(rObj.drawings || {});
+          const galleryOrder = shufflePicMaArray(drawingIds);
+          picMaOnlineLock = true;
+          try {
+            await updateOnlineRoomDoc(roomCode, {
+              "pictionary.mysteryStage": "guessing",
+              "pictionary.mysteryStageEndsAt": 0,
+              [`pictionary.mysteryRounds.${roundIdx}.stage`]: "guessing",
+              [`pictionary.mysteryRounds.${roundIdx}.stageEndsAt`]: 0,
+              [`pictionary.mysteryRounds.${roundIdx}.galleryOrder`]: galleryOrder,
+            });
+          } catch (err) {
+            state.onlineError = formatFirebaseError(err, "Failed to open gallery.");
+            render();
+          } finally {
+            picMaOnlineLock = false;
+          }
+        }
+
+        function finalizeLocalPicMysteryToGuessing() {
+          stopPicTimers();
+          const p = state.pic;
+          const roundIdx = Math.max(0, Number(p.mysteryRoundIndex || 0));
+          const rObj = getPicMysteryRoundObj(p, roundIdx);
+          if (!rObj || p.mysteryStage !== "drawing") return;
+
+          // Ensure every bot has submitted if human clicked early/timer hit 0
+          const wordObj = PIC_WORD_BY_ID[rObj.wordId] || PICTIONARY_WORD_BANK[0];
+          if (!rObj.drawings) rObj.drawings = {};
+          p.players.forEach((pl, idx) => {
+            if (pl.isBot && !rObj.drawings[pl.id]) {
+              rObj.drawings[pl.id] = {
+                authorId: pl.id,
+                authorName: pl.name,
+                authorAvatar: pl.avatar,
+                dataUrl: exportPicBotDoodleDataUrl(wordObj, idx + roundIdx),
+                submittedAt: Date.now(),
+              };
+            }
+          });
+          // If human somehow didn't submit yet, save blank/current canvas
+          if (!rObj.drawings["human_1"]) {
+            const me = p.players[0] || { id: "human_1", name: state.soloName || "Player 1", avatar: state.playerAvatar || LOBBY_AVATARS[0] };
+            rObj.drawings["human_1"] = {
+              authorId: "human_1",
+              authorName: me.name,
+              authorAvatar: me.avatar,
+              dataUrl: exportPicStrokesToCompactDataUrl(p.mysteryLocalStrokes || []),
+              submittedAt: Date.now(),
+            };
+          }
+
+          rObj.galleryOrder = shufflePicMaArray(Object.keys(rObj.drawings));
+          rObj.stage = "guessing";
+          rObj.stageEndsAt = 0;
+          p.mysteryStage = "guessing";
+          p.mysteryStageEndsAt = 0;
+          p.mysteryLocalSubmitted = true;
+
+          soundFx.playPicTurnEnd();
+          saveGameState();
+          render();
+          schedulePicMysteryBotGuesses(roundIdx);
+        }
+
+        function schedulePicMysteryBotGuesses(roundIdx) {
+          if (state.mode !== "solo" || state.phase !== "pic_playing") return;
+          const p = state.pic;
+          const rObj = getPicMysteryRoundObj(p, roundIdx);
+          if (!rObj || p.mysteryStage !== "guessing") return;
+          const bots = p.players.filter((pl) => pl.isBot);
+          const allDrawingIds = Array.isArray(rObj.galleryOrder) && rObj.galleryOrder.length > 0
+            ? rObj.galleryOrder
+            : Object.keys(rObj.drawings || {});
+          bots.forEach((bot, idx) => {
+            const delay = 1000 + idx * 700;
+            const tId = setTimeout(() => {
+              if (state.mode !== "solo" || state.phase !== "pic_playing") return;
+              if (state.pic.mysteryRoundIndex !== roundIdx || state.pic.mysteryStage !== "guessing") return;
+              const curr = getPicMysteryRoundObj(state.pic, roundIdx);
+              if (!curr) return;
+              if (!curr.guesses) curr.guesses = {};
+              const others = p.players.filter((pl) => pl.id !== bot.id).map((pl) => pl.id);
+              const botGuess = {};
+              allDrawingIds.forEach((did) => {
+                if (did === bot.id) return;
+                // ~38% accuracy so Stealth Artist bonus happens naturally
+                if (Math.random() < 0.38 && others.includes(did)) {
+                  botGuess[did] = did;
+                } else {
+                  const wrong = others.filter((oid) => oid !== did);
+                  botGuess[did] = wrong.length > 0 ? wrong[Math.floor(Math.random() * wrong.length)] : did;
+                }
+              });
+              curr.guesses[bot.id] = botGuess;
+              saveGameState();
+              render();
+            }, delay);
+            picBotTimeouts.push(tId);
+          });
+        }
+
+        async function castPicMysteryGuess(drawingId, guessedAuthorId) {
+          if (!drawingId || !guessedAuthorId || state.phase !== "pic_playing" || !isPicMysteryActive()) return;
+          const isOnline = state.mode === "online" && Boolean(state.room && state.room.pictionary);
+          const pDoc = isOnline ? state.room.pictionary : state.pic;
+          if ((pDoc.mysteryStage || "") !== "guessing") return;
+          const myId = getLocalPicPlayerId();
+          if (drawingId === myId || guessedAuthorId === myId) return;
+          const roundIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+          const rObj = getPicMysteryRoundObj(pDoc, roundIdx);
+          if (!rObj) return;
+
+          const existingMine = rObj.guesses && rObj.guesses[myId] && typeof rObj.guesses[myId] === "object" ? { ...rObj.guesses[myId] } : {};
+          existingMine[drawingId] = guessedAuthorId;
+          soundFx.playPop();
+
+          if (isOnline) {
+            const roomCode = state.room.roomCode;
+            const targetKey = state.room.pictionary.mysteryRounds[roundIdx] ? roundIdx : String(roundIdx);
+            if (!state.room.pictionary.mysteryRounds[targetKey].guesses) state.room.pictionary.mysteryRounds[targetKey].guesses = {};
+            state.room.pictionary.mysteryRounds[targetKey].guesses[myId] = existingMine;
+            render();
+            try {
+              await updateOnlineRoomDoc(roomCode, {
+                [`pictionary.mysteryRounds.${roundIdx}.guesses.${myId}`]: existingMine,
+              });
+            } catch (err) {
+              state.onlineError = formatFirebaseError(err, "Failed to save guess.");
+              render();
+            }
+          } else {
+            if (!rObj.guesses) rObj.guesses = {};
+            rObj.guesses[myId] = existingMine;
+            saveGameState();
+            render();
+          }
+        }
+
+        function computePicMysteryReveal(players, rObj, prevScores, prevStats) {
+          const drawings = rObj && rObj.drawings ? rObj.drawings : {};
+          const guesses = rObj && rObj.guesses ? rObj.guesses : {};
+          const order = Array.isArray(rObj && rObj.galleryOrder) && rObj.galleryOrder.length > 0
+            ? rObj.galleryOrder.filter((id) => Boolean(drawings[id]))
+            : Object.keys(drawings);
+
+          const roundPts = {};
+          const guessPts = {};
+          const stealthPts = {};
+          const nextScores = { ...(prevScores || {}) };
+          const nextStats = {};
+          players.forEach((pl) => {
+            roundPts[pl.id] = 0;
+            guessPts[pl.id] = 0;
+            stealthPts[pl.id] = 0;
+            nextScores[pl.id] = Number(nextScores[pl.id] || 0);
+            const ps = prevStats && prevStats[pl.id] ? prevStats[pl.id] : {};
+            nextStats[pl.id] = {
+              rightGuesses: Number(ps.rightGuesses || 0),
+              stealthBonuses: Number(ps.stealthBonuses || 0),
+            };
+          });
+
+          const cardResults = {};
+          order.forEach((drawingId) => {
+            const d = drawings[drawingId];
+            if (!d) return;
+            const authorId = d.authorId || drawingId;
+            const rightVoters = [];
+            const wrongVoters = [];
+            const eligiblePlayers = players.filter((pl) => pl.id !== authorId);
+            eligiblePlayers.forEach((pl) => {
+              const pGuesses = guesses[pl.id] || {};
+              const pickedId = pGuesses[drawingId] || "";
+              if (!pickedId) {
+                wrongVoters.push({ id: pl.id, name: pl.name, avatar: pl.avatar, pickedName: "No guess" });
+                return;
+              }
+              const pickedPlayer = players.find((x) => x.id === pickedId);
+              if (pickedId === authorId) {
+                rightVoters.push({ id: pl.id, name: pl.name, avatar: pl.avatar });
+                guessPts[pl.id] = (guessPts[pl.id] || 0) + PIC_MYSTERY_GUESS_POINTS;
+                roundPts[pl.id] = (roundPts[pl.id] || 0) + PIC_MYSTERY_GUESS_POINTS;
+                nextStats[pl.id].rightGuesses += 1;
+              } else {
+                wrongVoters.push({ id: pl.id, name: pl.name, avatar: pl.avatar, pickedName: pickedPlayer ? pickedPlayer.name : "?" });
+              }
+            });
+            // Stealth Artist Bonus: nobody OR strictly less than half of eligible guessers guessed right
+            const stealthEarned = eligiblePlayers.length > 0 && rightVoters.length * 2 < eligiblePlayers.length;
+            if (stealthEarned && roundPts[authorId] !== undefined) {
+              stealthPts[authorId] = (stealthPts[authorId] || 0) + PIC_MYSTERY_STEALTH_BONUS_POINTS;
+              roundPts[authorId] = (roundPts[authorId] || 0) + PIC_MYSTERY_STEALTH_BONUS_POINTS;
+              nextStats[authorId].stealthBonuses += 1;
+            }
+            cardResults[drawingId] = {
+              authorId,
+              authorName: d.authorName || "Artist",
+              authorAvatar: d.authorAvatar || "🎨",
+              rightVoters,
+              wrongVoters,
+              eligibleCount: eligiblePlayers.length,
+              stealthEarned,
+            };
+          });
+
+          players.forEach((pl) => {
+            nextScores[pl.id] = Number(nextScores[pl.id] || 0) + Number(roundPts[pl.id] || 0);
+          });
+
+          return {
+            nextScores,
+            nextStats,
+            roundPts,
+            guessPts,
+            stealthPts,
+            cardResults,
+          };
+        }
+
+        async function revealPicMysteryArtists() {
+          if (state.phase !== "pic_playing" || !isPicMysteryActive()) return;
+          const isOnline = state.mode === "online" && Boolean(state.room && state.room.pictionary);
+          const myId = getLocalPicPlayerId();
+          if (isOnline && state.room.hostId !== myId) return;
+          const pDoc = isOnline ? state.room.pictionary : state.pic;
+          if (pDoc.mysteryStage !== "guessing") return;
+          const roundIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+          const rObj = getPicMysteryRoundObj(pDoc, roundIdx);
+          if (!rObj || rObj.scoresApplied) return;
+
+          const players = getPicMysteryPlayersList();
+          const res = computePicMysteryReveal(players, rObj, pDoc.scores || {}, pDoc.mysteryStats || {});
+          const wordObj = PIC_WORD_BY_ID[rObj.wordId] || null;
+          const stealthCount = Object.values(res.cardResults).filter((c) => c.stealthEarned).length;
+          const totalRight = Object.values(res.cardResults).reduce((acc, c) => acc + c.rightVoters.length, 0);
+          const summaryEntry = {
+            turnNum: roundIdx + 1,
+            round: roundIdx + 1,
+            isMysteryArtist: true,
+            wordId: rObj.wordId || "",
+            wordLabel: wordObj ? `${wordObj.ml} (${wordObj.en})` : "Mystery Word",
+            stealthCount,
+            totalRight,
+            drawingCount: Object.keys(rObj.drawings || {}).length,
+            turnPoints: res.roundPts,
+          };
+          const nextHistory = [...(Array.isArray(pDoc.turnHistory) ? pDoc.turnHistory : []), summaryEntry];
+          const revealSummary = {
+            roundPts: res.roundPts,
+            guessPts: res.guessPts,
+            stealthPts: res.stealthPts,
+            cardResults: res.cardResults,
+          };
+
+          if (isOnline) {
+            try {
+              await updateOnlineRoomDoc(state.room.roomCode, {
+                "pictionary.mysteryStage": "reveal",
+                "pictionary.scores": res.nextScores,
+                "pictionary.mysteryStats": res.nextStats,
+                "pictionary.turnHistory": nextHistory,
+                [`pictionary.mysteryRounds.${roundIdx}.stage`]: "reveal",
+                [`pictionary.mysteryRounds.${roundIdx}.scoresApplied`]: true,
+                [`pictionary.mysteryRounds.${roundIdx}.revealSummary`]: revealSummary,
+              });
+            } catch (err) {
+              state.onlineError = formatFirebaseError(err, "Failed to reveal artists.");
+              render();
+            }
+          } else {
+            stopPicTimers();
+            rObj.stage = "reveal";
+            rObj.scoresApplied = true;
+            rObj.revealSummary = revealSummary;
+            state.pic.mysteryStage = "reveal";
+            state.pic.scores = res.nextScores;
+            state.pic.mysteryStats = res.nextStats;
+            state.pic.turnHistory = nextHistory;
+            soundFx.playVictory();
+            triggerPicMysteryConfetti();
+            saveGameState();
+            render();
+          }
+        }
+
+        async function advancePicMysteryNextRound() {
+          if (state.phase !== "pic_playing" || !isPicMysteryActive()) return;
+          const isOnline = state.mode === "online" && Boolean(state.room && state.room.pictionary);
+          const myId = getLocalPicPlayerId();
+          if (isOnline && state.room.hostId !== myId) return;
+          const pDoc = isOnline ? state.room.pictionary : state.pic;
+          const totalRounds = normalizePicTotalRounds(pDoc.totalRounds || state.picTotalRounds);
+          const currIdx = Math.max(0, Number(pDoc.mysteryRoundIndex || 0));
+          const nextIdx = currIdx + 1;
+
+          if (nextIdx >= totalRounds) {
+            // Match complete -> Podium!
+            const players = getPicMysteryPlayersList();
+            const standings = buildPicStandingsList(players, pDoc.scores || {}, pDoc.turnHistory || [], pDoc.mysteryStats || {}, true);
+            const winners = standings.filter((s) => s.rank === 1);
+            const winnerIds = winners.map((w) => w.playerId);
+            const winnersMap = {};
+            winners.forEach((w) => { winnersMap[w.playerId] = w; });
+            if (isOnline) {
+              try {
+                await updateOnlineRoomDoc(state.room.roomCode, {
+                  phase: "gameover",
+                  "pictionary.winnerIds": winnerIds,
+                  "pictionary.winners": winnersMap,
+                });
+              } catch (err) {
+                state.onlineError = formatFirebaseError(err, "Failed to finish match.");
+                render();
+              }
+            } else {
+              stopPicTimers();
+              state.pic.winnerIds = winnerIds;
+              state.pic.winners = winnersMap;
+              state.phase = "gameover";
+              soundFx.playVictory();
+              triggerHaptic([40, 40, 80]);
+              saveGameState();
+              render();
+            }
+            return;
+          }
+
+          if (isOnline) {
+            const existingUsed = mergePicUsedWords(pDoc.usedPictionaryWords, loadPersistedPicUsedWords());
+            const { wordId, nextUsed } = pickNextPicMysteryWordId(existingUsed);
+            const drawSec = normalizePicMysteryDrawSeconds(pDoc.mysteryDrawSeconds || state.picMysteryDrawSeconds);
+            const endsAt = Date.now() + drawSec * 1000;
+            try {
+              await updateOnlineRoomDoc(state.room.roomCode, {
+                "pictionary.round": nextIdx + 1,
+                "pictionary.mysteryRoundIndex": nextIdx,
+                "pictionary.mysteryStage": "drawing",
+                "pictionary.mysteryStageEndsAt": endsAt,
+                "pictionary.secretWordId": wordId,
+                "pictionary.usedPictionaryWords": nextUsed,
+                [`pictionary.mysteryRounds.${nextIdx}`]: {
+                  wordId,
+                  stage: "drawing",
+                  stageEndsAt: endsAt,
+                  drawings: {},
+                  galleryOrder: [],
+                  guesses: {},
+                  scoresApplied: false,
+                  revealSummary: null,
+                },
+              });
+            } catch (err) {
+              state.onlineError = formatFirebaseError(err, "Failed to start next word.");
+              render();
+            }
+          } else {
+            beginLocalPicMysteryRound(nextIdx);
+          }
+        }
+
+        function renderPicMysteryPlaying() {
+          const isOnline = state.mode === "online" && Boolean(state.room && state.room.pictionary);
+          const pic = isOnline ? state.room.pictionary : state.pic;
+          const players = getPicMysteryPlayersList();
+          const myId = getLocalPicPlayerId();
+          const isHost = !isOnline || state.room.hostId === myId;
+          const totalRounds = normalizePicTotalRounds(pic.totalRounds || state.picTotalRounds);
+          const drawSeconds = normalizePicMysteryDrawSeconds(pic.mysteryDrawSeconds || state.picMysteryDrawSeconds);
+          const wordLang = normalizePicWordLang(pic.wordLang || state.picWordLang);
+          const roundIdx = Math.max(0, Number(pic.mysteryRoundIndex || 0));
+          const roundNum = roundIdx + 1;
+          const stageNow = pic.mysteryStage || "drawing";
+          const rObj = getPicMysteryRoundObj(pic, roundIdx) || { wordId: pic.secretWordId || "", drawings: {}, galleryOrder: [], guesses: {} };
+          const wordObj = PIC_WORD_BY_ID[rObj.wordId] || null;
+          const wordLabel = wordObj
+            ? (wordLang === "english" ? wordObj.en : wordLang === "malayalam" ? wordObj.ml : `${wordObj.ml} (${wordObj.en})`)
+            : "Secret Word";
+          const endsAt = Number(pic.mysteryStageEndsAt || rObj.stageEndsAt || 0);
+          const timeLeft = endsAt > 0 ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : Number(state.pic.stageTimeLeft || drawSeconds);
+          const barPct = Math.max(0, Math.min(100, (timeLeft / Math.max(1, drawSeconds)) * 100));
+          const drawings = rObj.drawings && typeof rObj.drawings === "object" ? rObj.drawings : {};
+          const submittedCount = Object.keys(drawings).length;
+          const mySubmitted = Boolean(state.pic.mysteryLocalSubmitted || drawings[myId]);
+          const standings = buildPicStandingsList(players, pic.scores || {}, pic.turnHistory || [], pic.mysteryStats || {}, true);
+
+          // Leaderboard popup modal (reused from Classic Pictionary)
+          const scoresModalHtml = state.picScoresModalOpen
+            ? `
+              <div id="pic-scores-modal" role="dialog" aria-modal="true" aria-labelledby="pic-scores-title"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[1px]">
+                <div data-action="close-pic-scores" class="absolute inset-0"></div>
+                <div class="screen-enter relative z-10 w-full max-w-md max-h-[82dvh] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+                  <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 bg-slate-50/80">
+                    <div>
+                      <p class="text-[11px] font-bold text-violet-700">Mystery Artist · Round ${roundNum}/${totalRounds}</p>
+                      <h2 id="pic-scores-title" class="font-display text-base sm:text-lg font-extrabold text-slate-900">🏆 Leaderboard · സ്കോർബോർഡ്</h2>
+                    </div>
+                    <button type="button" data-action="close-pic-scores" aria-label="Close leaderboard"
+                      class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">✕</button>
+                  </div>
+                  <div class="flex-1 overflow-y-auto p-4 space-y-2">
+                    <ul class="space-y-2">
+                      ${standings.map((s) => `
+                        <li class="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5 text-xs sm:text-sm">
+                          <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-6 font-mono-tabular text-xs font-extrabold ${s.rank === 1 ? "text-amber-700" : s.rank === 2 ? "text-slate-600" : s.rank === 3 ? "text-orange-700" : "text-slate-400"}">#${s.rank}</span>
+                            <span class="text-lg leading-none" aria-hidden="true">${escapeHtml(s.avatar)}</span>
+                            <span class="truncate font-semibold text-slate-900">${escapeHtml(s.playerName)}${s.playerId === myId ? ` <span class="text-[11px] font-bold text-emerald-700">(You)</span>` : ""}</span>
+                          </div>
+                          <span class="font-mono-tabular font-extrabold text-slate-900 shrink-0">${s.totalScore} pts</span>
+                        </li>`).join("")}
+                    </ul>
+                  </div>
+                  <div class="border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 flex items-center justify-between">
+                    <span class="font-mono-tabular text-xs font-semibold text-slate-500">${players.length} Players</span>
+                    <button type="button" data-action="close-pic-scores" class="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-bold text-white hover:bg-slate-800">Close</button>
+                  </div>
+                </div>
+              </div>`
+            : "";
+
+          const headerHtml = `
+            <header class="shrink-0 rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+              <div class="flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2">
+                <button type="button" data-action="request-exit-game" aria-label="Leave game"
+                  class="inline-flex h-8 sm:h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold text-slate-700 hover:bg-slate-50">
+                  <span aria-hidden="true">←</span><span>Exit</span>
+                </button>
+                <div class="flex-1 min-w-0 text-center px-1">
+                  <p class="font-mono-tabular text-[10px] sm:text-xs font-bold text-violet-700 truncate">
+                    🕵️ Mystery Artist · R${roundNum}/${totalRounds}
+                  </p>
+                  <p class="text-[10px] font-semibold text-slate-500 truncate leading-tight">
+                    ${stageNow === "drawing" ? "Everyone draws the same word!" : stageNow === "guessing" ? "Guess who drew each picture!" : "Artists & Scores Revealed!"}
+                  </p>
+                </div>
+                <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                  <button type="button" data-action="open-pic-scores" aria-label="Open live leaderboard"
+                    class="inline-flex h-8 sm:h-9 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold text-amber-900 hover:bg-amber-100 whitespace-nowrap">
+                    <span aria-hidden="true">🏆</span><span class="hidden sm:inline">Scores</span>
+                  </button>
+                  ${stageNow === "drawing" ? `
+                    <span id="pic-timer-badge" class="inline-flex h-8 sm:h-9 items-center font-mono-tabular text-xs sm:text-sm font-extrabold px-2 sm:px-2.5 rounded-lg border whitespace-nowrap ${timeLeft <= 8 ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 bg-slate-50 text-slate-900"}">${timeLeft}s</span>
+                  ` : ""}
+                  <button type="button" data-action="toggle-mute" aria-label="${soundFx.isMuted() ? "Unmute sound" : "Mute sound"}"
+                    class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-xs sm:text-sm text-slate-700 hover:bg-slate-50">
+                    ${soundFx.isMuted() ? "🔇" : "🔊"}
+                  </button>
+                </div>
+              </div>
+              <div class="border-t px-3 py-2 sm:px-5 sm:py-2.5 text-center pic-ma-word-banner">
+                <p class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-violet-700">
+                  ${stageNow === "drawing" ? "DRAW THIS WORD · എല്ലാവർക്കും ഒരേ വാക്ക്" : "ROUND WORD · ഈ റൗണ്ടിലെ വാക്ക്"}
+                </p>
+                <p class="pic-word-display mt-0.5 font-display font-extrabold text-slate-950">${escapeHtml(wordLabel)}</p>
+              </div>
+              ${stageNow === "drawing" ? `
+                <div class="h-1 sm:h-1.5 w-full bg-slate-100">
+                  <div id="pic-timer-bar" class="h-full transition-[width] duration-300 ${timeLeft <= 8 ? "bg-rose-500" : "bg-violet-600"}" style="width:${barPct}%"></div>
+                </div>` : ""}
+            </header>`;
+
+          if (stageNow === "drawing") {
+            const localStrokes = Array.isArray(state.pic.mysteryLocalStrokes) ? state.pic.mysteryLocalStrokes : [];
+            const mySavedDataUrl = drawings[myId] && drawings[myId].dataUrl ? drawings[myId].dataUrl : "";
+            return `
+              <main class="pic-ma-root mx-auto max-w-3xl px-2.5 py-2 sm:px-5 sm:py-4 space-y-2.5">
+                ${headerHtml}
+                ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
+
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                  <span id="pic-ma-submitted-pill" class="pic-ma-status-pill inline-flex items-center rounded-full px-3 py-1 font-mono-tabular text-xs font-bold">
+                    🎨 ${submittedCount}/${players.length} submitted
+                  </span>
+                  <span class="text-[11px] font-semibold text-slate-500">Private canvas · രഹസ്യമായി വരയ്ക്കുക</span>
+                </div>
+
+                ${mySubmitted ? `
+                  <section class="pic-ma-card rounded-2xl p-5 text-center space-y-3 shadow-xs">
+                    <div class="inline-flex items-center rounded-full bg-emerald-100 border border-emerald-300 px-3.5 py-1 text-xs font-extrabold text-emerald-900">
+                      ✅ Drawing Submitted! · ചിത്രം സമർപ്പിച്ചു
+                    </div>
+                    <p class="text-xs sm:text-sm font-medium text-slate-600">
+                      Waiting for the other players to finish drawing (${submittedCount}/${players.length})...
+                    </p>
+                    ${mySavedDataUrl ? `
+                      <div class="pic-ma-img-frame mx-auto max-w-sm overflow-hidden rounded-xl shadow-xs">
+                        <img src="${mySavedDataUrl}" alt="Your submitted drawing" class="block w-full aspect-[4/3] object-contain" />
+                      </div>` : ""}
+                  </section>
+                ` : `
+                  <div class="space-y-2">
+                    <div class="pic-canvas-frame overflow-hidden rounded-xl sm:rounded-2xl border-2 border-violet-400 shadow-md">
+                      <canvas id="pic-canvas" class="pic-canvas-surface cursor-crosshair" aria-label="Mystery Artist drawing canvas"></canvas>
+                    </div>
+                    <div id="pic-drawer-toolbar" class="rounded-xl border border-slate-200 bg-white px-2 py-1.5 sm:p-2.5 shadow-xs">
+                      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+                        <div class="flex items-center justify-between sm:justify-start sm:gap-1.5" role="group" aria-label="Brush color">
+                          ${PIC_COLORS.map((col) => {
+                            const active = state.picBrushColor === col.hex;
+                            return `
+                              <button type="button" data-action="pic-set-color" data-color="${col.hex}"
+                                aria-label="${col.label}" aria-pressed="${active}" title="${col.label}"
+                                class="relative flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-full border-2 transition-transform active:scale-95 ${active ? "border-slate-900 scale-110 ring-2 ring-violet-500/40" : "border-slate-300 hover:scale-105"}"
+                                style="background-color:${col.hex};">
+                                ${col.isEraser ? `<span class="text-[10px] sm:text-[11px] font-extrabold text-slate-600" aria-hidden="true">⌫</span>` : ""}
+                              </button>`;
+                          }).join("")}
+                        </div>
+                        <div class="flex items-center justify-between sm:justify-end gap-1.5">
+                          <div class="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 sm:p-1" role="group" aria-label="Brush size">
+                            ${PIC_BRUSHES.map((b) => {
+                              const active = state.picBrushSize === b.id;
+                              return `
+                                <button type="button" data-action="pic-set-brush" data-brush="${b.id}"
+                                  aria-label="${b.label} brush" aria-pressed="${active}" title="${b.label}"
+                                  class="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-md transition-colors ${active ? "bg-white shadow-xs ring-1 ring-slate-300" : "hover:bg-white/60"}">
+                                  <span class="rounded-full bg-slate-900" style="width:${b.dotPx}px;height:${b.dotPx}px;"></span>
+                                </button>`;
+                            }).join("")}
+                          </div>
+                          <div class="flex items-center gap-1.5">
+                            <button type="button" data-action="pic-undo" ${localStrokes.length === 0 ? "disabled" : ""}
+                              class="inline-flex h-7 sm:h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">↶ Undo</button>
+                            <button type="button" data-action="pic-clear" ${localStrokes.length === 0 ? "disabled" : ""}
+                              class="inline-flex h-7 sm:h-9 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] sm:text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40">Clear</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" data-action="pic-ma-submit-drawing"
+                      class="min-h-[48px] w-full rounded-xl bg-emerald-700 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-emerald-800 active:scale-[0.99] transition-all">
+                      ✅ Submit Drawing · ചിത്രം സമർപ്പിക്കുക
+                    </button>
+                  </div>
+                `}
+                ${scoresModalHtml}
+              </main>`;
+          }
+
+          const galleryOrder = Array.isArray(rObj.galleryOrder) && rObj.galleryOrder.length > 0
+            ? rObj.galleryOrder.filter((did) => Boolean(drawings[did]))
+            : Object.keys(drawings);
+          const guessesMap = rObj.guesses && typeof rObj.guesses === "object" ? rObj.guesses : {};
+          const myGuesses = guessesMap[myId] && typeof guessesMap[myId] === "object" ? guessesMap[myId] : {};
+          const otherPlayerChoices = players.filter((pl) => pl.id !== myId);
+          const otherDrawingIds = galleryOrder.filter((did) => did !== myId);
+          const myCastCount = otherDrawingIds.filter((did) => Boolean(myGuesses[did])).length;
+
+          // Total players who finished guessing all non-self drawings
+          let playersFinishedGuessing = 0;
+          players.forEach((pl) => {
+            const pOthers = galleryOrder.filter((did) => did !== pl.id);
+            const pg = guessesMap[pl.id] || {};
+            if (pOthers.length > 0 && pOthers.every((did) => Boolean(pg[did]))) {
+              playersFinishedGuessing += 1;
+            }
+          });
+
+          if (stageNow === "guessing") {
+            return `
+              <main class="pic-ma-root mx-auto max-w-5xl px-2.5 py-2 sm:px-5 sm:py-4 space-y-3">
+                ${headerHtml}
+                ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
+
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-3.5 py-2.5">
+                  <span class="font-mono-tabular text-xs sm:text-sm font-extrabold text-violet-900">
+                    🕵️ Guesses Cast: ${playersFinishedGuessing} / ${players.length}
+                  </span>
+                  <span class="text-xs font-semibold text-violet-800">
+                    Your picks: <strong class="font-mono-tabular">${myCastCount}/${otherDrawingIds.length}</strong> · No timer!
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  ${galleryOrder.map((did, idx) => {
+                    const d = drawings[did];
+                    if (!d) return "";
+                    const isOwn = did === myId;
+                    const pickedAuthorId = myGuesses[did] || "";
+                    return `
+                      <article class="pic-ma-card ${isOwn ? "pic-ma-card-own" : ""} rounded-2xl p-3 shadow-xs space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-mono-tabular text-xs font-extrabold text-slate-900">Drawing #${idx + 1}</span>
+                          ${isOwn
+                            ? `<span class="rounded-full bg-violet-700 px-2.5 py-0.5 text-[10px] font-extrabold text-white">Your Drawing · നിങ്ങളുടെ ചിത്രം</span>`
+                            : pickedAuthorId
+                              ? `<span class="rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-bold text-emerald-800">✓ Picked</span>`
+                              : `<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">Who drew this?</span>`}
+                        </div>
+                        <div class="pic-ma-img-frame overflow-hidden rounded-xl">
+                          ${d.dataUrl
+                            ? `<img src="${d.dataUrl}" alt="Anonymous drawing ${idx + 1}" class="block w-full aspect-[4/3] object-contain" />`
+                            : `<div class="flex aspect-[4/3] items-center justify-center text-xs font-semibold text-slate-400">Blank canvas</div>`}
+                        </div>
+                        ${isOwn
+                          ? `<p class="text-center text-xs font-semibold text-violet-800 py-1.5">Your Drawing · നിങ്ങളുടെ ചിത്രം (cannot guess)</p>`
+                          : `
+                            <div class="space-y-1.5">
+                              <p class="text-[11px] font-bold text-slate-600">Tap who drew this:</p>
+                              <div class="flex flex-wrap gap-1.5">
+                                ${otherPlayerChoices.map((cand, cIdx) => {
+                                  const selected = pickedAuthorId === cand.id;
+                                  return `
+                                    <button type="button" data-action="pic-ma-guess" data-drawing-id="${escapeHtml(did)}" data-author-id="${escapeHtml(cand.id)}"
+                                      aria-pressed="${selected}"
+                                      class="pic-ma-chip ${selected ? "pic-ma-chip-selected" : ""} inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold min-h-[34px]">
+                                      <span aria-hidden="true">${escapeHtml(getPlayerAvatar(cand, cIdx))}</span>
+                                      <span class="truncate max-w-[110px]">${escapeHtml(cand.name)}</span>
+                                      ${selected ? `<span aria-hidden="true">✓</span>` : ""}
+                                    </button>`;
+                                }).join("")}
+                              </div>
+                            </div>`}
+                      </article>`;
+                  }).join("")}
+                </div>
+
+                ${isHost ? `
+                  <div class="pt-1 pb-4">
+                    <button type="button" data-action="pic-ma-reveal"
+                      class="min-h-[50px] w-full rounded-xl bg-emerald-700 px-5 py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg hover:bg-emerald-800 active:scale-[0.99] transition-all">
+                      🏁 Reveal Artists &amp; Scores · വെളിപ്പെടുത്തുക
+                    </button>
+                  </div>
+                ` : `
+                  <p class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs sm:text-sm font-semibold text-slate-600">
+                    Waiting for Room Admin to reveal the artists &amp; scores...
+                  </p>
+                `}
+                ${scoresModalHtml}
+              </main>`;
+          }
+
+          // Stage: reveal
+          const rev = rObj.revealSummary || { roundPts: {}, guessPts: {}, stealthPts: {}, cardResults: {} };
+          const cardResults = rev.cardResults || {};
+          const roundPts = rev.roundPts || {};
+          const isFinalRound = roundNum >= totalRounds;
+          const sortedRound = players.map((pl, idx) => ({
+            id: pl.id,
+            name: pl.name,
+            avatar: getPlayerAvatar(pl, idx),
+            pts: Number(roundPts[pl.id] || 0),
+            gPts: Number((rev.guessPts && rev.guessPts[pl.id]) || 0),
+            sPts: Number((rev.stealthPts && rev.stealthPts[pl.id]) || 0),
+          })).sort((a, b) => b.pts - a.pts);
+
+          return `
+            <main class="pic-ma-root mx-auto max-w-5xl px-2.5 py-2 sm:px-5 sm:py-4 space-y-3">
+              ${headerHtml}
+              ${state.onlineError ? `<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700">${escapeHtml(state.onlineError)}</p>` : ""}
+
+              <section class="pic-ma-card rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="font-display text-sm sm:text-base font-extrabold text-slate-900">🏁 Round ${roundNum} Points · ഈ റൗണ്ടിലെ പോയിന്റ്</h2>
+                  <span class="font-mono-tabular text-[11px] font-bold text-emerald-700">+50 Guess · +50 Stealth</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  ${sortedRound.map((it) => `
+                    <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+                      <span class="truncate font-bold text-slate-900">${escapeHtml(it.avatar)} ${escapeHtml(it.name)}${it.id === myId ? ` <span class="text-emerald-700">(You)</span>` : ""}</span>
+                      <span class="shrink-0 font-mono-tabular font-extrabold ${it.pts > 0 ? "text-emerald-700" : "text-slate-400"}">
+                        +${it.pts}${it.sPts > 0 ? ` <span class="text-amber-600" title="Stealth Artist Bonus">🕵️</span>` : ""}
+                      </span>
+                    </div>`).join("")}
+                </div>
+              </section>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${galleryOrder.map((did, idx) => {
+                  const d = drawings[did];
+                  if (!d) return "";
+                  const cr = cardResults[did] || { authorName: d.authorName, authorAvatar: d.authorAvatar, rightVoters: [], wrongVoters: [], stealthEarned: false, eligibleCount: 0 };
+                  return `
+                    <article class="pic-ma-card ${cr.stealthEarned ? "pic-ma-card-stealth" : "pic-ma-card-right"} rounded-2xl p-3 shadow-xs space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono-tabular text-xs font-extrabold text-slate-900">Drawing #${idx + 1}</span>
+                        ${cr.stealthEarned
+                          ? `<span class="rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-950">🕵️ +50 Stealth Bonus!</span>`
+                          : `<span class="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold text-white">${cr.rightVoters.length}/${cr.eligibleCount} guessed right</span>`}
+                      </div>
+                      <div class="pic-ma-img-frame overflow-hidden rounded-xl">
+                        ${d.dataUrl
+                          ? `<img src="${d.dataUrl}" alt="Drawing ${idx + 1} by ${escapeHtml(cr.authorName)}" class="block w-full aspect-[4/3] object-contain" />`
+                          : `<div class="flex aspect-[4/3] items-center justify-center text-xs font-semibold text-slate-400">Blank canvas</div>`}
+                      </div>
+                      <div class="rounded-xl border border-violet-200 bg-violet-50/80 px-3 py-2 flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-700">Artist:</span>
+                        <span class="truncate text-sm font-extrabold text-violet-950">${escapeHtml(cr.authorAvatar || "🎨")} ${escapeHtml(cr.authorName || "Artist")}</span>
+                      </div>
+                      <div class="space-y-1 text-[11px]">
+                        ${cr.rightVoters.map((v) => `
+                          <div class="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-900 font-semibold">
+                            <span class="truncate">✅ ${escapeHtml(v.avatar || "")} ${escapeHtml(v.name)}</span>
+                            <span class="font-mono-tabular font-extrabold shrink-0">+50</span>
+                          </div>`).join("")}
+                        ${cr.wrongVoters.map((v) => `
+                          <div class="flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-rose-900 font-semibold">
+                            <span class="truncate">❌ ${escapeHtml(v.avatar || "")} ${escapeHtml(v.name)}</span>
+                            <span class="truncate text-[10px] opacity-80">picked ${escapeHtml(v.pickedName || "?")}</span>
+                          </div>`).join("")}
+                      </div>
+                    </article>`;
+                }).join("")}
+              </div>
+
+              ${isHost ? `
+                <div class="pt-1 pb-4">
+                  <button type="button" data-action="pic-ma-next"
+                    class="min-h-[50px] w-full rounded-xl bg-emerald-700 px-5 py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg hover:bg-emerald-800 active:scale-[0.99] transition-all">
+                    ${isFinalRound ? "🏆 Show Final Podium · വിജയിയെ കാണാം →" : "Next Word · അടുത്ത വാക്ക് →"}
+                  </button>
+                </div>
+              ` : `
+                <p class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs sm:text-sm font-semibold text-slate-600">
+                  Waiting for Room Admin to continue...
+                </p>
+              `}
+              ${scoresModalHtml}
+            </main>`;
         }
 
         // =====================================================================
@@ -31440,7 +32958,7 @@
                     </div>
                     <div class="rounded-xl border border-violet-200 bg-violet-50/70 px-3.5 py-3 text-xs text-violet-950 space-y-1">
                       <p class="font-bold">Solo vs Smart Bots Ready · ${state.picBotCount} Artist Bots</p>
-                      <p class="text-[11px] text-violet-900/90">Bots draw recognizable live vector doodles stroke-by-stroke on their turn and guess your sketches when you draw!</p>
+                      <p class="text-[11px] text-violet-900/90">${normalizePicSubMode(state.picSubMode) === "mystery" ? "Everyone draws the same word secretly — then guess which bot or player drew each anonymous picture!" : "Bots draw recognizable live vector doodles stroke-by-stroke on their turn and guess your sketches when you draw!"}</p>
                     </div>
                   </div>` : isImp ? `
                   <div class="space-y-3 border-t border-slate-100 pt-4">
@@ -31593,6 +33111,9 @@
           const activeImpCatObj = IMPOSTER_CAT_BY_ID[activeImpCat] || IMPOSTER_CATEGORIES[0];
           const activePicRounds = normalizePicTotalRounds(state.picTotalRounds);
           const activePicSec = normalizePicDrawSeconds(state.picDrawSeconds);
+          const activePicMaSec = normalizePicMysteryDrawSeconds(state.picMysteryDrawSeconds);
+          const activePicSubMode = normalizePicSubMode(state.picSubMode);
+          const isActivePicMystery = activePicSubMode === "mystery";
           const activePicLang = normalizePicWordLang(state.picWordLang);
           const activeTtRounds = normalizeTtTotalRounds(state.ttTotalRounds);
           const activeWbLang = normalizeWbWordLang(state.wbWordLang);
@@ -32146,30 +33667,55 @@
               <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
                 <div>
                   <h2 class="text-sm font-bold text-slate-900">2. Pictionary Rules &amp; Settings</h2>
-                  <p class="mt-0.5 text-xs text-slate-500">${PICTIONARY_WORD_BANK.length} easy-to-draw words · Accepts English or മലയാളം guesses</p>
+                  <p class="mt-0.5 text-xs text-slate-500">${isActivePicMystery ? "Everyone draws the same word, then guesses who drew each picture!" : `${PICTIONARY_WORD_BANK.length} easy-to-draw words · Accepts English or മലയാളം guesses`}</p>
                 </div>
 
                 <div class="space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="block text-xs font-semibold text-slate-600">Draw Time per Turn · വരയ്ക്കാനുള്ള സമയം</span>
-                    <span class="font-mono-tabular text-[11px] font-semibold text-violet-700">${activePicSec}s</span>
-                  </div>
-                  <div class="grid grid-cols-3 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select draw time per turn">
-                    ${[45, 60, 90].map((sec) => `
-                      <button type="button" data-action="set-pic-draw-sec" data-sec="${sec}"
-                        aria-pressed="${activePicSec === sec}"
-                        class="rounded-md py-2.5 font-mono-tabular text-xs font-bold transition-colors ${
-                          activePicSec === sec ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
-                        }">
-                        ${sec}s
-                      </button>`).join("")}
+                  <span class="block text-xs font-semibold text-slate-600">Game Sub-Mode · കളി രീതി</span>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select Pictionary mode">
+                    <button type="button" data-action="set-pic-sub-mode" data-submode="classic"
+                      aria-pressed="${!isActivePicMystery}"
+                      class="rounded-md px-2.5 py-2.5 text-xs font-bold transition-colors text-left sm:text-center ${!isActivePicMystery ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}">
+                      🎨 Classic Pictionary
+                    </button>
+                    <button type="button" data-action="set-pic-sub-mode" data-submode="mystery"
+                      aria-pressed="${isActivePicMystery}"
+                      class="rounded-md px-2.5 py-2.5 text-xs font-bold transition-colors text-left sm:text-center ${isActivePicMystery ? "bg-white text-violet-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}">
+                      🕵️ Mystery Artist · ആരാണ് വരച്ചത്?
+                    </button>
                   </div>
                 </div>
 
                 <div class="space-y-2 border-t border-slate-100 pt-4">
                   <div class="flex items-center justify-between gap-2">
+                    <span class="block text-xs font-semibold text-slate-600">${isActivePicMystery ? "Draw Timer · വരയ്ക്കാനുള്ള സമയം" : "Draw Time per Turn · വരയ്ക്കാനുള്ള സമയം"}</span>
+                    <span class="font-mono-tabular text-[11px] font-semibold text-violet-700">${isActivePicMystery ? activePicMaSec : activePicSec}s</span>
+                  </div>
+                  ${isActivePicMystery ? `
+                    <div class="grid grid-cols-3 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select Mystery Artist draw time">
+                      ${[30, 45, 60].map((sec) => `
+                        <button type="button" data-action="set-pic-ma-draw-sec" data-sec="${sec}"
+                          aria-pressed="${activePicMaSec === sec}"
+                          class="rounded-md py-2.5 font-mono-tabular text-xs font-bold transition-colors ${activePicMaSec === sec ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}">
+                          ${sec}s${sec === 45 ? " ★" : ""}
+                        </button>`).join("")}
+                    </div>
+                  ` : `
+                    <div class="grid grid-cols-3 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select draw time per turn">
+                      ${[45, 60, 90].map((sec) => `
+                        <button type="button" data-action="set-pic-draw-sec" data-sec="${sec}"
+                          aria-pressed="${activePicSec === sec}"
+                          class="rounded-md py-2.5 font-mono-tabular text-xs font-bold transition-colors ${activePicSec === sec ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}">
+                          ${sec}s
+                        </button>`).join("")}
+                    </div>
+                  `}
+                </div>
+
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                  <div class="flex items-center justify-between gap-2">
                     <span class="block text-xs font-semibold text-slate-600">Rounds · റൗണ്ടുകൾ</span>
-                    <span class="font-mono-tabular text-[11px] font-semibold text-emerald-700">${activePicRounds} Rounds (1 turn each / round)</span>
+                    <span class="font-mono-tabular text-[11px] font-semibold text-emerald-700">${activePicRounds} Rounds ${isActivePicMystery ? "(1 word / round)" : "(1 turn each / round)"}</span>
                   </div>
                   <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1" role="group" aria-label="Select Pictionary rounds">
                     ${[2, 3].map((r) => `
@@ -32216,14 +33762,19 @@
                 </div>
 
                 <div class="space-y-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-600 leading-relaxed">
-                  <p><strong class="text-emerald-800">Speed Guesser Points:</strong> 1st <strong class="font-mono-tabular">+500</strong> · 2nd <strong class="font-mono-tabular">+400</strong> · 3rd <strong class="font-mono-tabular">+300</strong> · 4th+ <strong class="font-mono-tabular">+250</strong>.</p>
-                  <p><strong class="text-violet-800">Drawer Bonus:</strong> <strong class="font-mono-tabular">+150 pts</strong> for every player who guesses your drawing. Progressive letter hints reveal at 50% and 25% time left.</p>
+                  ${isActivePicMystery ? `
+                    <p><strong class="text-violet-800">Anonymous Gallery:</strong> All players draw the same word secretly. Drawings are shuffled with no names shown!</p>
+                    <p><strong class="text-emerald-800">Scoring:</strong> <strong class="font-mono-tabular">+50 pts</strong> per correct artist guess + <strong class="font-mono-tabular text-amber-800">+50 pts Stealth Artist Bonus</strong> if fewer than half guess you!</p>
+                  ` : `
+                    <p><strong class="text-emerald-800">Speed Guesser Points:</strong> 1st <strong class="font-mono-tabular">+500</strong> · 2nd <strong class="font-mono-tabular">+400</strong> · 3rd <strong class="font-mono-tabular">+300</strong> · 4th+ <strong class="font-mono-tabular">+250</strong>.</p>
+                    <p><strong class="text-violet-800">Drawer Bonus:</strong> <strong class="font-mono-tabular">+150 pts</strong> for every player who guesses your drawing. Progressive letter hints reveal at 50% and 25% time left.</p>
+                  `}
                 </div>
 
                 ${state.mode !== "online" ? `
                   <button type="button" data-action="start-local"
                     class="min-h-[46px] w-full rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 transition-colors">
-                    Start Pictionary · വരയ്ക്കൂ തുടങ്ങുക
+                    ${isActivePicMystery ? "Start Mystery Artist · ആരാണ് വരച്ചത്? തുടങ്ങുക" : "Start Pictionary · വരയ്ക്കൂ തുടങ്ങുക"}
                   </button>` : ""}
               </section>`
             : isImp
@@ -32543,7 +34094,7 @@
                         : isTt
                         ? `${activeTtRounds} ${activeTtRounds === 1 ? "Round" : "Rounds"} · 60s write · 30s vote · +400 spot Lie · +200/fooled bluff`
                         : isPic
-                          ? `${activePicRounds} Rounds · ${activePicSec}s draw timer · ${activePicLang === "bilingual" ? "Bilingual (ML + EN)" : activePicLang === "malayalam" ? "മലയാളം മാത്രം" : "English Only"}`
+                          ? `${isActivePicMystery ? "🕵️ Mystery Artist · " : ""}${activePicRounds} Rounds · ${isActivePicMystery ? activePicMaSec : activePicSec}s draw timer · ${activePicLang === "bilingual" ? "Bilingual (ML + EN)" : activePicLang === "malayalam" ? "മലയാളം മാത്രം" : "English Only"}`
                           : isImp
                             ? `${activeImpRounds} Rounds · ${activeImpCatObj.en} · +500 pts catch · +1000 pts spy escape`
                             : isKp
@@ -32704,6 +34255,9 @@
           const picCfg = r.pictionary && typeof r.pictionary === "object" ? r.pictionary : {};
           const picTotalRounds = normalizePicTotalRounds(picCfg.totalRounds || state.picTotalRounds);
           const picDrawSec = normalizePicDrawSeconds(picCfg.drawSeconds || state.picDrawSeconds);
+          const picMaDrawSec = normalizePicMysteryDrawSeconds(picCfg.mysteryDrawSeconds || state.picMysteryDrawSeconds);
+          const picSubMode = normalizePicSubMode(picCfg.subMode || state.picSubMode);
+          const isPicMysteryRoom = picSubMode === "mystery";
           const picWordLang = normalizePicWordLang(picCfg.wordLang || state.picWordLang);
           const ttCfg = r.twoTruths && typeof r.twoTruths === "object" ? r.twoTruths : {};
           const ttTotalRounds = normalizeTtTotalRounds(ttCfg.totalRounds || state.ttTotalRounds);
@@ -32787,7 +34341,7 @@
                         : isTtRoom
                         ? `${ttTotalRounds} ${ttTotalRounds === 1 ? "round" : "rounds"} · 60s write · 30s vote · 3–12 players (${players.length} joined)`
                         : isPicRoom
-                          ? `${picTotalRounds} rounds · ${picDrawSec}s draw time · ${picWordLang === "bilingual" ? "ML + EN" : picWordLang === "malayalam" ? "മലയാളം" : "English"} · 2–12 players (${players.length} joined)`
+                          ? `${isPicMysteryRoom ? "🕵️ Mystery Artist · " : ""}${picTotalRounds} rounds · ${isPicMysteryRoom ? picMaDrawSec : picDrawSec}s draw time · ${picWordLang === "bilingual" ? "ML + EN" : picWordLang === "malayalam" ? "മലയാളം" : "English"} · 2–12 players (${players.length} joined)`
                           : isImpRoom
                             ? `${impTotalRounds} rounds · ${impCatObj.en} · 4–12 players (${players.length} joined · ${players.length >= 8 ? "2 Imposters" : "1 Imposter"})`
                             : isKpRoom
@@ -33029,11 +34583,24 @@
                         </div>
                         ${isHost ? `
                           <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-slate-600">Mode</span>
+                            <div class="inline-flex gap-1 rounded-lg bg-slate-200/70 p-0.5">
+                              <button type="button" data-action="lobby-pic-sub-mode" data-submode="classic"
+                                class="rounded-md px-2.5 py-1 text-xs font-bold ${!isPicMysteryRoom ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
+                                Classic
+                              </button>
+                              <button type="button" data-action="lobby-pic-sub-mode" data-submode="mystery"
+                                class="rounded-md px-2.5 py-1 text-xs font-bold ${isPicMysteryRoom ? "bg-white text-violet-800 shadow-sm" : "text-slate-600"}">
+                                🕵️ Mystery Artist
+                              </button>
+                            </div>
+                          </div>
+                          <div class="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
                             <span class="text-xs font-semibold text-slate-600">Draw Time</span>
                             <div class="inline-flex gap-1 rounded-lg bg-slate-200/70 p-0.5">
-                              ${[45, 60, 90].map((sec) => `
-                                <button type="button" data-action="lobby-pic-draw-sec" data-sec="${sec}"
-                                  class="rounded-md px-2.5 py-1 font-mono-tabular text-xs font-bold ${picDrawSec === sec ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
+                              ${(isPicMysteryRoom ? [30, 45, 60] : [45, 60, 90]).map((sec) => `
+                                <button type="button" data-action="${isPicMysteryRoom ? "lobby-pic-ma-draw-sec" : "lobby-pic-draw-sec"}" data-sec="${sec}"
+                                  class="rounded-md px-2.5 py-1 font-mono-tabular text-xs font-bold ${(isPicMysteryRoom ? picMaDrawSec : picDrawSec) === sec ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}">
                                   ${sec}s
                                 </button>`).join("")}
                             </div>
@@ -33072,7 +34639,7 @@
                               ↺ Reset Word History
                             </button>
                           </div>` : `
-                          <p class="text-xs font-semibold text-slate-700">${picTotalRounds} Rounds · ${picDrawSec}s per turn · ${picWordLang === "bilingual" ? "Bilingual (ML + EN)" : picWordLang === "malayalam" ? "മലയാളം മാത്രം" : "English Only"}</p>`}
+                          <p class="text-xs font-semibold text-slate-700">${isPicMysteryRoom ? "🕵️ Mystery Artist · " : ""}${picTotalRounds} Rounds · ${isPicMysteryRoom ? picMaDrawSec : picDrawSec}s · ${picWordLang === "bilingual" ? "Bilingual (ML + EN)" : picWordLang === "malayalam" ? "മലയാളം മാത്രം" : "English Only"}</p>`}
                         ${!picCanStart ? `
                           <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
                             Waiting for at least 1 more player to join (2–12 players required).
@@ -33451,7 +35018,7 @@
                               </button>`
                             : isPicRoom
                             ? `<button type="button" data-action="start-online-pic" ${picCanStart ? "" : "disabled"} class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors">
-                                Start Pictionary · ${picTotalRounds} Rounds (${players.length}/2–12 Players)
+                                ${isPicMysteryRoom ? `Start Mystery Artist · ${picTotalRounds} Rounds (${players.length}/2–12 Players)` : `Start Pictionary · ${picTotalRounds} Rounds (${players.length}/2–12 Players)`}
                               </button>`
                             : isImpRoom
                             ? `<button type="button" data-action="start-online-imp" ${impCanStart ? "" : "disabled"} class="flex-1 rounded-lg bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors">
@@ -34521,6 +36088,9 @@
         }
 
         function renderPicPlaying() {
+          if (isPicMysteryActive()) {
+            return renderPicMysteryPlaying();
+          }
           const isOnline = state.mode === "online" && Boolean(state.room && state.room.pictionary);
           const pic = isOnline ? state.room.pictionary : state.pic;
           const players = isOnline ? getOrderedRoomPlayers(state.room) : (Array.isArray(state.pic.players) ? state.pic.players : []);
@@ -39419,8 +40989,9 @@
             const scoresMap = picRoom.scores || {};
             const picTurnHistory = Array.isArray(picRoom.turnHistory) ? picRoom.turnHistory : [];
             const picTotalRounds = normalizePicTotalRounds(picRoom.totalRounds || state.picTotalRounds);
+            const isPicMysteryMode = normalizePicSubMode(picRoom.subMode) === "mystery";
 
-            const standings = buildPicStandingsList(players, scoresMap, picTurnHistory).map((s, idx) => ({
+            const standings = buildPicStandingsList(players, scoresMap, picTurnHistory, picRoom.mysteryStats || null, isPicMysteryMode).map((s, idx) => ({
               ...s,
               avatarPalette: AVATAR_PALETTES[idx % AVATAR_PALETTES.length],
             }));
@@ -39493,6 +41064,7 @@
               totalChallenged: 0,
               picTotalRounds,
               picTurnHistory,
+              isPicMystery: isPicMysteryMode,
             };
           }
 
@@ -41235,7 +42807,13 @@
 
               ctx.fillStyle = "#64748B";
               ctx.font = `600 12px ${FONT_MONO}`;
-              ctx.fillText(`${entry.correctGuesses || 0}G · ${entry.drawnCount || 0}D`, cx, pedTopY - 16);
+              ctx.fillText(
+                data.isPicMystery
+                  ? `${entry.correctGuesses || 0}✓ · ${entry.stealthBonuses || 0}🕵️`
+                  : `${entry.correctGuesses || 0}G · ${entry.drawnCount || 0}D`,
+                cx,
+                pedTopY - 16
+              );
 
               const avatarR = isGold ? 34 : 28;
               const avatarCy = pedTopY - 36 - 16 - avatarR;
@@ -44163,6 +45741,7 @@
             impTotalRounds = 3,
             picTurnHistory = [],
             picTotalRounds = 2,
+            isPicMystery = false,
             ttTurnHistory = [],
             ttTotalRounds = 1,
             wbUsedWords = [],
@@ -44285,7 +45864,9 @@
                     : isTwoTruths
                     ? `${entry.fooledTotal || 0}F · ${entry.correctGuesses || 0}C`
                     : isPictionary
-                      ? `${entry.correctGuesses || 0}G · ${entry.drawnCount || 0}D`
+                      ? (isPicMystery
+                        ? `${entry.correctGuesses || 0}✓ · ${entry.stealthBonuses || 0}🕵️`
+                        : `${entry.correctGuesses || 0}G · ${entry.drawnCount || 0}D`)
                       : isImposter
                         ? `${entry.catches || 0}C · ${entry.imposterWins || 0}W`
                         : isKallanPolice
@@ -44507,7 +46088,20 @@
               <div class="space-y-3">
                 ${picTurnHistory.map((th) => {
                   const wObj = PIC_WORD_BY_ID[th.wordId];
-                  const wLabel = wObj ? `${wObj.ml} (${wObj.en})` : "Secret Word";
+                  const wLabel = wObj ? `${wObj.ml} (${wObj.en})` : (th.wordLabel || "Secret Word");
+                  if (th.isMysteryArtist) {
+                    return `
+                      <section class="rounded-lg border border-violet-200 bg-violet-50/45 p-3 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-mono-tabular text-xs font-extrabold text-slate-900">🕵️ Round ${th.round}</span>
+                          <span class="rounded px-2 py-0.5 text-[10px] font-bold bg-violet-700 text-white">
+                            ${th.stealthCount || 0} Stealth · ${th.totalRight || 0} right
+                          </span>
+                        </div>
+                        <p class="text-xs text-slate-800">🎨 <strong>${escapeHtml(wLabel)}</strong></p>
+                        <p class="text-xs text-slate-600">${th.drawingCount || 0} anonymous drawings</p>
+                      </section>`;
+                  }
                   const solvedAll = th.totalGuessers > 0 && th.guessedCount >= th.totalGuessers;
                   return `
                     <section class="rounded-lg border ${solvedAll ? "border-emerald-200 bg-emerald-50/45" : "border-violet-200 bg-violet-50/40"} p-3 space-y-1.5">
@@ -45041,8 +46635,8 @@
                     <tr class="border-b border-slate-200 bg-slate-50">
                       <th class="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Rank</th>
                       <th class="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Player</th>
-                      <th class="px-3 py-3 text-center font-semibold text-slate-700 whitespace-nowrap">Guesses</th>
-                      <th class="px-3 py-3 text-center font-semibold text-slate-700 whitespace-nowrap">Sketches</th>
+                      <th class="px-3 py-3 text-center font-semibold text-slate-700 whitespace-nowrap">${isPicMystery ? "Right Guesses" : "Guesses"}</th>
+                      <th class="px-3 py-3 text-center font-semibold text-slate-700 whitespace-nowrap">${isPicMystery ? "Stealth 🕵️" : "Sketches"}</th>
                       <th class="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">Total</th>
                     </tr>
                   </thead>
@@ -45060,7 +46654,7 @@
                           </div>
                         </td>
                         <td class="px-3 py-3 text-center font-mono-tabular text-xs font-semibold text-emerald-700">${s.correctGuesses || 0}</td>
-                        <td class="px-3 py-3 text-center font-mono-tabular text-xs font-semibold text-violet-700">${s.drawnCount || 0}</td>
+                        <td class="px-3 py-3 text-center font-mono-tabular text-xs font-semibold text-violet-700">${isPicMystery ? (s.stealthBonuses || 0) : (s.drawnCount || 0)}</td>
                         <td class="px-4 py-3 text-right font-mono-tabular text-sm font-bold text-emerald-700">${s.totalScore}</td>
                       </tr>`;
                     }).join("")}
@@ -45239,7 +46833,9 @@
                             : isTwoTruths
                             ? `രണ്ട് സത്യവും ഒരു നുണയും Complete · ${ttTotalRounds} ${ttTotalRounds === 1 ? "Round" : "Rounds"} · ${ttTurnHistory.length} Turns`
                             : isPictionary
-                              ? `വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ Complete · ${picTotalRounds} Rounds · ${picTurnHistory.length} Turns`
+                              ? (isPicMystery
+                                ? `🕵️ Mystery Artist · ആരാണ് വരച്ചത്? Complete · ${picTotalRounds} Rounds`
+                                : `വരയ്ക്കൂ, കണ്ടുപിടിക്കൂ Complete · ${picTotalRounds} Rounds · ${picTurnHistory.length} Turns`)
                               : isImposter
                                 ? `ഒറ്റുകാരൻ Complete · ${impRoundHistory.length || impTotalRounds} Rounds Played`
                                 : isKallanPolice
@@ -45287,7 +46883,9 @@
                             : isTwoTruths
                             ? `${winner.totalScore} total points · ${winner.fooledTotal || 0} fooled · ${winner.correctGuesses || 0} lies caught`
                             : isPictionary
-                              ? `${winner.totalScore} total points · ${winner.correctGuesses || 0} correct guesses · ${winner.drawnCount || 0} sketches`
+                              ? (isPicMystery
+                                ? `${winner.totalScore} total points · ${winner.correctGuesses || 0} right guesses · ${winner.stealthBonuses || 0} 🕵️ stealth bonuses`
+                                : `${winner.totalScore} total points · ${winner.correctGuesses || 0} correct guesses · ${winner.drawnCount || 0} sketches`)
                               : isImposter
                                 ? `${winner.totalScore} total points · ${winner.catches || 0} catches · ${winner.imposterWins || 0} spy wins`
                                 : isKallanPolice
@@ -46132,9 +47730,12 @@
           } else if (state.phase === "pic_playing") {
             const p = state.mode === "online" && state.room && state.room.pictionary ? state.room.pictionary : state.pic;
             base.push(
+              p.subMode || "classic",
               p.round || 1,
               p.turnIndex || 0,
               p.stage || "",
+              p.mysteryRoundIndex || 0,
+              p.mysteryStage || "",
               p.drawerId || "",
               p.secretWordId || "",
               state.picScoresModalOpen ? 1 : 0
@@ -47644,6 +49245,36 @@
               advanceLocalTtNextTurn();
             }
           }
+          else if (act === "set-pic-sub-mode") {
+            state.picSubMode = normalizePicSubMode(btn.dataset.submode);
+            render();
+          }
+          else if (act === "set-pic-ma-draw-sec") {
+            state.picMysteryDrawSeconds = normalizePicMysteryDrawSeconds(btn.dataset.sec);
+            render();
+          }
+          else if (act === "lobby-pic-sub-mode") {
+            const sm = normalizePicSubMode(btn.dataset.submode);
+            state.picSubMode = sm;
+            updateOnlinePicSettings({ subMode: sm });
+          }
+          else if (act === "lobby-pic-ma-draw-sec") {
+            const sec = normalizePicMysteryDrawSeconds(btn.dataset.sec);
+            state.picMysteryDrawSeconds = sec;
+            updateOnlinePicSettings({ mysteryDrawSeconds: sec });
+          }
+          else if (act === "pic-ma-submit-drawing") {
+            submitPicMysteryDrawing(false);
+          }
+          else if (act === "pic-ma-guess") {
+            castPicMysteryGuess(btn.dataset.drawingId || "", btn.dataset.authorId || "");
+          }
+          else if (act === "pic-ma-reveal") {
+            revealPicMysteryArtists();
+          }
+          else if (act === "pic-ma-next") {
+            advancePicMysteryNextRound();
+          }
           else if (act === "set-pic-bot-count") {
             state.picBotCount = Number(btn.dataset.count) === 2 ? 2 : 3;
             render();
@@ -48182,8 +49813,10 @@
                   impWinnerIds: [],
                   impWinners: {},
                   pictionary: {
+                    subMode: normalizePicSubMode((state.room.pictionary && state.room.pictionary.subMode) || state.picSubMode),
                     totalRounds: normalizePicTotalRounds((state.room.pictionary && state.room.pictionary.totalRounds) || state.picTotalRounds),
                     drawSeconds: normalizePicDrawSeconds((state.room.pictionary && state.room.pictionary.drawSeconds) || state.picDrawSeconds),
+                    mysteryDrawSeconds: normalizePicMysteryDrawSeconds((state.room.pictionary && state.room.pictionary.mysteryDrawSeconds) || state.picMysteryDrawSeconds),
                     wordLang: normalizePicWordLang((state.room.pictionary && state.room.pictionary.wordLang) || state.picWordLang),
                     round: 0,
                     turnIndex: 0,
@@ -48207,6 +49840,11 @@
                     usedPictionaryWords: preservedPicUsed,
                     winnerIds: [],
                     winners: {},
+                    mysteryRoundIndex: 0,
+                    mysteryStage: "drawing",
+                    mysteryStageEndsAt: 0,
+                    mysteryRounds: {},
+                    mysteryStats: {},
                   },
                   twoTruths: {
                     totalRounds: normalizeTtTotalRounds((state.room.twoTruths && state.room.twoTruths.totalRounds) || state.ttTotalRounds),
